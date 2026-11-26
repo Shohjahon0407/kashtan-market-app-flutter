@@ -116,23 +116,29 @@ class _OrderTrackingMapState extends ConsumerState<OrderTrackingMap>
     CourierPhase.none => null,
   };
 
+  /// 1 Hz soat: faqat holat chipi ("n soniya oldin") qayta quriladi —
+  /// ilgari har soniyada butun FlutterMap (plitkalar, markerlar) quriladi.
+  final ValueNotifier<int> _chipClock = ValueNotifier<int>(0);
+
   /// "n soniya oldin" — faqat ekran ko'rinib turganda (mixin).
   @override
   void onVisibleTick() {
-    if (widget.showStatusChip && widget.courier != null) setState(() {});
+    if (widget.showStatusChip && widget.courier != null) _chipClock.value++;
   }
 
   @override
   void initState() {
     super.initState();
     _slideTo = _courierPoint;
-    _slide.addListener(() => setState(() {}));
+    // Kuryer siljishi faqat uning marker qatlamini qayta quradi
+    // (AnimatedBuilder, build ichida) — har kadrda butun xarita emas.
     scheduleMicrotask(_refreshRouteIfNeeded);
   }
 
   @override
   void dispose() {
     _routeGeneration++;
+    _chipClock.dispose();
     _slide.dispose();
     _mapController.dispose();
     super.dispose();
@@ -265,7 +271,6 @@ class _OrderTrackingMapState extends ConsumerState<OrderTrackingMap>
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
-    final courier = _courierShown;
     final store = widget.store;
     final route = _route;
 
@@ -324,19 +329,30 @@ class _OrderTrackingMapState extends ConsumerState<OrderTrackingMap>
                 border: Colors.white,
               ),
             ),
-            if (courier != null)
-              Marker(
-                key: const ValueKey('order-map-courier'),
-                point: courier,
-                width: 72,
-                height: 72,
-                child: _CourierMarker(
-                  heading: widget.courier?.heading,
-                  vehicle: widget.vehicleType,
-                  stale: widget.courier?.isCurrentlyStale ?? false,
-                ),
-              ),
           ],
+        ),
+        AnimatedBuilder(
+          animation: _slide,
+          builder: (context, _) {
+            final courier = _courierShown;
+            return MarkerLayer(
+              rotate: true,
+              markers: [
+                if (courier != null)
+                  Marker(
+                    key: const ValueKey('order-map-courier'),
+                    point: courier,
+                    width: 72,
+                    height: 72,
+                    child: _CourierMarker(
+                      heading: widget.courier?.heading,
+                      vehicle: widget.vehicleType,
+                      stale: widget.courier?.isCurrentlyStale ?? false,
+                    ),
+                  ),
+              ],
+            );
+          },
         ),
       ],
     );
@@ -371,10 +387,13 @@ class _OrderTrackingMapState extends ConsumerState<OrderTrackingMap>
           Positioned(
             top: widget.chipOffset.top,
             left: widget.chipOffset.left,
-            child: _StatusChip(
-              text: _chipText(l10n, route),
-              loading: _loadingRoute,
-              warning: widget.courier!.isCurrentlyStale,
+            child: ValueListenableBuilder<int>(
+              valueListenable: _chipClock,
+              builder: (context, _, _) => _StatusChip(
+                text: _chipText(l10n, route),
+                loading: _loadingRoute,
+                warning: widget.courier!.isCurrentlyStale,
+              ),
             ),
           ),
         const Positioned(right: 8, bottom: 8, child: MapTileAttribution()),

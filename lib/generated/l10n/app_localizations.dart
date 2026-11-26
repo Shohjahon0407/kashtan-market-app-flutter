@@ -387,6 +387,12 @@ abstract class AppLocalizations {
   /// **'Buyurtma shartlari o‘zgardi. Savatni tekshiring.'**
   String get cartOrderChanged;
 
+  /// No description provided for @cartStockUnavailable.
+  ///
+  /// In uz, this message translates to:
+  /// **'Tanlangan miqdor hozircha mavjud emas. Miqdorni kamaytiring.'**
+  String get cartStockUnavailable;
+
   /// No description provided for @cartProductsTitle.
   ///
   /// In uz, this message translates to:
@@ -891,30 +897,6 @@ abstract class AppLocalizations {
   /// **'Saqlangan ma’lumotlar'**
   String get offlineStaleData;
 
-  /// No description provided for @offlineMenuSaving.
-  ///
-  /// In uz, this message translates to:
-  /// **'Menyu saqlanmoqda: {done}/{total}'**
-  String offlineMenuSaving(int done, int total);
-
-  /// No description provided for @offlineMenuReady.
-  ///
-  /// In uz, this message translates to:
-  /// **'Menyu telefonga saqlandi · Internetsiz ko‘rish mumkin'**
-  String get offlineMenuReady;
-
-  /// No description provided for @offlineMenuPartial.
-  ///
-  /// In uz, this message translates to:
-  /// **'Menyu hali to‘liq saqlanmagan. Internetga ulanganda davom etadi.'**
-  String get offlineMenuPartial;
-
-  /// No description provided for @offlineMenuWaiting.
-  ///
-  /// In uz, this message translates to:
-  /// **'Menyu internet borida telefonga saqlanadi.'**
-  String get offlineMenuWaiting;
-
   /// Tarmoq xatosi
   ///
   /// In uz, this message translates to:
@@ -1074,7 +1056,7 @@ abstract class AppLocalizations {
   /// No description provided for @authErrorOtpHourLimit.
   ///
   /// In uz, this message translates to:
-  /// **'Bir soatda 5 martadan ko\'p kod so\'rab bo\'lmaydi.'**
+  /// **'Bir soatda 9 martadan ko\'p kod so\'rab bo\'lmaydi.'**
   String get authErrorOtpHourLimit;
 
   /// No description provided for @authErrorOtpInvalid.
@@ -1659,6 +1641,12 @@ abstract class AppLocalizations {
   /// **'Do\'konlar'**
   String get homeStoresTitle;
 
+  /// No description provided for @homeMissingProductAction.
+  ///
+  /// In uz, this message translates to:
+  /// **'Mahsulot topilmadimi?'**
+  String get homeMissingProductAction;
+
   /// No description provided for @homeRequestText.
   ///
   /// In uz, this message translates to:
@@ -1881,29 +1869,149 @@ abstract class AppLocalizations {
   /// **'Bolalar, hobbi va boshqa'**
   String get householdSectionKidsHobbyOther;
 
-  /// No description provided for @restaurantSectionTraditional.
+  /// No description provided for @restaurantCartDishes.
   ///
   /// In uz, this message translates to:
-  /// **'An’anaviy taomlar'**
-  String get restaurantSectionTraditional;
+  /// **'Taomlar'**
+  String get restaurantCartDishes;
 
-  /// No description provided for @restaurantSectionGrillTandoor.
+  /// No description provided for @restaurantMenuTab.
   ///
   /// In uz, this message translates to:
-  /// **'Grill va tandir'**
-  String get restaurantSectionGrillTandoor;
+  /// **'Menyu'**
+  String get restaurantMenuTab;
 
-  /// No description provided for @restaurantSectionSaladsTable.
+  /// No description provided for @restaurantCategories.
   ///
   /// In uz, this message translates to:
-  /// **'Salatlar va dasturxon'**
-  String get restaurantSectionSaladsTable;
+  /// **'Boshqa ovqatlar'**
+  String get restaurantCategories;
 
-  /// No description provided for @restaurantSectionDessertsDrinks.
+  /// No description provided for @restaurantPullForCategories.
   ///
   /// In uz, this message translates to:
-  /// **'Shirinlik va ichimliklar'**
-  String get restaurantSectionDessertsDrinks;
+  /// **'Yuqoriga torting yoki bosing'**
+  String get restaurantPullForCategories;
+
+  /// No description provided for @restaurantRecommended.
+  ///
+  /// In uz, this message translates to:
+  /// **'Tavsiya etamiz'**
+  String get restaurantRecommended;
+
+  /// No description provided for @restaurantOfiyatSubtitle.
+  ///
+  /// In uz, this message translates to:
+  /// **'milliy taomlari'**
+  String get restaurantOfiyatSubtitle;
+
+  /// No description provided for @restaurantCategoryOsh.
+  ///
+  /// In uz, this message translates to:
+  /// **'Oshlar'**
+  String get restaurantCategoryOsh;
+
+  /// No description provided for @restaurantCategorySoup.
+  ///
+  /// In uz, this message translates to:
+  /// **'Sho\'rvalar'**
+  String get restaurantCategorySoup;
+
+  /// No description provided for @restaurantCategoryMains.
+  ///
+  /// In uz, this message translates to:
+  /// **'Asosiy taomlar'**
+  String get restaurantCategoryMains;
+
+  /// No description provided for @restaurantCategoryGrill.
+  ///
+  /// In uz, this message translates to:
+  /// **'Shashliklar'**
+  String get restaurantCategoryGrill;
+
+  /// No description provided for @restaurantCategorySalad.
+  ///
+  /// In uz, this message translates to:
+  /// **'Salatlar'**
+  String get restaurantCategorySalad;
+
+  /// No description provided for @restaurantCategoryBread.
+  ///
+  /// In uz, this message translates to:
+  /// **'Non va somsa'**
+  String get restaurantCategoryBread;
+
+  /// No description provided for @restaurantCategoryDrinks.
+  ///
+  /// In uz, this message translates to:
+  /// **'Ichimliklar'**
+  String get restaurantCategoryDrinks;
+
+  /// No description provided for @restaurantCategoryDesserts.
+  ///
+  /// In uz, this message translates to:
+  /// **'Shirinliklar'**
+  String get restaurantCategoryDesserts;
+
+  /// No description provided for @restaurantGroupHalim.
+  ///
+  /// In uz, this message translates to:
+  /// **'Halim'**
+  String get restaurantGroupHalim;
+
+  /// No description provided for @restaurantGroupBeshbarmoq.
+  ///
+  /// In uz, this message translates to:
+  /// **'Beshbarmoq'**
+  String get restaurantGroupBeshbarmoq;
+
+  /// No description provided for @restaurantSearchHint.
+  ///
+  /// In uz, this message translates to:
+  /// **'Taom qidirish'**
+  String get restaurantSearchHint;
+
+  /// No description provided for @restaurantBackToMenu.
+  ///
+  /// In uz, this message translates to:
+  /// **'Menyuga qaytish'**
+  String get restaurantBackToMenu;
+
+  /// No description provided for @restaurantOtherDishes.
+  ///
+  /// In uz, this message translates to:
+  /// **'Boshqa taomlar'**
+  String get restaurantOtherDishes;
+
+  /// No description provided for @restaurantChooseOne.
+  ///
+  /// In uz, this message translates to:
+  /// **'Bittasini tanlang'**
+  String get restaurantChooseOne;
+
+  /// No description provided for @restaurantChooseUpTo.
+  ///
+  /// In uz, this message translates to:
+  /// **'{count} tagacha tanlang'**
+  String restaurantChooseUpTo(int count);
+
+  /// No description provided for @restaurantMinimumOrder.
+  ///
+  /// In uz, this message translates to:
+  /// **'Yetkazib berish uchun minimal buyurtma: {amount}'**
+  String restaurantMinimumOrder(String amount);
+
+  /// No description provided for @restaurantPaymentCash.
+  ///
+  /// In uz, this message translates to:
+  /// **'To\'lov naqd pulda'**
+  String get restaurantPaymentCash;
+
+  /// No description provided for @restaurantLoginToOrder.
+  ///
+  /// In uz, this message translates to:
+  /// **'Buyurtma berish uchun kiring'**
+  String get restaurantLoginToOrder;
 
   /// No description provided for @catalogFeatured.
   ///
@@ -3552,8 +3660,14 @@ abstract class AppLocalizations {
   /// No description provided for @checkoutOutsideRadius.
   ///
   /// In uz, this message translates to:
-  /// **'Manzil {radius} km yetkazish radiusidan tashqarida. Boshqa manzil yoki olib ketishni tanlang.'**
+  /// **'Manzil yetkazib berish hududidan tashqarida (radius {radius} km). Boshqa manzilni tanlang.'**
   String checkoutOutsideRadius(String radius);
+
+  /// No description provided for @checkoutPickupUnavailable.
+  ///
+  /// In uz, this message translates to:
+  /// **'Bu do‘konda olib ketish mavjud emas. Yetkazib berishni tanlang.'**
+  String get checkoutPickupUnavailable;
 
   /// No description provided for @checkoutTariffUnavailable.
   ///

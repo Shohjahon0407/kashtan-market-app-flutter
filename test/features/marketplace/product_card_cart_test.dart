@@ -185,7 +185,6 @@ void main() {
                 child: ProductCard(
                   product: _restaurantProduct,
                   storeType: StoreType.restaurant,
-                  restaurantListStyle: true,
                   catalogStyle: true,
                 ),
               ),
@@ -213,6 +212,8 @@ void main() {
       find.byKey(const ValueKey('product-card-stepper-dish-1')),
       findsOneWidget,
     );
+    // Restoranda sevimlilar yo'q — kartada yurakcha chiqmaydi.
+    expect(find.byIcon(Icons.favorite_border), findsNothing);
   });
 
   testWidgets('Xarid qilish add, snackbar, stepper va delete oqimi ishlaydi', (
@@ -243,14 +244,18 @@ void main() {
     await pumpCard(tester, cartApi: cartApi);
 
     expect(find.text('Xarid qilish'), findsOneWidget);
-    final photo = tester.widget<ProductImageView>(find.byType(ProductImageView));
+    final photo = tester.widget<ProductImageView>(
+      find.byType(ProductImageView),
+    );
     expect(photo.fit, BoxFit.contain);
     // The custom magnifier builder renders the actual image, so its fit must
     // match too (setting only CachedNetworkImage.fit would not fix cropping).
-    final magnifier = photo.imageBuilder!(
-      tester.element(find.byType(ProductImageView)),
-      const AssetImage('test-product.png'),
-    ) as ProductImageMagnifier;
+    final magnifier =
+        photo.imageBuilder!(
+              tester.element(find.byType(ProductImageView)),
+              const AssetImage('test-product.png'),
+            )
+            as ProductImageMagnifier;
     expect((magnifier.child as Image).fit, BoxFit.contain);
     expect(find.text('dona'), findsNothing);
     expect(

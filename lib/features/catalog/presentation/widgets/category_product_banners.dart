@@ -1,16 +1,14 @@
-import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
-import 'package:visibility_detector/visibility_detector.dart';
 
-import '../../../../core/routing/routes.dart';
 import '../../../../core/ui/formatters/uzs.dart';
+import '../../../../core/ui/widgets/auto_advance_pager.dart';
 import '../../../../generated/l10n/app_localizations.dart';
 import '../../data/category_banners.dart';
 import 'product_image.dart';
 
-class CategoryProductBanners extends StatefulWidget {
+class CategoryProductBanners extends StatelessWidget {
   const CategoryProductBanners({
     required this.banners,
     required this.onTap,
@@ -23,230 +21,48 @@ class CategoryProductBanners extends StatefulWidget {
   final ValueChanged<CategoryProductBanner> onTap;
   final VoidCallback onLoadMore;
   final bool hasMore, loadMoreFailed;
-  @override
-  State<CategoryProductBanners> createState() => _CategoryProductBannersState();
-}
-
-class _CategoryProductBannersState extends State<CategoryProductBanners>
-    with WidgetsBindingObserver, RouteAware {
-  final _pages = PageController();
-  Timer? _timer;
-  ModalRoute<dynamic>? _route;
-  bool _visible = false,
-      _foreground = true,
-      _covered = false,
-      _dragging = false;
-  int _index = 0;
-  @override
-  void initState() {
-    super.initState();
-    WidgetsBinding.instance.addObserver(this);
-  }
-
-  @override
-  void didChangeDependencies() {
-    super.didChangeDependencies();
-    final route = ModalRoute.of(context);
-    if (_route != route) {
-      appRouteObserver.unsubscribe(this);
-      _route = route;
-      if (route != null) appRouteObserver.subscribe(this, route);
-    }
-    _sync();
-  }
-
-  @override
-  void didUpdateWidget(covariant CategoryProductBanners oldWidget) {
-    super.didUpdateWidget(oldWidget);
-    if (_index >= widget.banners.length && widget.banners.isNotEmpty) {
-      _index = 0;
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (mounted && _pages.hasClients) _pages.jumpToPage(0);
-      });
-    }
-    _sync();
-  }
-
-  @override
-  void didPushNext() {
-    _covered = true;
-    _sync();
-  }
-
-  @override
-  void didPopNext() {
-    _covered = false;
-    _sync();
-  }
-
-  @override
-  void didChangeAppLifecycleState(AppLifecycleState state) {
-    _foreground = state == AppLifecycleState.resumed;
-    _sync();
-  }
-
-  void _sync() {
-    _timer?.cancel();
-    _timer = null;
-    if (!mounted ||
-        !_visible ||
-        !_foreground ||
-        _covered ||
-        _dragging ||
-        widget.banners.length < 2 ||
-        MediaQuery.disableAnimationsOf(context)) {
-      return;
-    }
-    _timer = Timer.periodic(const Duration(milliseconds: 2500), (_) {
-      if (!_pages.hasClients || !(ModalRoute.of(context)?.isCurrent ?? true)) {
-        return;
-      }
-      if (_index == widget.banners.length - 1 && widget.hasMore) {
-        if (!widget.loadMoreFailed) widget.onLoadMore();
-        return;
-      }
-      _go((_index + 1) % widget.banners.length);
-    });
-  }
-
-  void _go(int page) {
-    if (!_pages.hasClients) return;
-    if (MediaQuery.disableAnimationsOf(context)) {
-      _pages.jumpToPage(page);
-    } else {
-      unawaited(
-        _pages.animateToPage(
-          page,
-          duration: const Duration(milliseconds: 500),
-          curve: Curves.easeInOutCubic,
-        ),
-      );
-    }
-  }
-
-  Widget _indicators(BuildContext context) {
-    // Keep the strip compact even when many paginated banners are loaded.
-    final count = math.min(7, widget.banners.length);
-    final start = (_index - count ~/ 2).clamp(0, widget.banners.length - count);
-    final colors = Theme.of(context).colorScheme;
-    return Semantics(
-      label: MaterialLocalizations.of(
-        context,
-      ).tabLabel(tabIndex: _index + 1, tabCount: widget.banners.length),
-      child: Padding(
-        padding: const EdgeInsets.only(top: 12, bottom: 8),
-        child: Row(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: List.generate(count, (offset) {
-            final index = start + offset;
-            final active = index == _index;
-            final edge =
-                (offset == 0 && start > 0) ||
-                (offset == count - 1 && index < widget.banners.length - 1);
-            return AnimatedContainer(
-              key: ValueKey('category-banner-indicator-$index'),
-              duration: MediaQuery.disableAnimationsOf(context)
-                  ? Duration.zero
-                  : const Duration(milliseconds: 200),
-              curve: Curves.easeOutCubic,
-              margin: const EdgeInsets.symmetric(horizontal: 3),
-              width: active ? 20 : (edge ? 4 : 6),
-              height: 6,
-              decoration: BoxDecoration(
-                color: active
-                    ? colors.primary
-                    : colors.onSurface.withValues(alpha: .18),
-                borderRadius: BorderRadius.circular(10),
-              ),
-            );
-          }),
-        ),
-      ),
-    );
-  }
-
-  @override
-  void dispose() {
-    _timer?.cancel();
-    appRouteObserver.unsubscribe(this);
-    WidgetsBinding.instance.removeObserver(this);
-    _pages.dispose();
-    super.dispose();
-  }
 
   @override
   Widget build(BuildContext context) {
-    if (widget.banners.isEmpty) return const SizedBox.shrink();
+    if (banners.isEmpty) return const SizedBox.shrink();
     final l10n = AppLocalizations.of(context);
-    return VisibilityDetector(
-      key: ValueKey('category-banner-visibility-${widget.banners.first.id}'),
-      onVisibilityChanged: (info) {
-        final visible = info.visibleFraction > .15;
-        if (_visible != visible) {
-          _visible = visible;
-          _sync();
-        }
-      },
-      child: Padding(
-        padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
-        child: LayoutBuilder(
-          builder: (context, constraints) {
-            final height = widget.banners
-                .map(
-                  (banner) =>
-                      _BannerCard.height(context, banner, constraints.maxWidth),
-                )
-                .reduce(math.max);
-            return Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                SizedBox(
-                  height: height,
-                  child: NotificationListener<ScrollNotification>(
-                    onNotification: (notification) {
-                      if (notification is ScrollStartNotification &&
-                          notification.dragDetails != null) {
-                        _dragging = true;
-                        _sync();
-                      }
-                      if (notification is ScrollEndNotification) {
-                        _dragging = false;
-                        _sync();
-                      }
-                      return false;
-                    },
-                    child: PageView.builder(
-                      key: const ValueKey('category-banner-carousel'),
-                      controller: _pages,
-                      itemCount: widget.banners.length,
-                      onPageChanged: (index) {
-                        setState(() => _index = index);
-                        _sync();
-                        if (index >= widget.banners.length - 3 &&
-                            widget.hasMore &&
-                            !widget.loadMoreFailed) {
-                          widget.onLoadMore();
-                        }
-                      },
-                      itemBuilder: (context, index) => Padding(
-                        padding: const EdgeInsets.symmetric(horizontal: 1),
-                        child: _BannerCard(
-                          banner: widget.banners[index],
-                          onTap: () => widget.onTap(widget.banners[index]),
-                        ),
-                      ),
-                    ),
-                  ),
-                ),
-                if (widget.banners.length > 1) _indicators(context),
-                if (widget.loadMoreFailed)
-                  TextButton(
-                    onPressed: widget.onLoadMore,
-                    child: Text(l10n.commonRetry),
-                  ),
-              ],
-            );
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
+      child: LayoutBuilder(
+        builder: (context, constraints) => AutoAdvancePager(
+          visibilityKey: ValueKey(
+            'category-banner-visibility-${banners.first.id}',
+          ),
+          pageViewKey: const ValueKey('category-banner-carousel'),
+          indicatorKeyPrefix: 'category-banner-indicator',
+          height: banners
+              .map(
+                (banner) =>
+                    _BannerCard.height(context, banner, constraints.maxWidth),
+              )
+              .reduce(math.max),
+          itemCount: banners.length,
+          // Oxirgi bannerda: keyingi sahifa bo'lsa boshiga qaytmay yuklaymiz.
+          onLastPageTick: () {
+            if (!hasMore) return false;
+            if (!loadMoreFailed) onLoadMore();
+            return true;
           },
+          onPageChanged: (index) {
+            if (index >= banners.length - 3 && hasMore && !loadMoreFailed) {
+              onLoadMore();
+            }
+          },
+          itemBuilder: (context, index) => Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 1),
+            child: _BannerCard(
+              banner: banners[index],
+              onTap: () => onTap(banners[index]),
+            ),
+          ),
+          footer: loadMoreFailed
+              ? TextButton(onPressed: onLoadMore, child: Text(l10n.commonRetry))
+              : null,
         ),
       ),
     );

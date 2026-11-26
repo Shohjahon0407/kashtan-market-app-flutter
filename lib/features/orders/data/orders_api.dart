@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import '../../../core/config/api_endpoints.dart';
+import '../../../core/config/app_config.dart';
 import '../../../core/network/api_client.dart';
 import '../../../core/network/api_failure.dart';
 import '../../../core/network/json_read.dart';
@@ -112,6 +113,7 @@ class OrdersApi {
       headers: idempotencyKey == null || idempotencyKey.isEmpty
           ? null
           : {'Idempotency-Key': idempotencyKey},
+      receiveTimeout: AppConfig.orderCreateReceiveTimeout,
     );
     return _order(data);
   }

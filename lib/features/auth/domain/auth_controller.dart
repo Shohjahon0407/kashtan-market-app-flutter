@@ -80,8 +80,19 @@ class AuthController extends Notifier<AuthState> {
     // OLDIN o'zgartirish router va startup intro guest Home'ga muddatidan oldin
     // o'tib ketmasligini kafolatlaydi.
     state = const AuthState.checking();
-    final access = await _tokens.readAccess();
-    final refresh = await _tokens.readRefresh();
+    final String? access;
+    final String? refresh;
+    try {
+      access = await _tokens.readAccess();
+      refresh = await _tokens.readRefresh();
+    } on Object {
+      // Xavfsiz ombor o'qilmadi (masalan Android keystore backup'dan keyin
+      // buzilgan). Splash'da abadiy qolmaslik uchun mehmon sifatida ochamiz.
+      if (ref.mounted && revision == _sessionRevision) {
+        state = const AuthState.unauthenticated();
+      }
+      return;
+    }
     if (!ref.mounted || revision != _sessionRevision) return;
     if (access == null ||
         access.isEmpty ||
@@ -116,7 +127,11 @@ class AuthController extends Notifier<AuthState> {
       final user = await _api.me();
       checkingTimer?.cancel();
       if (!ref.mounted || revision != _sessionRevision) return;
-      await _saveCachedUser(user);
+      try {
+        await _saveCachedUser(user);
+      } on Object {
+        // Kesh ixtiyoriy: sessiya server tomonidan tasdiqlangan.
+      }
       if (!ref.mounted || revision != _sessionRevision) return;
       state = AuthState.authenticated(user);
       try {
@@ -134,9 +149,11 @@ class AuthController extends Notifier<AuthState> {
       // etilganda ishlaydi.
       await _clearLocal();
       state = const AuthState.unauthenticated();
-    } on ApiFailure {
+    } on Object {
+      // ApiFailure (offline / 5xx) yoki kutilmagan lokal xato — sessiya
+      // saqlanadi. Ilgari ApiFailure bo'lmagan xato `checking` holatini
+      // tashlab ketib, keshsiz qurilmada splash'da qotib qolardi.
       if (!ref.mounted || revision != _sessionRevision) return;
-      // Offline / 5xx — sessiya saqlanadi.
       if (cached != null) {
         state = AuthState.authenticated(cached);
       } else {
@@ -176,12 +193,15 @@ class AuthController extends Notifier<AuthState> {
   }
 
   Future<void> _sendTo(String normalizedPhone) async {
+    // Oldingi codeSentAt va muddatlar saqlanadi: resend muvaffaqiyatsiz
+    // chiqsa countdown noldan boshlanmasligi kerak (eski app xatosi).
+    final samePhone = state.phone == normalizedPhone;
     state = AuthState(
       status: AuthStatus.sendingCode,
       phone: normalizedPhone,
-      // Oldingi codeSentAt saqlanadi: resend muvaffaqiyatsiz chiqsa
-      // countdown noldan boshlanmasligi kerak (eski app xatosi).
-      codeSentAt: state.phone == normalizedPhone ? state.codeSentAt : null,
+      codeSentAt: samePhone ? state.codeSentAt : null,
+      resendAvailableAt: samePhone ? state.resendAvailableAt : null,
+      codeExpiresAt: samePhone ? state.codeExpiresAt : null,
     );
     try {
       final result = await _api.sendOtp(normalizedPhone);
@@ -190,25 +210,60 @@ class AuthController extends Notifier<AuthState> {
       ref
           .read(smsAutofillModeProvider.notifier)
           .applyServerHint(serverAppendsHash: result.smsAppHash);
+      // Taymerlarni ham server aytadi; maydon kelmasa OtpPolicy.
+      final sentAt = DateTime.now();
       state = AuthState(
         status: AuthStatus.codeSent,
         phone: normalizedPhone,
-        codeSentAt: DateTime.now(),
+        codeSentAt: sentAt,
+        resendAvailableAt: sentAt.add(
+          result.resendAfter ?? OtpPolicy.resendCooldown,
+        ),
+        codeExpiresAt: sentAt.add(result.expiresIn ?? OtpPolicy.codeLifetime),
       );
     } on ApiFailure catch (failure) {
       // Birinchi yuborishda telefon ekranida qolamiz; resend'da OTP
       // ekranida qolamiz — mavjud codeSentAt bo'yicha ajratamiz.
       final wasOnOtpScreen = state.codeSentAt != null;
+      // Resend'dagi `429 otp_cooldown` yoki DRF throttle: taymer serverning
+      // `retry_after` qiymatidan qayta boshlanadi, aks holda "qayta yuborish"
+      // ochilib qolib, har bosish yana 429 olardi. `otp_hour_limit` ataylab
+      // xato sifatida qoladi (taymer surilmaydi).
+      final retryAfter = wasOnOtpScreen ? _cooldownRetryAfter(failure) : null;
+      // Cooldown'ni taymerning o'zi tushuntiradi; throttle'da sababi ham
+      // ko'rinib tursin.
+      final timerExplains =
+          failure is AuthCodeFailure &&
+          failure.code == AuthErrorCode.otpCooldown;
       state = AuthState(
         status: wasOnOtpScreen
             ? AuthStatus.codeSent
             : AuthStatus.unauthenticated,
         phone: normalizedPhone,
-        failure: failure,
+        failure: retryAfter != null && timerExplains ? null : failure,
         codeSentAt: state.codeSentAt,
+        resendAvailableAt: retryAfter == null
+            ? state.resendAvailableAt
+            : DateTime.now().add(retryAfter),
+        codeExpiresAt: state.codeExpiresAt,
       );
     }
   }
+
+  /// Resend 429 javobidagi kutish vaqti (`otp_cooldown` yoki DRF throttle
+  /// `Retry-After`), aks holda `null`.
+  static Duration? _cooldownRetryAfter(ApiFailure failure) => switch (failure) {
+    AuthCodeFailure(
+      code: AuthErrorCode.otpCooldown,
+      retryAfter: final Duration retryAfter,
+    )
+        when retryAfter > Duration.zero =>
+      retryAfter,
+    ThrottledFailure(retryAfter: final Duration retryAfter)
+        when retryAfter > Duration.zero =>
+      retryAfter,
+    _ => null,
+  };
 
   Future<void> verifyCode(String code) async {
     final revision = ++_sessionRevision;
@@ -223,7 +278,11 @@ class AuthController extends Notifier<AuthState> {
       final result = await _api.verifyOtp(normalizedPhone: phone!, code: code);
       if (!ref.mounted || revision != _sessionRevision) return;
       await _tokens.save(access: result.access, refresh: result.refresh);
-      await _saveCachedUser(result.user);
+      try {
+        await _saveCachedUser(result.user);
+      } on Object {
+        // Kesh ixtiyoriy: tokenlar saqlandi, sessiya haqiqiy.
+      }
       if (!ref.mounted || revision != _sessionRevision) return;
       // Merge and queue ownership must see the authenticated account.
       state = AuthState.authenticated(result.user);
@@ -236,6 +295,14 @@ class AuthController extends Notifier<AuthState> {
     } on ApiFailure catch (failure) {
       if (!ref.mounted || revision != _sessionRevision) return;
       state = state.withStatus(AuthStatus.codeSent, failure: failure);
+    } on Object {
+      // Masalan token omboriga yozib bo'lmadi. `verifying` da qolsa yopish
+      // tugmasi ham o'chiq bo'lib, ekran qotib qolardi.
+      if (!ref.mounted || revision != _sessionRevision) return;
+      state = state.withStatus(
+        AuthStatus.codeSent,
+        failure: const UnknownFailure(),
+      );
     }
   }
 
@@ -308,7 +375,6 @@ class AuthController extends Notifier<AuthState> {
     await ref.read(guestCartTokenStoreProvider).clearGuestCartToken();
     await ref.read(prefsStoreProvider).clearSessionScoped();
     await ref.read(jsonDiskCacheProvider).clear();
-    await ref.read(restaurantOfflineCacheProvider).clear();
     state = const AuthState.unauthenticated();
   }
 

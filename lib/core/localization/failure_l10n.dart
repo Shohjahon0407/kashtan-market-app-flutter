@@ -55,9 +55,18 @@ extension ApiFailureL10n on ApiFailure {
       'addons_unavailable' => l10n.cartAddonsUnavailable,
       'cart_changed' => l10n.checkoutCartChanged,
       'cart_empty' => l10n.checkoutAddProducts,
-      'invalid_address' => l10n.checkoutSelectAddress,
+      'invalid_address' ||
+      'address_not_found' ||
+      'address_not_ready' => l10n.checkoutSelectAddress,
+      'outside_delivery_radius' ||
+      'delivery_unavailable' ||
+      'delivery_branch_unavailable' => l10n.cartDeliveryNotAvailable,
+      'delivery_tariff_unavailable' => l10n.checkoutTariffUnavailable,
+      'stock_unavailable' => l10n.cartStockUnavailable,
       'order_cannot_cancel' => l10n.orderCancellationUnavailable,
       'payme_unavailable' => l10n.paymeUnavailable,
+      'pickup_requires_cashier' ||
+      'pickup_branch_unavailable' => l10n.checkoutPickupUnavailable,
       _ => l10n.errorValidation,
     };
   }

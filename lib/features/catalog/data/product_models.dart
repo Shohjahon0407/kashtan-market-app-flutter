@@ -2,43 +2,6 @@ import '../../../core/config/app_config.dart';
 import '../../../core/network/json_read.dart';
 import '../../../core/store_scope/store_type.dart';
 
-class CategoryProductPreview {
-  const CategoryProductPreview({
-    required this.id,
-    required this.name,
-    required this.imageUrl,
-    this.price,
-    this.carouselImageUrl,
-    this.carouselRotation = 0,
-  });
-  factory CategoryProductPreview.fromJson(Map<String, dynamic> json) =>
-      CategoryProductPreview(
-        id: JsonRead.string(json['id']),
-        name: JsonRead.string(json['name']),
-        imageUrl: AppConfig.resolveMediaUrl(
-          JsonRead.nullableString(json['image']),
-        ),
-        price: JsonRead.nullableString(json['price']),
-        carouselImageUrl: AppConfig.resolveMediaUrl(
-          JsonRead.nullableString(json['carousel_image']),
-        ),
-        carouselRotation: switch (json['carousel_rotation']) {
-          90 || '90' => 90,
-          270 || '270' => 270,
-          _ => 0,
-        },
-      );
-  final String id, name;
-  final String? imageUrl, price;
-
-  /// Restoran karuseli uchun admin yuklagan alohida yotiq rasm.
-  final String? carouselImageUrl;
-
-  /// Admin tanlagan burish: 0, 90 (o'ngga) yoki 270 (chapga). Alohida rasm
-  /// bo'lsa e'tiborga olinmaydi.
-  final int carouselRotation;
-}
-
 class ProductCategory {
   const ProductCategory({
     required this.id,
@@ -48,8 +11,6 @@ class ProductCategory {
     this.canonicalName,
     this.imageUrl,
     this.iconUrl,
-    this.previewImageUrls = const [],
-    this.previewProducts = const [],
     this.productCount = 0,
     this.sortOrder = 0,
   });
@@ -70,15 +31,6 @@ class ProductCategory {
         iconUrl: AppConfig.resolveMediaUrl(
           JsonRead.nullableString(json['icon_url'] ?? json['icon']),
         ),
-        previewImageUrls: (json['preview_images'] as List<dynamic>? ?? const [])
-            .map((value) => AppConfig.resolveMediaUrl(value?.toString()))
-            .whereType<String>()
-            .where((url) => url.isNotEmpty)
-            .toList(growable: false),
-        previewProducts: JsonRead.list(
-          json['preview_products'],
-          CategoryProductPreview.fromJson,
-        ),
         productCount: JsonRead.integer(json['product_count']),
         sortOrder: JsonRead.integer(json['sort_order']),
       );
@@ -90,8 +42,6 @@ class ProductCategory {
   final String? canonicalName;
   final String? imageUrl;
   final String? iconUrl;
-  final List<String> previewImageUrls;
-  final List<CategoryProductPreview> previewProducts;
   final int productCount;
   final int sortOrder;
 }
@@ -239,6 +189,7 @@ class ProductSummary {
     this.requiresConfigurationFromApi = false,
     this.inReview = false,
     this.isSoldOut = false,
+    this.sortOrder = 0,
   });
 
   factory ProductSummary.fromJson(Map<String, dynamic> json) => ProductSummary(
@@ -268,6 +219,7 @@ class ProductSummary {
     requiresConfigurationFromApi: JsonRead.boolean(
       json['requires_configuration'],
     ),
+    sortOrder: JsonRead.integer(json['sort_order']),
   );
 
   final String id;
@@ -296,6 +248,9 @@ class ProductSummary {
 
   /// Restoran taomi tugagan — kartada "Tugadi" yozuvi chiqadi.
   final bool isSoldOut;
+
+  /// Menyu bo'limi ichidagi admin tartibi; 0 = tartiblanmagan (oxirida A→Z).
+  final int sortOrder;
 
   StoreType? get storeType => StoreType.fromWire(storeTypeWire);
   bool get requiresConfiguration =>

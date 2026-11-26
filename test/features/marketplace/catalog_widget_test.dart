@@ -2,7 +2,6 @@ import 'package:beshkashtan_customer/core/localization/locale_controller.dart';
 import 'package:beshkashtan_customer/core/network/paginated.dart';
 import 'package:beshkashtan_customer/core/storage/prefs_store.dart';
 import 'package:beshkashtan_customer/core/store_scope/store_type.dart';
-import 'package:beshkashtan_customer/core/ui/theme/app_colors.dart';
 import 'package:beshkashtan_customer/features/cart/data/cart_api.dart';
 import 'package:beshkashtan_customer/features/cart/data/cart_models.dart';
 import 'package:beshkashtan_customer/features/cart/domain/cart_controller.dart';
@@ -10,14 +9,11 @@ import 'package:beshkashtan_customer/features/catalog/data/catalog_api.dart';
 import 'package:beshkashtan_customer/features/catalog/data/category_banners.dart';
 import 'package:beshkashtan_customer/features/catalog/data/product_models.dart';
 import 'package:beshkashtan_customer/features/catalog/domain/catalog_controller.dart';
-import 'package:beshkashtan_customer/features/catalog/domain/restaurant_search_keywords.dart';
 import 'package:beshkashtan_customer/features/catalog/presentation/catalog_screen.dart';
 import 'package:beshkashtan_customer/features/catalog/presentation/widgets/category_product_banners.dart';
 import 'package:beshkashtan_customer/features/catalog/presentation/widgets/household_category_landing.dart';
 import 'package:beshkashtan_customer/features/catalog/presentation/widgets/meat_product_card.dart';
 import 'package:beshkashtan_customer/features/catalog/presentation/widgets/product_card.dart';
-import 'package:beshkashtan_customer/features/catalog/presentation/widgets/product_image.dart';
-import 'package:beshkashtan_customer/features/catalog/presentation/widgets/restaurant_category_landing.dart';
 import 'package:beshkashtan_customer/features/catalog/presentation/widgets/shashlik_cart_bar.dart';
 import 'package:beshkashtan_customer/features/catalog/presentation/widgets/shashlik_catalog.dart';
 import 'package:beshkashtan_customer/features/favorites/data/favorite_models.dart';
@@ -102,42 +98,6 @@ const _landing = StoreLandingData(
       description: '1005 xil mahsulot',
     ),
   ],
-  banners: [],
-  sections: [],
-);
-
-const _restaurantLanding = StoreLandingData(
-  header: StoreHeader(
-    storeTypeWire: 'restaurant',
-    label: 'Restoran',
-    subtitle: 'Tayyor taomlar',
-    isEnabled: true,
-    showHeader: false,
-  ),
-  categories: [
-    ProductCategory(
-      id: 'first-courses',
-      name: '1-TAOMLAR',
-      canonicalName: '1-TAOMLAR',
-      storeTypeWire: 'restaurant',
-      productCount: 5,
-    ),
-    ProductCategory(
-      id: 'plov',
-      name: 'Oshlar',
-      canonicalName: 'Oshlar',
-      storeTypeWire: 'restaurant',
-      productCount: 7,
-    ),
-    ProductCategory(
-      id: 'empty-dessert',
-      name: 'Muzqaymoq',
-      canonicalName: 'Muzqaymoq',
-      storeTypeWire: 'restaurant',
-      productCount: 0,
-    ),
-  ],
-  stores: [],
   banners: [],
   sections: [],
 );
@@ -308,8 +268,7 @@ void main() {
                 initialCategoryId: initialCategoryId,
                 searchOnly:
                     searchOnly ??
-                    ((storeType == StoreType.household ||
-                            storeType == StoreType.restaurant) &&
+                    (storeType == StoreType.household &&
                         initialCategoryId == null),
               );
               return withNavbar
@@ -495,137 +454,6 @@ void main() {
     );
   });
 
-  test(
-    'restaurant kategoriyalari restoran assetlariga tartibli map bo‘ladi',
-    () {
-      const names = [
-        '1-TAOMLAR',
-        '2-TAOMLAR',
-        'Baliq',
-        'Choy non',
-        'Kampot',
-        'Muzqaymoq',
-        'Oshlar',
-        'Salatlar',
-        'Shashlik',
-        'Shirinliklar',
-        'Somsa',
-        'Xalim',
-      ];
-      final items = buildRestaurantCategoryItems([
-        for (var index = 0; index < names.length; index++)
-          ProductCategory(
-            id: 'restaurant-$index',
-            name: names[index],
-            canonicalName: names[index],
-            storeTypeWire: 'restaurant',
-            productCount: 1,
-          ),
-      ]);
-
-      expect(items, hasLength(12));
-      expect(items.every((item) => item.assetPath != null), isTrue);
-      expect(items.take(8).map((item) => item.category.name), [
-        '1-TAOMLAR',
-        '2-TAOMLAR',
-        'Oshlar',
-        'Xalim',
-        'Shashlik',
-        'Somsa',
-        'Salatlar',
-        'Choy non',
-      ]);
-      expect(items.first.category.name, '1-TAOMLAR');
-      expect(items.first.assetPath, endsWith('first-courses.webp'));
-    },
-  );
-
-  testWidgets('restaurant lenta keyingi kartani ko‘rsatadi va resize qiladi', (
-    tester,
-  ) async {
-    final previousInterval =
-        VisibilityDetectorController.instance.updateInterval;
-    VisibilityDetectorController.instance.updateInterval = Duration.zero;
-    addTearDown(() {
-      VisibilityDetectorController.instance.updateInterval = previousInterval;
-      tester.view.resetPhysicalSize();
-      tester.view.resetDevicePixelRatio();
-    });
-
-    const category = ProductCategory(
-      id: 'restaurant-preview',
-      name: '1-TAOMLAR',
-      canonicalName: '1-TAOMLAR',
-      storeTypeWire: 'restaurant',
-      productCount: 3,
-      previewProducts: [
-        CategoryProductPreview(
-          id: '1',
-          name: 'Sho‘rva',
-          imageUrl: 'https://example.invalid/1.webp',
-        ),
-        CategoryProductPreview(
-          id: '2',
-          name: 'Mastava',
-          imageUrl: 'https://example.invalid/2.webp',
-        ),
-        CategoryProductPreview(
-          id: '3',
-          name: 'Moshxo‘rda',
-          imageUrl: 'https://example.invalid/3.webp',
-        ),
-      ],
-    );
-
-    Future<void> pumpAt(double width) async {
-      tester.view.devicePixelRatio = 1;
-      tester.view.physicalSize = Size(width, 800);
-      await tester.pumpWidget(
-        MaterialApp(
-          localizationsDelegates: const [
-            AppLocalizations.delegate,
-            GlobalMaterialLocalizations.delegate,
-            GlobalWidgetsLocalizations.delegate,
-            GlobalCupertinoLocalizations.delegate,
-          ],
-          supportedLocales: AppLocalizations.supportedLocales,
-          home: Scaffold(
-            body: CustomScrollView(
-              slivers: [
-                RestaurantCategoryLandingSliver(
-                  categories: const [category],
-                  onCategoryTap: (_) {},
-                ),
-              ],
-            ),
-          ),
-        ),
-      );
-      await tester.pump();
-    }
-
-    await pumpAt(360);
-    expect(
-      tester
-          .widget<PageView>(find.byType(PageView))
-          .controller!
-          .viewportFraction,
-      closeTo((328 * .82 + 12) / 328, .001),
-    );
-
-    await pumpAt(390);
-    expect(
-      tester
-          .widget<PageView>(find.byType(PageView))
-          .controller!
-          .viewportFraction,
-      closeTo((358 * .82 + 12) / 358, .001),
-    );
-
-    await tester.pumpWidget(const SizedBox.shrink());
-    await tester.pump();
-  });
-
   testWidgets('katalog aynan 2 ustun va ikki ProductCard chizadi', (
     tester,
   ) async {
@@ -807,151 +635,6 @@ void main() {
       expect(find.byKey(const ValueKey('household-cart-bar')), findsOneWidget);
       expect(tester.takeException(), isNull);
     });
-  }
-
-  testWidgets(
-    'restaurant root mahsulot o‘rniga rasmli categorylarni ko‘rsatadi',
-    (tester) async {
-      final harness = await pumpCatalog(
-        tester,
-        ThemeMode.light,
-        storeType: StoreType.restaurant,
-        landing: _restaurantLanding,
-        searchOnly: false,
-      );
-
-      expect(find.text('Restoran'), findsNothing);
-      expect(find.text('Ofiyat'), findsOneWidget);
-      expect(find.text('milliy taomlari'), findsOneWidget);
-      expect(find.text('An’anaviy taomlar'), findsNothing);
-      expect(find.text('Grill va tandir'), findsNothing);
-      expect(find.text('1-TAOMLAR'), findsOneWidget);
-      expect(find.text('Oshlar'), findsOneWidget);
-      expect(find.text('Muzqaymoq'), findsNothing);
-      expect(find.byType(ProductCard), findsNothing);
-      expect(
-        find.byKey(const ValueKey('restaurant-search-button')),
-        findsNothing,
-      );
-      expect(find.byKey(const ValueKey('catalog-search-field')), findsNothing);
-      verifyNever(
-        () => harness.catalogApi.fetchProducts(storeType: 'restaurant'),
-      );
-    },
-  );
-
-  testWidgets('restaurant category route faqat shu categoryni yuklaydi', (
-    tester,
-  ) async {
-    final harness = await pumpCatalog(
-      tester,
-      ThemeMode.light,
-      storeType: StoreType.restaurant,
-      landing: _restaurantLanding,
-      initialCategoryId: 'first-courses',
-    );
-
-    expect(find.text('1-TAOMLAR'), findsOneWidget);
-    expect(find.byType(ProductCard), findsOneWidget);
-    expect(find.byKey(const ValueKey('catalog-search-field')), findsNothing);
-    verify(
-      () => harness.catalogApi.fetchProducts(
-        storeType: 'restaurant',
-        categoryId: 'first-courses',
-        query: '',
-      ),
-    ).called(1);
-  });
-
-  for (final size in [
-    const Size(320, 800),
-    const Size(430, 850),
-    const Size(800, 360),
-  ]) {
-    for (final scale in [1.0, 2.0]) {
-      testWidgets(
-        'restaurant category is a single food list $size scale=$scale',
-        (tester) async {
-          tester.view.devicePixelRatio = 1;
-          tester.view.physicalSize = size;
-          addTearDown(tester.view.reset);
-          const name =
-              'Qaynatma sho‘rva katta porsiya sabzavotlar va go‘sht bilan';
-          await pumpCatalog(
-            tester,
-            ThemeMode.light,
-            storeType: StoreType.restaurant,
-            initialCategoryId: 'first-courses',
-            landing: _restaurantLanding,
-            textScale: scale,
-            catalogProducts: [
-              _product(
-                'first',
-                storeType: StoreType.restaurant,
-                name: name,
-                price: '125000',
-              ),
-              _product(
-                'second',
-                storeType: StoreType.restaurant,
-                name: 'Ikkinchi taom',
-              ),
-            ],
-          );
-          expect(find.byType(SliverGrid), findsNothing);
-          final first = find.byKey(const ValueKey('restaurant-product-first'));
-          final firstRect = tester.getRect(first);
-          final image = find.descendant(
-            of: first,
-            matching: find.byType(ProductImageView),
-          );
-          expect(tester.widget<ProductImageView>(image).fit, BoxFit.cover);
-          final imageRect = tester.getRect(image);
-          expect(imageRect.height, closeTo(imageRect.width * 9 / 16, .01));
-          expect(tester.widget<Text>(find.text(name)).style!.fontSize, 16);
-          expect(tester.widget<Text>(find.text(name)).maxLines, 2);
-          expect(firstRect.width, lessThanOrEqualTo(680));
-          expect(
-            tester.getTopLeft(find.text(name)).dy,
-            greaterThanOrEqualTo(imageRect.bottom),
-          );
-          final buy = find.byKey(const ValueKey('product-card-buy-first'));
-          expect(tester.getSize(buy).width, greaterThanOrEqualTo(48));
-          expect(tester.getSize(buy).height, greaterThanOrEqualTo(48));
-          expect(
-            find.descendant(of: first, matching: find.byIcon(Icons.add)),
-            findsOneWidget,
-          );
-          final scrollable = find
-              .descendant(
-                of: find.byType(CustomScrollView),
-                matching: find.byType(Scrollable),
-              )
-              .first;
-          final offset = tester
-              .state<ScrollableState>(scrollable)
-              .position
-              .pixels;
-          final worldBottom = firstRect.bottom + offset;
-          final second = find.byKey(
-            const ValueKey('restaurant-product-second'),
-          );
-          await tester.scrollUntilVisible(second, 250, scrollable: scrollable);
-          await tester.pumpAndSettle();
-          final secondRect = tester.getRect(second);
-          final newOffset = tester
-              .state<ScrollableState>(scrollable)
-              .position
-              .pixels;
-          expect(
-            secondRect.top + newOffset,
-            greaterThanOrEqualTo(worldBottom + 9),
-          );
-          expect(secondRect.left, closeTo(firstRect.left, .01));
-          expect(tester.takeException(), isNull);
-        },
-      );
-    }
   }
 
   testWidgets('category card bosilishi tanlangan kategoriyani qaytaradi', (
@@ -1656,15 +1339,15 @@ void main() {
   });
 
   testWidgets('savat to‘lsa sticky mini-savat chiqadi', (tester) async {
-    final product = _product('cart', storeType: StoreType.restaurant);
+    final product = _product('cart', storeType: StoreType.grocery);
     await pumpCatalog(
       tester,
       ThemeMode.light,
-      storeType: StoreType.restaurant,
-      landing: _landingFor(StoreType.restaurant),
+      storeType: StoreType.grocery,
+      landing: _landingFor(StoreType.grocery),
       cart: CartData(
-        id: 'cart-restaurant',
-        storeTypeWire: 'restaurant',
+        id: 'cart-grocery',
+        storeTypeWire: 'grocery',
         items: [
           CartItem(
             id: 'line-1',
@@ -1915,230 +1598,6 @@ void main() {
           findsOneWidget,
         );
       }
-    });
-  });
-
-  group('restoran qidiruvi', () {
-    ProductSummary dish(String id, String name, String categoryId) =>
-        ProductSummary.fromJson({
-          'id': id,
-          'name': name,
-          'description': '',
-          'price': '30000.00',
-          'main_image': 'https://example.test/products/$id.jpg',
-          'unit_display': 'porsiya',
-          'is_purchasable': true,
-          'store_type': 'restaurant',
-          'category': {'id': categoryId, 'name': categoryId},
-          'store': {
-            'id': 'store-r',
-            'name': 'Ofiyat',
-            'store_type': 'restaurant',
-          },
-          'variants': <Map<String, dynamic>>[],
-        });
-
-    const landing = StoreLandingData(
-      header: StoreHeader(
-        storeTypeWire: 'restaurant',
-        label: 'Restoran',
-        subtitle: '',
-        isEnabled: true,
-        showHeader: false,
-      ),
-      categories: [
-        ProductCategory(
-          id: 'first-courses',
-          name: '1-TAOMLAR',
-          canonicalName: '1-TAOMLAR',
-          storeTypeWire: 'restaurant',
-          productCount: 3,
-        ),
-        ProductCategory(
-          id: 'fish',
-          name: 'Baliq',
-          canonicalName: 'Baliq',
-          storeTypeWire: 'restaurant',
-          productCount: 1,
-        ),
-        ProductCategory(
-          id: 'plov',
-          name: 'Oshlar',
-          canonicalName: 'Oshlar',
-          storeTypeWire: 'restaurant',
-          productCount: 1,
-        ),
-      ],
-      stores: [],
-      banners: [],
-      sections: [],
-    );
-
-    final menu = [
-      dish('soup', 'Mol sho‘rva', 'first-courses'),
-      dish('meat', 'Qo‘y go‘sht dimlama', 'first-courses'),
-      dish('salmon', 'Qizil ikra', 'fish'),
-      dish('plov', 'To‘y oshi', 'plov'),
-      dish('plov-2', 'Go‘shtli osh', 'first-courses'),
-    ];
-
-    Set<String> shownDishes(WidgetTester tester) => tester
-        .widgetList<ProductCard>(find.byType(ProductCard))
-        .map((card) => card.product.id)
-        .toSet();
-
-    testWidgets('bosh sahifada pastki-o‘ng yashil qidiruv tugmasi bor', (
-      tester,
-    ) async {
-      await pumpCatalog(
-        tester,
-        ThemeMode.light,
-        storeType: StoreType.restaurant,
-        landing: landing,
-        searchOnly: false,
-      );
-      final fab = find.byKey(const ValueKey('restaurant-search-fab'));
-      expect(fab, findsOneWidget);
-      final rect = tester.getRect(fab);
-      final screen = tester.view.physicalSize / tester.view.devicePixelRatio;
-      expect(rect.center.dx, greaterThan(screen.width / 2));
-      // To'rtburchak, yonga cho'zilgan.
-      expect(rect.width, greaterThan(rect.height * 1.8));
-      expect(
-        tester.widget<FloatingActionButton>(fab).backgroundColor,
-        AppColors.primary,
-      );
-      expect(rect.center.dy, greaterThan(screen.height / 2));
-      expect(find.byIcon(Icons.search), findsWidgets);
-    });
-
-    testWidgets('household bosh sahifasida qidiruv tugmasi yo‘q', (
-      tester,
-    ) async {
-      await pumpCatalog(
-        tester,
-        ThemeMode.light,
-        storeType: StoreType.household,
-        landing: _landing,
-        searchOnly: false,
-      );
-      expect(find.byKey(const ValueKey('restaurant-search-fab')), findsNothing);
-    });
-
-    testWidgets('#kalit so‘zlar tartibda chiqadi va kategoriya + nom bo‘yicha '
-        'ovqatlarni ro‘yxatlaydi', (tester) async {
-      final harness = await pumpCatalog(
-        tester,
-        ThemeMode.light,
-        storeType: StoreType.restaurant,
-        landing: landing,
-        searchOnly: true,
-        catalogProducts: menu,
-      );
-      when(
-        () => harness.catalogApi.fetchAllProducts(storeType: 'restaurant'),
-      ).thenAnswer((_) async => menu);
-
-      expect(
-        find.byKey(const ValueKey('restaurant-keyword-chips')),
-        findsOneWidget,
-      );
-      final labels = [
-        '#baliq',
-        '#halim',
-        '#osh',
-        '#shashlik',
-        "#sho'rva",
-        '#jizz',
-        '#hasib',
-      ];
-      // Yonga aylanmaydi: hammasi ekran ichida, o'qish tartibida qatorlanadi.
-      final rects = [
-        for (final label in labels)
-          tester.getRect(find.byKey(ValueKey('restaurant-keyword-$label'))),
-      ];
-      final width =
-          tester.view.physicalSize.width / tester.view.devicePixelRatio;
-      for (var i = 0; i < rects.length; i++) {
-        expect(rects[i].right, lessThanOrEqualTo(width));
-        if (i > 0) {
-          final previous = rects[i - 1];
-          final sameRow = (rects[i].top - previous.top).abs() < 1;
-          expect(
-            sameRow
-                ? rects[i].left > previous.left
-                : rects[i].top > previous.top,
-            isTrue,
-          );
-        }
-      }
-      expect(
-        find.descendant(
-          of: find.byKey(const ValueKey('restaurant-keyword-chips')),
-          matching: find.byType(Scrollable),
-        ),
-        findsNothing,
-      );
-
-      await tester.tap(find.byKey(const ValueKey('restaurant-keyword-#baliq')));
-      await tester.pumpAndSettle();
-      expect(shownDishes(tester), {'salmon'});
-
-      await tester.tap(find.byKey(const ValueKey('restaurant-keyword-#osh')));
-      await tester.pumpAndSettle();
-      // Oshlar kategoriyasi + nomida "osh" so'zi; "go‘sht" mos kelmaydi.
-      final container = ProviderScope.containerOf(
-        tester.element(find.byType(CatalogScreen)),
-      );
-      final oshResults = container
-          .read(
-            restaurantKeywordResultsProvider(
-              restaurantSearchKeywords.firstWhere((k) => k.label == '#osh'),
-            ),
-          )
-          .value!;
-      expect(oshResults.map((p) => p.id), ['plov', 'plov-2']);
-      expect(shownDishes(tester), contains('plov'));
-
-      await tester.tap(
-        find.byKey(const ValueKey("restaurant-keyword-#sho'rva")),
-      );
-      await tester.pumpAndSettle();
-      expect(shownDishes(tester), {'soup'});
-
-      // Qayta bosish tanlovni bekor qiladi.
-      await tester.tap(
-        find.byKey(const ValueKey("restaurant-keyword-#sho'rva")),
-      );
-      await tester.pumpAndSettle();
-      expect(
-        find.byKey(const ValueKey('restaurant-product-soup')),
-        findsNothing,
-      );
-
-      await tester.tap(find.byKey(const ValueKey('restaurant-keyword-#halim')));
-      await tester.pumpAndSettle();
-      expect(find.byType(ProductCard), findsNothing);
-      expect(find.text('#halim'), findsOneWidget);
-
-      // Qidiruvga yozish kalit so'zni bekor qiladi.
-      await tester.enterText(
-        find.byKey(const ValueKey('catalog-search-field')),
-        'ikra',
-      );
-      await tester.pump();
-      final halim = tester.widget<Material>(
-        find
-            .ancestor(
-              of: find.byKey(const ValueKey('restaurant-keyword-#halim')),
-              matching: find.byType(Material),
-            )
-            .first,
-      );
-      expect(halim.color, isNot(equals(AppColors.primary)));
-      await tester.pump(const Duration(milliseconds: 400));
-      await tester.pumpAndSettle();
-      expect(tester.takeException(), isNull);
     });
   });
 }

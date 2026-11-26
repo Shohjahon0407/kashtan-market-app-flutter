@@ -220,7 +220,7 @@ void main() {
     final (router, _) = await _mount(tester, _Home());
     final source = tester.state<_PageState>(find.byType(_Page));
     await _switch(tester, 'meat');
-      await _switch(tester, 'restaurant');
+    await _switch(tester, 'restaurant');
     await _switch(tester, 'household');
     expect(tester.state<_PageState>(find.byType(_Page)), same(source));
     await tester.tap(find.byKey(const ValueKey('app-back-button')));

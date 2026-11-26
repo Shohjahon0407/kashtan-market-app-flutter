@@ -10,7 +10,6 @@ import 'package:beshkashtan_customer/core/storage/account_scope.dart';
 import 'package:beshkashtan_customer/core/storage/secure_token_store.dart';
 import 'package:beshkashtan_customer/features/checkout/data/checkout_api.dart';
 import 'package:beshkashtan_customer/features/checkout/data/checkout_models.dart';
-import 'package:beshkashtan_customer/features/checkout/domain/address_delivery_boundary.dart';
 import 'package:beshkashtan_customer/features/checkout/domain/addresses_controller.dart';
 import 'package:dio/dio.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -132,22 +131,19 @@ void main() {
         final result = await CheckoutApi(
           _client(adapter),
         ).fetchAddressCoverage();
-        expect(largestAddressCoverage(result)!.radiusKm, 8);
+        expect(result.firstWhere((b) => b.id == 'large').radiusKm, 8);
         expect(result.map((b) => b.id), ['small', 'large', 'missing-radius']);
         expect(adapter.paths, hasLength(4));
       },
     );
   }
 
-  test(
-    'public fallback follows all store pages before choosing largest',
-    () async {
-      final adapter = _Adapter()..paginated = true;
-      final result = await CheckoutApi(_client(adapter)).fetchAddressCoverage();
-      expect(largestAddressCoverage(result)!.id, 'large');
-      expect(adapter.paths.where((p) => p.endsWith('/stores/')), hasLength(2));
-    },
-  );
+  test('public fallback follows all store pages', () async {
+    final adapter = _Adapter()..paginated = true;
+    final result = await CheckoutApi(_client(adapter)).fetchAddressCoverage();
+    expect(result.map((b) => b.id), containsAll(['small', 'large']));
+    expect(adapter.paths.where((p) => p.endsWith('/stores/')), hasLength(2));
+  });
 
   test(
     'one failed store cannot silently produce a smaller partial limit',

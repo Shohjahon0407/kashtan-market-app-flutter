@@ -11,7 +11,7 @@ void main() {
   ) async {
     const url = 'https://image.test/delayed-food.jpg';
     final pending = Completer<ImageInfo>();
-    final provider = ProductImageView.decodedProvider(url, persistent: true);
+    final provider = ProductImageView.decodedProvider(url);
     final key = await provider.obtainKey(ImageConfiguration.empty);
     final cache = PaintingBinding.instance.imageCache;
     cache.putIfAbsent(key, () => OneFrameImageStreamCompleter(pending.future));
@@ -24,7 +24,7 @@ void main() {
         home: Scaffold(
           body: SizedBox.square(
             dimension: 200,
-            child: ProductImageView(imageUrl: url, persistent: true),
+            child: ProductImageView(imageUrl: url, disableFade: true),
           ),
         ),
       ),
@@ -54,7 +54,6 @@ void main() {
       for (final url in [firstUrl, nextUrl]) {
         final key = await ProductImageView.decodedProvider(
           url,
-          persistent: true,
         ).obtainKey(ImageConfiguration.empty);
         cache.putIfAbsent(
           key,
@@ -77,7 +76,7 @@ void main() {
               child: ProductImageView(
                 key: const ValueKey('one-dish-photo'),
                 imageUrl: url,
-                persistent: true,
+                disableFade: true,
                 keepPreviousImage: true,
               ),
             ),
@@ -102,52 +101,49 @@ void main() {
     },
   );
 
-  testWidgets(
-    'persistent and explicit carousel photos skip fades; other stores keep defaults',
-    (tester) async {
-      await tester.pumpWidget(
-        const MaterialApp(
-          home: Column(
-            children: [
-              SizedBox.square(
-                dimension: 80,
-                child: ProductImageView(
-                  imageUrl: 'https://image.test/food.jpg',
-                  persistent: true,
-                  keepPreviousImage: true,
-                ),
+  testWidgets('disableFade photos skip fades; other images keep defaults', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      const MaterialApp(
+        home: Column(
+          children: [
+            SizedBox.square(
+              dimension: 80,
+              child: ProductImageView(
+                imageUrl: 'https://image.test/food.jpg',
+                disableFade: true,
+                keepPreviousImage: true,
               ),
-              SizedBox.square(
-                dimension: 80,
-                child: ProductImageView(
-                  imageUrl: 'https://image.test/shashlik.jpg',
-                  disableFade: true,
-                ),
+            ),
+            SizedBox.square(
+              dimension: 80,
+              child: ProductImageView(
+                imageUrl: 'https://image.test/shashlik.jpg',
+                disableFade: true,
               ),
-              SizedBox.square(
-                dimension: 80,
-                child: ProductImageView(
-                  imageUrl: 'https://image.test/tool.jpg',
-                ),
-              ),
-            ],
-          ),
+            ),
+            SizedBox.square(
+              dimension: 80,
+              child: ProductImageView(imageUrl: 'https://image.test/tool.jpg'),
+            ),
+          ],
         ),
-      );
-      final images = tester
-          .widgetList<CachedNetworkImage>(find.byType(CachedNetworkImage))
-          .toList();
-      expect(images.first.fadeInDuration, Duration.zero);
-      expect(images.first.fadeOutDuration, Duration.zero);
-      expect(images.first.placeholderFadeInDuration, Duration.zero);
-      expect(images.first.useOldImageOnUrlChange, isTrue);
-      expect(images[1].fadeInDuration, Duration.zero);
-      expect(images[1].fadeOutDuration, Duration.zero);
-      expect(images[1].cacheManager, isNull);
-      expect(images.last.fadeInDuration, const Duration(milliseconds: 500));
-      expect(images.last.fadeOutDuration, const Duration(milliseconds: 1000));
-      expect(images.last.useOldImageOnUrlChange, isFalse);
-      expect(tester.takeException(), isNull);
-    },
-  );
+      ),
+    );
+    final images = tester
+        .widgetList<CachedNetworkImage>(find.byType(CachedNetworkImage))
+        .toList();
+    expect(images.first.fadeInDuration, Duration.zero);
+    expect(images.first.fadeOutDuration, Duration.zero);
+    expect(images.first.placeholderFadeInDuration, Duration.zero);
+    expect(images.first.useOldImageOnUrlChange, isTrue);
+    expect(images[1].fadeInDuration, Duration.zero);
+    expect(images[1].fadeOutDuration, Duration.zero);
+    expect(images[1].cacheManager, isNull);
+    expect(images.last.fadeInDuration, const Duration(milliseconds: 500));
+    expect(images.last.fadeOutDuration, const Duration(milliseconds: 1000));
+    expect(images.last.useOldImageOnUrlChange, isFalse);
+    expect(tester.takeException(), isNull);
+  });
 }

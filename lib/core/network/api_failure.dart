@@ -9,10 +9,10 @@ library;
 /// Backend auth uchun DRF standartidan farqli konvert ishlatadi:
 /// `{"success": false, "message": "...", "code": "otp_cooldown"}`.
 enum AuthErrorCode {
-  /// 60 soniyalik qayta yuborish kutuvi tugamagan.
+  /// Qayta yuborish kutuvi (10 s) tugamagan; javobda `retry_after`.
   otpCooldown('otp_cooldown'),
 
-  /// Soatiga 5 marta cheklovi tugagan.
+  /// Soatiga 9 marta cheklovi tugagan; javobda `retry_after`.
   otpHourLimit('otp_hour_limit'),
 
   /// Kod noto'g'ri.
@@ -86,9 +86,14 @@ final class ValidationFailure extends ApiFailure {
 
 /// `/auth/*` ning maxsus konverti.
 final class AuthCodeFailure extends ApiFailure {
-  const AuthCodeFailure(super.message, this.code);
+  const AuthCodeFailure(super.message, this.code, {this.retryAfter});
 
   final AuthErrorCode code;
+
+  /// 429 `otp_cooldown` / `otp_hour_limit`: qayta urinishgacha qolgan vaqt
+  /// (body `retry_after`, bo'lmasa `Retry-After` sarlavhasi). Boshqa
+  /// xatolarda `null`.
+  final Duration? retryAfter;
 }
 
 /// 401 — token yo'q yoki refresh ham ishlamadi. Sessiya tugaydi.

@@ -143,22 +143,35 @@ class _PhoneScreenState extends ConsumerState<PhoneScreen>
           auth.codeSentAt != null);
 
   void _syncCountdown() {
-    final sentAt = ref.read(authControllerProvider).codeSentAt;
     if (!mounted) return;
-    final elapsed = sentAt == null
-        ? 0
-        : DateTime.now().difference(sentAt).inSeconds;
+    final auth = ref.read(authControllerProvider);
+    final sentAt = auth.codeSentAt;
+    final now = DateTime.now();
+    // Muddatlar server javobidan (AuthState); ular yo'q holatda
+    // codeSentAt + OtpPolicy zaxirasi.
     final resend = sentAt == null
         ? 0
-        : (OtpPolicy.resendCooldown.inSeconds - elapsed).clamp(0, 3600);
+        : _secondsUntil(
+            auth.resendAvailableAt ?? sentAt.add(OtpPolicy.resendCooldown),
+            now,
+          );
     final expiry = sentAt == null
         ? 0
-        : (OtpPolicy.codeLifetime.inSeconds - elapsed).clamp(0, 3600);
+        : _secondsUntil(
+            auth.codeExpiresAt ?? sentAt.add(OtpPolicy.codeLifetime),
+            now,
+          );
     if (resend == _resendLeft && expiry == _expiryLeft) return;
     setState(() {
       _resendLeft = resend;
       _expiryLeft = expiry;
     });
+  }
+
+  /// [deadline] gacha qolgan soniyalar, yuqoriga yaxlitlangan (0..3600).
+  static int _secondsUntil(DateTime deadline, DateTime now) {
+    final ms = deadline.difference(now).inMilliseconds;
+    return ms <= 0 ? 0 : ((ms + 999) ~/ 1000).clamp(0, 3600);
   }
 
   Future<void> _sendCode() async {

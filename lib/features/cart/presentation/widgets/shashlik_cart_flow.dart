@@ -128,18 +128,49 @@ class _ShashlikCartFlowState extends ConsumerState<_ShashlikCartFlow> {
     final value = ref.watch(cartControllerProvider(_type));
     final state = value.value;
     final cart = state?.cart;
-    final draft = ref.watch(orderDraftProvider(_type));
+    // Izoh (note) har harfda o'zgaradi — u bo'yicha qayta qurilmaydi.
+    ref.watch(orderDraftProvider(_type).select(orderDraftLayoutSignature));
+    final draft = ref.read(orderDraftProvider(_type));
     final addresses = ref.watch(addressesControllerProvider);
     final pickup = draft.fulfillment == FulfillmentType.pickup;
     final ids = cart == null
         ? <String>{}
         : CheckoutRules.physicalStoreIds(cart);
-    final branches = pickup && ids.length == 1
+    // Watched in delivery mode too: the pickup option is only offered when the
+    // store has a pickup (cashier-mode) branch.
+    final branches = ids.length == 1
         ? ref.watch(storeBranchesProvider(ids.single))
         : const AsyncData<List<StoreBranch>>([]);
-    final eligible = (branches.value ?? const <StoreBranch>[])
-        .where((b) => b.isActive && b.isPickupAvailable)
-        .toList();
+    final eligible = CheckoutRules.pickupBranches(
+      branches.value ?? const <StoreBranch>[],
+    );
+    final branchesKnown =
+        branches.hasValue && !branches.isLoading && !branches.hasError;
+    final showPickup =
+        cart != null &&
+        CheckoutRules.showPickupOption(
+          cart: cart,
+          branches: branchesKnown ? branches.value : null,
+          pickupSelected: pickup,
+        );
+    if (pickup && cart != null && cart.items.isNotEmpty && !showPickup) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted &&
+            ref.read(orderDraftProvider(_type)).fulfillment ==
+                FulfillmentType.pickup) {
+          ref
+              .read(orderDraftProvider(_type).notifier)
+              .setFulfillment(FulfillmentType.delivery);
+          if (ref.read(authControllerProvider).isAuthenticated) {
+            unawaited(
+              ref
+                  .read(orderDraftProvider(_type).notifier)
+                  .prepare(useSavedAddress: true),
+            );
+          }
+        }
+      });
+    }
     final branch =
         eligible.where((b) => b.id == draft.pickupBranchId).firstOrNull ??
         (eligible.length == 1 ? eligible.single : null);
@@ -331,10 +362,12 @@ class _ShashlikCartFlowState extends ConsumerState<_ShashlikCartFlow> {
                   Padding(
                     padding: const EdgeInsets.symmetric(vertical: 8),
                     child: Text(
-                      draft.estimate?.reasonCode ==
-                              'delivery_tariff_unavailable'
-                          ? l10n.checkoutTariffUnavailable
-                          : l10n.cartDeliveryNotAvailable,
+                      key: const ValueKey('cart-delivery-unavailable'),
+                      deliveryEstimateMessage(
+                        draft.estimate,
+                        l10n,
+                        fallback: l10n.cartDeliveryNotAvailable,
+                      ),
                     ),
                   ),
               ],
@@ -412,7 +445,9 @@ class _ShashlikCartFlowState extends ConsumerState<_ShashlikCartFlow> {
                           if (draft.notice != null &&
                               draft.notice != 'minimum_not_met')
                             _Notice(
-                              text: l10n.cartOrderChanged,
+                              text: draft.notice == 'stock_unavailable'
+                                  ? l10n.cartStockUnavailable
+                                  : l10n.cartOrderChanged,
                               onClose: () => ref
                                   .read(orderDraftProvider(_type).notifier)
                                   .setNotice(null),
@@ -424,47 +459,49 @@ class _ShashlikCartFlowState extends ConsumerState<_ShashlikCartFlow> {
                               Row(
                                 children: [
                                   for (final mode in FulfillmentType.values)
-                                    Expanded(
-                                      child: Padding(
-                                        padding: const EdgeInsets.all(3),
-                                        child: FilledButton(
-                                          key: ValueKey(
-                                            '${_type.wire}-cart-${mode.name}',
-                                          ),
-                                          style: FilledButton.styleFrom(
-                                            backgroundColor:
-                                                draft.fulfillment == mode
-                                                ? AppColors.primary
-                                                : Colors.white,
-                                            foregroundColor:
-                                                draft.fulfillment == mode
-                                                ? Colors.white
-                                                : AppColors.lightTextPrimary,
-                                            minimumSize: const Size(48, 48),
-                                            side: const BorderSide(
-                                              color:
-                                                  AppColors.lightBorderStrong,
+                                    if (mode != FulfillmentType.pickup ||
+                                        showPickup)
+                                      Expanded(
+                                        child: Padding(
+                                          padding: const EdgeInsets.all(3),
+                                          child: FilledButton(
+                                            key: ValueKey(
+                                              '${_type.wire}-cart-${mode.name}',
                                             ),
-                                          ),
-                                          onPressed:
-                                              busy ||
-                                                  (mode ==
-                                                          FulfillmentType
-                                                              .pickup &&
-                                                      !CheckoutRules.pickupAllowed(
-                                                        cart,
-                                                      ))
-                                              ? null
-                                              : () => changeMode(mode),
-                                          child: Text(
-                                            mode == FulfillmentType.delivery
-                                                ? l10n.checkoutDelivery
-                                                : l10n.checkoutPickup,
-                                            textAlign: TextAlign.center,
+                                            style: FilledButton.styleFrom(
+                                              backgroundColor:
+                                                  draft.fulfillment == mode
+                                                  ? AppColors.primary
+                                                  : Colors.white,
+                                              foregroundColor:
+                                                  draft.fulfillment == mode
+                                                  ? Colors.white
+                                                  : AppColors.lightTextPrimary,
+                                              minimumSize: const Size(48, 48),
+                                              side: const BorderSide(
+                                                color:
+                                                    AppColors.lightBorderStrong,
+                                              ),
+                                            ),
+                                            onPressed:
+                                                busy ||
+                                                    (mode ==
+                                                            FulfillmentType
+                                                                .pickup &&
+                                                        !CheckoutRules.pickupAllowed(
+                                                          cart,
+                                                        ))
+                                                ? null
+                                                : () => changeMode(mode),
+                                            child: Text(
+                                              mode == FulfillmentType.delivery
+                                                  ? l10n.checkoutDelivery
+                                                  : l10n.checkoutPickup,
+                                              textAlign: TextAlign.center,
+                                            ),
                                           ),
                                         ),
                                       ),
-                                    ),
                                 ],
                               ),
                               const SizedBox(height: 12),

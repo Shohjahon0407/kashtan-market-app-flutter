@@ -9,6 +9,7 @@ import 'package:web_socket_channel/web_socket_channel.dart';
 import '../../../core/config/app_config.dart';
 import '../../../core/localization/locale_controller.dart';
 import '../../../core/network/connectivity_controller.dart';
+import '../../../core/network/jwt_expiry.dart';
 import '../../../core/network/network_providers.dart';
 import '../../../core/store_scope/store_type.dart';
 import '../../notifications/domain/notifications_controller.dart';
@@ -73,6 +74,12 @@ class OrderRealtimeState {
 bool isCourierLocationEvent(String? type) =>
     type == 'user.order_courier_location';
 
+/// Saqlangan bildirishnoma yaratildi. Buyurtma holati o'zgarishida backend
+/// bu hodisani `order_updated` bilan BIRGA yuboradi — shuning uchun u faqat
+/// bildirishnomalarni yangilaydi, ro'yxat/tracking'ni ikkinchi marta emas.
+bool isNotificationCreatedEvent(String? type) =>
+    type == 'user.notification_created';
+
 final orderRealtimeProvider =
     NotifierProvider.autoDispose<OrderRealtimeController, OrderRealtimeState>(
       OrderRealtimeController.new,
@@ -85,6 +92,10 @@ class OrderRealtimeController extends Notifier<OrderRealtimeState> {
   Timer? _watchdog;
   Timer? _reconnect;
   Timer? _restFallback;
+  Timer? _coalescedRefresh;
+  var _pendingLists = false;
+  var _pendingNotifications = false;
+  DateTime? _lastReconcileAt;
   var _attempt = 0;
   var _disposed = false;
   var _connecting = false;
@@ -100,10 +111,30 @@ class OrderRealtimeController extends Notifier<OrderRealtimeState> {
       (_heartbeat?.isActive ?? false) ||
       (_watchdog?.isActive ?? false) ||
       (_restFallback?.isActive ?? false) ||
+      (_coalescedRefresh?.isActive ?? false) ||
       (_reconnect?.isActive ?? false);
 
   @visibleForTesting
   bool get isPaused => _paused;
+
+  /// Bir hodisalar to'lqinidagi (status + bildirishnoma + FCM) ro'yxat va
+  /// bildirishnoma yangilanishlari shu oyna ichida BITTA so'rovga yig'iladi.
+  @visibleForTesting
+  static const coalesceWindow = Duration(milliseconds: 750);
+
+  /// REST fallback davri.
+  static const restFallbackInterval = Duration(seconds: 30);
+
+  /// Socket sog'lom bo'lsa ham shuncha vaqtda bir marta REST bilan
+  /// solishtiriladi (yo'qolgan hodisalarga qarshi xavfsizlik to'ri).
+  static const healthySocketReconcileInterval = Duration(minutes: 5);
+
+  /// Socket sog'lom hisoblanishi uchun oxirgi server xabaridan o'tgan vaqt
+  /// (heartbeat 20 s, pong shunga javob beradi).
+  static const healthySocketSilence = Duration(seconds: 60);
+
+  /// Ketma-ket reconcile'lar (resume + `connection.ready`) birlashadi.
+  static const reconcileDedupWindow = Duration(seconds: 2);
 
   @override
   OrderRealtimeState build() {
@@ -114,13 +145,51 @@ class OrderRealtimeController extends Notifier<OrderRealtimeState> {
     return const OrderRealtimeState();
   }
 
-  /// Socket uzilib turganda ham ro'yxatlar 30 soniyada bir REST orqali
-  /// yangilanadi. Fonda (`pause`) to'xtaydi, `resume` qayta yoqadi.
+  /// Socket uzilib turganda ro'yxatlar 30 soniyada bir REST orqali
+  /// yangilanadi. Socket ulangan va jonli bo'lsa (pong kelib turibdi) bu
+  /// takt o'tkazib yuboriladi — faqat har 5 daqiqada bir xavfsizlik uchun
+  /// solishtiriladi. Fonda (`pause`) to'xtaydi, `resume` qayta yoqadi.
   void _startRestFallback() {
     _restFallback ??= Timer.periodic(
-      const Duration(seconds: 30),
-      (_) => _reconcileRestState(),
+      restFallbackInterval,
+      (_) => _onRestFallbackTick(),
     );
+  }
+
+  void _onRestFallbackTick() {
+    if (_disposed) return;
+    final now = DateTime.now();
+    final lastMessage = _lastServerMessageAt;
+    final socketHealthy =
+        state.isConnected &&
+        lastMessage != null &&
+        now.difference(lastMessage) < healthySocketSilence;
+    final lastReconcile = _lastReconcileAt;
+    if (socketHealthy &&
+        lastReconcile != null &&
+        now.difference(lastReconcile) < healthySocketReconcileInterval) {
+      return;
+    }
+    _reconcileRestState();
+  }
+
+  /// Ro'yxat/bildirishnoma yangilanishini [coalesceWindow] ichida yig'adi.
+  void _scheduleRefresh({bool lists = false, bool notifications = false}) {
+    if (_disposed) return;
+    _pendingLists = _pendingLists || lists;
+    _pendingNotifications = _pendingNotifications || notifications;
+    _coalescedRefresh ??= Timer(coalesceWindow, _flushScheduledRefresh);
+  }
+
+  void _flushScheduledRefresh() {
+    _coalescedRefresh = null;
+    if (_disposed) return;
+    final lists = _pendingLists;
+    final notifications = _pendingNotifications;
+    _pendingLists = false;
+    _pendingNotifications = false;
+    if (lists) _refreshLists();
+    if (notifications) refreshCustomerNotifications(ref);
   }
 
   Future<void> _connect() async {
@@ -229,6 +298,18 @@ class OrderRealtimeController extends Notifier<OrderRealtimeState> {
       );
       return;
     }
+    if (isNotificationCreatedEvent(type)) {
+      // Faqat bildirishnomalar. Ro'yxat/detail/tracking juft `order_updated`
+      // hodisasidan yangilanadi; `revision`/`lastOrderId` ga tegilmaydi —
+      // aks holda tracking `select`i almashib, ortiqcha GET ketardi.
+      state = state.copyWith(
+        status: OrderSocketStatus.connected,
+        lastEventType: type,
+        lastMessageAt: _lastServerMessageAt,
+      );
+      _scheduleRefresh(notifications: true);
+      return;
+    }
     final orderId = event['order_id']?.toString();
     final hasOrder = orderId != null && orderId.isNotEmpty;
     if (isCourierLocationEvent(type)) {
@@ -259,8 +340,12 @@ class OrderRealtimeController extends Notifier<OrderRealtimeState> {
       lastEventType: type,
       lastMessageAt: _lastServerMessageAt,
     );
-    if (type != 'order_courier_viewed') refreshCustomerNotifications(ref);
-    _refreshLists();
+    // Ochiq buyurtma detali darhol (yuqorida); ro'yxatlar va bildirishnomalar
+    // esa hodisalar to'lqini tugagach bitta so'rov bilan.
+    _scheduleRefresh(
+      lists: true,
+      notifications: type != 'order_courier_viewed',
+    );
   }
 
   void _applyLive(
@@ -297,7 +382,9 @@ class OrderRealtimeController extends Notifier<OrderRealtimeState> {
     _subscription = null;
     _channel = null;
     state = state.copyWith(status: OrderSocketStatus.disconnected);
-    _refreshLists();
+    // Qayta ulanish (`connection.ready`) baribir to'liq reconcile qiladi;
+    // tez qayta ulansa ikkalasi bitta so'rovga birlashadi.
+    _scheduleRefresh(lists: true);
     _scheduleReconnect();
   }
 
@@ -347,6 +434,10 @@ class OrderRealtimeController extends Notifier<OrderRealtimeState> {
     _reconnect = null;
     _restFallback?.cancel();
     _restFallback = null;
+    _coalescedRefresh?.cancel();
+    _coalescedRefresh = null;
+    _pendingLists = false;
+    _pendingNotifications = false;
     _heartbeat?.cancel();
     _heartbeat = null;
     _watchdog?.cancel();
@@ -397,16 +488,34 @@ class OrderRealtimeController extends Notifier<OrderRealtimeState> {
     // radioni behuda yeyish. Internet qaytganda ConnectivityController'ning
     // reconnect oqimi baribir yangilanish beradi.
     if (_isOffline()) return;
+    // resume() darhol reconcile qiladi, qayta ochilgan socket'ning
+    // `connection.ready`si esa bir zumdan keyin yana — ikkinchisi ortiqcha.
+    final now = DateTime.now();
+    final last = _lastReconcileAt;
+    if (last != null && now.difference(last) < reconcileDedupWindow) return;
+    _lastReconcileAt = now;
+    // To'liq reconcile kutilayotgan yig'ma yangilanishni ham qamraydi.
+    _coalescedRefresh?.cancel();
+    _coalescedRefresh = null;
+    _pendingLists = false;
+    _pendingNotifications = false;
     _refreshLists();
     ref.invalidate(orderDetailProvider);
     ref.invalidate(orderTrackingControllerProvider);
     refreshCustomerNotifications(ref);
   }
 
+  /// Qayta ulanishda token faqat shu muddatdan kam qolgan bo'lsa yangilanadi.
+  static const socketTokenMinValidity = Duration(seconds: 60);
+
   Future<String?> _socketAccessToken() async {
     final store = ref.read(tokenStoreProvider);
     var access = await store.readAccess();
     if (_attempt == 0) return access;
+    // Ilgari HAR qayta ulanish urinishi refresh POST qilardi (uzilish
+    // paytida har mijozdan 30 s'da bir). Amal qilayotgan token bilan
+    // to'g'ridan-to'g'ri ulanamiz.
+    if (jwtValidFor(access, socketTokenMinValidity)) return access;
 
     // A socket 401 cannot pass through Dio's AuthInterceptor. On reconnect we
     // therefore refresh access explicitly, but keep the old token on a mere
@@ -434,6 +543,7 @@ class OrderRealtimeController extends Notifier<OrderRealtimeState> {
     _watchdog?.cancel();
     _reconnect?.cancel();
     _restFallback?.cancel();
+    _coalescedRefresh?.cancel();
     _subscription?.cancel();
     _channel?.sink.close();
   }

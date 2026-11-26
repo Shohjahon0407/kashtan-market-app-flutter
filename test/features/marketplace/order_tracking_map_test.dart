@@ -126,9 +126,10 @@ void main() {
 
     // Marker yangi nuqtaga silliq siljiydi (900 ms).
     await tester.pump(const Duration(seconds: 1));
+    // Kuryer o'z qatlamida (animatsiya faqat uni qayta quradi).
     final marker = tester
-        .widget<MarkerLayer>(find.byType(MarkerLayer))
-        .markers
+        .widgetList<MarkerLayer>(find.byType(MarkerLayer))
+        .expand((layer) => layer.markers)
         .firstWhere((m) => m.key == const ValueKey('order-map-courier'));
     expect(marker.point.latitude, closeTo(41.320, 1e-6));
 

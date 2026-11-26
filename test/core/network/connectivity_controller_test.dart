@@ -244,6 +244,47 @@ void main() {
     expect(state.isServerUnavailable, isTrue);
   });
 
+  test('single 500 from one endpoint does not flag the whole server', () async {
+    final (container, platform, _) = await _setup();
+    final controller = container.read(connectivityControllerProvider.notifier);
+    await controller.start(connectivity: platform);
+    controller.reportHttpResponse(500);
+    expect(
+      container.read(connectivityControllerProvider).isServerUnavailable,
+      isFalse,
+    );
+    controller.reportSuccess();
+    expect(container.read(connectivityControllerProvider).recoveryRevision, 0);
+  });
+
+  test('repeated 5xx within the window flags the server', () async {
+    final (container, platform, _) = await _setup();
+    final controller = container.read(connectivityControllerProvider.notifier);
+    await controller.start(connectivity: platform);
+    controller.reportHttpResponse(500);
+    controller.reportHttpResponse(500);
+    expect(
+      container.read(connectivityControllerProvider).isServerUnavailable,
+      isTrue,
+    );
+  });
+
+  test('gateway 5xx flags the server immediately', () async {
+    for (final status in [502, 503, 504]) {
+      final (container, platform, _) = await _setup();
+      final controller = container.read(
+        connectivityControllerProvider.notifier,
+      );
+      await controller.start(connectivity: platform);
+      controller.reportHttpResponse(status);
+      expect(
+        container.read(connectivityControllerProvider).isServerUnavailable,
+        isTrue,
+        reason: '$status',
+      );
+    }
+  });
+
   test(
     'HTTP errors do not prove Internet loss or refresh cached-data timestamp',
     () async {

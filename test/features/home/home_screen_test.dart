@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:ui' show SemanticsAction;
 
 import 'package:beshkashtan_customer/core/localization/app_locale.dart';
 import 'package:beshkashtan_customer/core/localization/locale_controller.dart';
@@ -7,6 +8,8 @@ import 'package:beshkashtan_customer/core/network/paginated.dart';
 import 'package:beshkashtan_customer/core/storage/prefs_store.dart';
 import 'package:beshkashtan_customer/core/storage/secure_token_store.dart';
 import 'package:beshkashtan_customer/core/store_scope/store_type.dart';
+import 'package:beshkashtan_customer/core/ui/theme/app_theme.dart';
+import 'package:beshkashtan_customer/core/ui/widgets/badged_icon_button.dart';
 import 'package:beshkashtan_customer/features/auth/data/auth_api.dart';
 import 'package:beshkashtan_customer/features/auth/domain/auth_controller.dart';
 import 'package:beshkashtan_customer/features/cart/data/cart_api.dart';
@@ -26,6 +29,7 @@ import 'package:beshkashtan_customer/features/videos/data/video_models.dart';
 import 'package:beshkashtan_customer/features/videos/domain/video_feed_controller.dart';
 import 'package:beshkashtan_customer/generated/l10n/app_localizations.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart' show FontLoader, rootBundle;
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -156,9 +160,9 @@ void main() {
     WidgetTester tester, {
     required Future<HomeData> Function() fetch,
     List<UserAddress> addresses = const [_defaultAddress],
-    Brightness brightness = Brightness.light,
     List<StoreVideo> videos = const [],
     double textScale = 1,
+    Locale locale = const Locale('uz'),
   }) async {
     SharedPreferences.setMockInitialValues({});
     final prefs = await PrefsStore.load();
@@ -202,15 +206,15 @@ void main() {
             ).copyWith(textScaler: TextScaler.linear(textScale)),
             child: child!,
           ),
-          locale: const Locale('uz'),
-          supportedLocales: const [Locale('uz')],
+          locale: locale,
+          supportedLocales: AppLocalizations.supportedLocales,
           localizationsDelegates: const [
             AppLocalizations.delegate,
             GlobalMaterialLocalizations.delegate,
             GlobalCupertinoLocalizations.delegate,
             GlobalWidgetsLocalizations.delegate,
           ],
-          theme: ThemeData(brightness: brightness),
+          theme: AppTheme.light(),
           home: const HomeScreen(),
         ),
       ),
@@ -232,25 +236,41 @@ void main() {
         );
         await tester.pumpAndSettle();
         expect(tester.takeException(), isNull);
-        expect(
-          find.byKey(const ValueKey('home-main-cart-button')),
-          findsOneWidget,
-        );
-        expect(
-          find.byKey(const ValueKey('home-language-button')),
-          findsOneWidget,
-        );
-        final cartRect = tester.getRect(
-          find.byKey(const ValueKey('home-main-cart-button')),
-        );
-        expect(cartRect.size, const Size(48, 48));
-        if (scale == 1) {
-          final titleRect = tester.getRect(find.text('Besh Kashtan'));
-          // Normal phone widths must not push the icons onto a second row.
-          expect(cartRect.top, lessThanOrEqualTo(titleRect.bottom));
-          expect(cartRect.bottom, greaterThan(titleRect.top));
-          expect(titleRect.right, lessThanOrEqualTo(cartRect.left));
+        final actions = [
+          for (final id in [
+            'notifications',
+            'main-cart',
+            'profile',
+            'language',
+          ])
+            tester.getRect(find.byKey(ValueKey('home-$id-button'))),
+        ];
+        for (final action in actions) {
+          expect(action.size, const Size.square(48));
         }
+        final [bell, cart, profile, language] = actions;
+        expect(bell.top, cart.top);
+        expect(cart.top, profile.top);
+        expect(bell.right, cart.left);
+        expect(cart.right, profile.left);
+
+        final title = tester.getRect(find.text('Besh Kashtan'));
+        expect(title.overlaps(bell), isFalse);
+        final addressRect = tester.getRect(
+          find.byKey(const ValueKey('home-address-button')),
+        );
+        expect(addressRect.height, greaterThanOrEqualTo(48));
+        expect(addressRect.top, greaterThan(profile.bottom));
+        expect(addressRect.center.dy, closeTo(language.center.dy, 0.01));
+        expect(addressRect.right, lessThan(language.left));
+        expect(addressRect.width, closeTo(width - 32 - 48 - 4, 0.01));
+        expect(language.right, closeTo(profile.right, 0.01));
+        expect(
+          IconTheme.of(
+            tester.element(find.byIcon(Icons.shopping_bag_outlined)),
+          ).size,
+          20,
+        );
       });
     }
   }
@@ -266,20 +286,12 @@ void main() {
 
     expect(find.text('Besh Kashtan'), findsOneWidget);
     // Guest Home authenticated manzil endpointini yuklamaydi.
-    expect(find.text('Manzil tanlanmagan'), findsOneWidget);
+    expect(find.text('Manzilni tanlang'), findsOneWidget);
     expect(find.byKey(const ValueKey('home-main-cart-button')), findsOneWidget);
     expect(find.byKey(const ValueKey('home-language-button')), findsOneWidget);
     expect(find.text('Mahsulot qidiring'), findsNothing);
-    expect(find.text("DO'KONLAR"), findsOneWidget);
-    expect(find.text('06 / 06'), findsOneWidget);
-    final grid = tester.widget<GridView>(find.byType(GridView).first);
-    final delegate =
-        grid.gridDelegate as SliverGridDelegateWithFixedCrossAxisCount;
-    expect(delegate.crossAxisCount, 2);
-    expect(delegate.mainAxisSpacing, 16);
-    expect(delegate.crossAxisSpacing, 16);
-    expect(delegate.childAspectRatio, 0.90);
-    expect((grid.childrenDelegate as SliverChildBuilderDelegate).childCount, 6);
+    expect(find.text("Do'konlar"), findsOneWidget);
+    expect(find.text('06 / 06'), findsNothing);
 
     final storeGrid = tester.widget<StoreGrid>(find.byType(StoreGrid));
     expect(storeGrid.items.map((item) => item.storeTypeWire), [
@@ -290,13 +302,13 @@ void main() {
       'meat',
     ]);
 
-    final storesTitle = tester.widget<Text>(find.text("DO'KONLAR"));
-    expect(storesTitle.style?.fontSize, 14);
-    expect(storesTitle.style?.fontWeight, FontWeight.w900);
+    final storesTitle = tester.widget<Text>(find.text("Do'konlar"));
+    expect(storesTitle.style?.fontSize, 20);
+    expect(storesTitle.style?.fontWeight, FontWeight.w800);
 
     final xozmakTitle = tester.widget<Text>(find.text('Xozmak'));
-    expect(xozmakTitle.style?.fontSize, 13);
-    expect(xozmakTitle.style?.fontWeight, FontWeight.w900);
+    expect(xozmakTitle.style?.fontSize, 16);
+    expect(xozmakTitle.maxLines, isNull);
 
     for (final label in [
       'Xozmak',
@@ -307,9 +319,9 @@ void main() {
     ]) {
       expect(find.text(label), findsOneWidget);
     }
-    expect(find.text("YO'Q TOVARLAR UCHUN ZAKAZ BERISH"), findsOneWidget);
+    expect(find.text('Mahsulot topilmadimi?'), findsOneWidget);
     for (final number in ['01', '02', '03', '04', '05', '06']) {
-      expect(find.text(number), findsOneWidget);
+      expect(find.text(number), findsNothing);
     }
 
     expect(find.text('Uyingizga yetkazib beramiz'), findsNothing);
@@ -344,11 +356,11 @@ void main() {
       fetch: () async => const HomeData(banners: [], storeHub: _hub),
     );
     await tester.pumpAndSettle();
-    expect(find.text('Manzil tanlanmagan'), findsOneWidget);
+    expect(find.text('Manzilni tanlang'), findsOneWidget);
     expect(find.byKey(const ValueKey('home-address-button')), findsOneWidget);
   });
 
-  testWidgets('request karta oltinchi va do‘kon kartasiga teng o‘lchamda', (
+  testWidgets('request action is full-width and below the stores', (
     tester,
   ) async {
     await pumpHome(
@@ -365,43 +377,119 @@ void main() {
     final request = find.byKey(const ValueKey('home-missing-product-card'));
     final meat = find.byKey(const ValueKey('home-store-meat'));
     expect(request, findsOneWidget);
-    expect(tester.getSize(request), tester.getSize(meat));
-    final image = tester.widget<Image>(
-      find.byKey(const ValueKey('home-missing-product-image')),
-    );
-    expect(image.image, isA<AssetImage>());
     expect(
-      (image.image as AssetImage).assetName,
-      'assets/stores/missing_product.webp',
+      tester.getSize(request).width,
+      greaterThan(tester.getSize(meat).width),
     );
-    expect(find.text('Matn'), findsNothing);
-    expect(find.text('Rasm'), findsNothing);
-    expect(find.text('Ovoz'), findsNothing);
+    expect(
+      tester.getTopLeft(request).dy,
+      greaterThan(tester.getBottomLeft(meat).dy),
+    );
+    expect(
+      find.byKey(const ValueKey('home-missing-product-image')),
+      findsNothing,
+    );
   });
 
+  testWidgets(
+    'home controls expose one accessible tap and store text contrast',
+    (tester) async {
+      await tester.binding.setSurfaceSize(const Size(800, 1000));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+      await pumpHome(
+        tester,
+        fetch: () async => const HomeData(banners: [], storeHub: _hub),
+      );
+      await tester.pumpAndSettle();
+
+      final l10n = AppLocalizations.of(tester.element(find.byType(HomeScreen)));
+      final actions = tester.semantics
+          .simulatedAccessibilityTraversal()
+          .map((node) => node.getSemanticsData())
+          .where((data) => data.hasAction(SemanticsAction.tap))
+          .map((data) => '${data.label} ${data.tooltip}'.trim())
+          .toList();
+      for (final name in [
+        l10n.notificationsTitle,
+        l10n.profileLanguage,
+        l10n.cartTitle,
+        l10n.profileTitle,
+        l10n.profileAddresses,
+        'Xozmak',
+        l10n.homeMissingProductAction,
+      ]) {
+        expect(
+          actions.where((action) => action.contains(name)),
+          hasLength(1),
+          reason: 'Expected one "$name" action in $actions',
+        );
+      }
+      final name = find.text('Xozmak');
+      final storeLabel = tester
+          .getSemantics(find.byKey(const ValueKey('home-store-household')))
+          .getSemanticsData()
+          .label;
+      expect(RegExp('Xozmak').allMatches(storeLabel).length, 1);
+      final onWhite = AppTheme.light().colorScheme.surface.computeLuminance();
+      for (final label in [name, find.text('Uy uchun kerakli mahsulotlar')]) {
+        final color = tester.widget<Text>(label).style!.color!;
+        expect(
+          (onWhite + .05) / (color.computeLuminance() + .05),
+          greaterThanOrEqualTo(4.5),
+        );
+      }
+    },
+  );
+
   testWidgets('light theme va home xatosi mustaqil chiziladi', (tester) async {
-    await pumpHome(
-      tester,
-      brightness: Brightness.light,
-      fetch: () async => throw Exception('down'),
-    );
+    await pumpHome(tester, fetch: () async => throw Exception('down'));
     await tester.pumpAndSettle();
     expect(find.text('Qayta urinish'), findsOneWidget);
     expect(find.text('Mahsulot qidiring'), findsNothing);
-    expect(find.text('Manzil tanlanmagan'), findsOneWidget);
+    expect(find.text('Manzilni tanlang'), findsOneWidget);
   });
 
-  testWidgets('loading skeleton 2x3 ko‘rinishda oltita karta chizadi', (
+  testWidgets('count badge keeps the whole button accessible', (tester) async {
+    var taps = 0;
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: AppTheme.light(),
+        home: Scaffold(
+          body: Center(
+            child: BadgedIconButton(
+              label: 'Savat',
+              icon: Icons.shopping_bag_outlined,
+              count: 123,
+              onPressed: () => taps++,
+            ),
+          ),
+        ),
+      ),
+    );
+    expect(find.byTooltip('Savat, 123'), findsOneWidget);
+    final badge = find.text('99+');
+    expect(badge, findsOneWidget);
+    await tester.tapAt(tester.getCenter(badge));
+    expect(taps, 1);
+  });
+
+  testWidgets('home skeleton has five stores and a separate request row', (
     tester,
   ) async {
     final pending = Completer<HomeData>();
     await pumpHome(tester, fetch: () => pending.future);
     await tester.pump();
 
-    expect(find.byType(AspectRatio), findsNWidgets(6));
+    expect(find.byType(AspectRatio), findsNWidgets(5));
+    expect(
+      find.byKey(const ValueKey('home-missing-product-card')),
+      findsNothing,
+    );
   });
 
-  testWidgets('360px mobil ekranda 2x3 grid overflow bermaydi', (tester) async {
+  testWidgets('360dp home keeps two equal-height cards per row', (
+    tester,
+  ) async {
     await tester.binding.setSurfaceSize(const Size(360, 800));
     addTearDown(() => tester.binding.setSurfaceSize(null));
     await pumpHome(
@@ -410,13 +498,58 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    final grid = tester.widget<GridView>(find.byType(GridView).first);
-    final delegate =
-        grid.gridDelegate as SliverGridDelegateWithFixedCrossAxisCount;
-    expect(delegate.crossAxisCount, 2);
-    expect((grid.childrenDelegate as SliverChildBuilderDelegate).childCount, 6);
+    final xozmak = tester.getRect(
+      find.byKey(const ValueKey('home-store-household')),
+    );
+    final grocery = tester.getRect(
+      find.byKey(const ValueKey('home-store-grocery')),
+    );
+    expect(xozmak.top, grocery.top);
+    expect(xozmak.bottom, grocery.bottom);
+    expect(grocery.left - xozmak.right, 12);
+    expect(
+      tester
+          .widget<Text>(find.text('Uy uchun kerakli mahsulotlar'))
+          .style
+          ?.fontSize,
+      13,
+    );
     expect(tester.takeException(), isNull);
   });
+
+  for (final (locale, prompt, size) in [
+    (const Locale('uz'), 'Mahsulot topilmadimi?', const Size(430, 800)),
+    (
+      const Locale.fromSubtags(languageCode: 'uz', scriptCode: 'Cyrl'),
+      'Маҳсулот топилмадими?',
+      const Size(320, 720),
+    ),
+    (const Locale('ru'), 'Не нашли нужный товар?', const Size(640, 360)),
+  ]) {
+    testWidgets('full-size copy with $locale at 200% on $size', (tester) async {
+      await tester.binding.setSurfaceSize(size);
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+      await pumpHome(
+        tester,
+        fetch: () async => const HomeData(banners: [], storeHub: _hub),
+        locale: locale,
+        textScale: 2,
+      );
+      await tester.pumpAndSettle();
+      final xozmak = tester.getRect(
+        find.byKey(const ValueKey('home-store-household')),
+      );
+      final grocery = tester.getRect(
+        find.byKey(const ValueKey('home-store-grocery')),
+      );
+      expect(xozmak.left, grocery.left);
+      expect(xozmak.bottom, lessThan(grocery.top));
+      await tester.ensureVisible(find.text(prompt));
+      await tester.pumpAndSettle();
+      expect(find.text(prompt).hitTestable(), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    });
+  }
 
   /// Fling tugaguncha kadrma-kadr pump qilib, ko'rsatilgan reel tepasining
   /// ENG KICHIK `dy` qiymatini qaytaradi — ya'ni foydalanuvchi uni qanchalik
@@ -561,6 +694,34 @@ void main() {
     // 8 ta reel = 6400 px; sahifa boshida faqat ko'rinish + cache
     // oynasidagi reel'lar quriladi, oxirgisi esa yo'q.
     expect(find.byKey(const ValueKey('home-reel-page-video-8')), findsNothing);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('phone header uses two rows with the actual app font', (
+    tester,
+  ) async {
+    await tester.runAsync(() {
+      final font = FontLoader(AppTheme.fontFamily)
+        ..addFont(rootBundle.load('assets/fonts/InterVariable.ttf'));
+      return font.load();
+    });
+    await tester.binding.setSurfaceSize(const Size(320, 680));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    await pumpHome(
+      tester,
+      fetch: () async => const HomeData(banners: [], storeHub: _hub),
+    );
+    await tester.pumpAndSettle();
+
+    final title = tester.getRect(find.text('Besh Kashtan'));
+    final bell = tester.getRect(
+      find.byKey(const ValueKey('home-notifications-button')),
+    );
+    final address = tester.getRect(
+      find.byKey(const ValueKey('home-address-button')),
+    );
+    expect(title.center.dy, closeTo(bell.center.dy, 0.01));
+    expect(address.bottom - bell.top, 100);
     expect(tester.takeException(), isNull);
   });
 }

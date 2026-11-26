@@ -3,6 +3,7 @@ import 'package:beshkashtan_customer/core/localization/locale_controller.dart';
 import 'package:beshkashtan_customer/core/network/network_providers.dart';
 import 'package:beshkashtan_customer/core/network/paginated.dart';
 import 'package:beshkashtan_customer/core/routing/app_router.dart';
+import 'package:beshkashtan_customer/core/routing/back_navigation.dart';
 import 'package:beshkashtan_customer/core/routing/routes.dart';
 import 'package:beshkashtan_customer/core/storage/prefs_store.dart';
 import 'package:beshkashtan_customer/core/storage/secure_token_store.dart';
@@ -242,6 +243,27 @@ void main() {
       );
     },
   );
+
+  testWidgets('home header preserves guest gates and opens the cart', (
+    tester,
+  ) async {
+    await pumpApp(tester);
+    final prompt = find.byKey(const ValueKey('auth-prompt-modal'));
+    for (final id in ['address', 'notifications', 'profile']) {
+      await tester.tap(find.byKey(ValueKey('home-$id-button')));
+      await tester.pumpAndSettle();
+      expect(prompt, findsOneWidget, reason: id);
+      await tester.tap(find.byKey(const ValueKey('auth-prompt-close')));
+      await tester.pumpAndSettle();
+    }
+
+    await tester.tap(find.byKey(const ValueKey('home-main-cart-button')));
+    await tester.pumpAndSettle();
+    expect(prompt, findsNothing);
+    final router = container.read(appRouterProvider);
+    expect(AppBackCoordinator.of(router).location, Routes.cart);
+    await unmount(tester);
+  });
 
   testWidgets('kirgan: Buyurtmalar tabi barcha do\'konlar, badge faol soni', (
     tester,

@@ -165,6 +165,10 @@ class AppLocalizationsRu extends AppLocalizations {
       'Условия заказа изменились. Проверьте корзину.';
 
   @override
+  String get cartStockUnavailable =>
+      'Выбранного количества сейчас нет в наличии. Уменьшите количество.';
+
+  @override
   String get cartProductsTitle => 'Товары';
 
   @override
@@ -449,23 +453,6 @@ class AppLocalizationsRu extends AppLocalizations {
   String get offlineStaleData => 'Сохранённые данные';
 
   @override
-  String offlineMenuSaving(int done, int total) {
-    return 'Сохраняем меню: $done/$total';
-  }
-
-  @override
-  String get offlineMenuReady =>
-      'Меню сохранено на телефоне · Доступно без интернета';
-
-  @override
-  String get offlineMenuPartial =>
-      'Меню сохранено не полностью. Загрузка продолжится при подключении к интернету.';
-
-  @override
-  String get offlineMenuWaiting =>
-      'Меню сохранится на телефоне при подключении к интернету.';
-
-  @override
   String get errorNetwork =>
       'Не удалось подключиться к интернету. Проверьте соединение и попробуйте ещё раз.';
 
@@ -556,7 +543,7 @@ class AppLocalizationsRu extends AppLocalizations {
       'Подождите немного перед повторной отправкой.';
 
   @override
-  String get authErrorOtpHourLimit => 'Не более 5 кодов в час.';
+  String get authErrorOtpHourLimit => 'Не более 9 кодов в час.';
 
   @override
   String get authErrorOtpInvalid => 'Неверный код. Проверьте ещё раз.';
@@ -904,6 +891,9 @@ class AppLocalizationsRu extends AppLocalizations {
   String get homeStoresTitle => 'Магазины';
 
   @override
+  String get homeMissingProductAction => 'Не нашли нужный товар?';
+
+  @override
   String get homeRequestText => 'Текст';
 
   @override
@@ -1020,16 +1010,80 @@ class AppLocalizationsRu extends AppLocalizations {
   String get householdSectionKidsHobbyOther => 'Дети, хобби и другое';
 
   @override
-  String get restaurantSectionTraditional => 'Традиционные блюда';
+  String get restaurantCartDishes => 'Блюда';
 
   @override
-  String get restaurantSectionGrillTandoor => 'Гриль и тандыр';
+  String get restaurantMenuTab => 'Меню';
 
   @override
-  String get restaurantSectionSaladsTable => 'Салаты и дополнения';
+  String get restaurantCategories => 'Другие блюда';
 
   @override
-  String get restaurantSectionDessertsDrinks => 'Десерты и напитки';
+  String get restaurantPullForCategories => 'Потяните вверх или нажмите';
+
+  @override
+  String get restaurantRecommended => 'Рекомендуем';
+
+  @override
+  String get restaurantOfiyatSubtitle => 'национальная кухня';
+
+  @override
+  String get restaurantCategoryOsh => 'Плов';
+
+  @override
+  String get restaurantCategorySoup => 'Супы';
+
+  @override
+  String get restaurantCategoryMains => 'Основные блюда';
+
+  @override
+  String get restaurantCategoryGrill => 'Шашлыки';
+
+  @override
+  String get restaurantCategorySalad => 'Салаты';
+
+  @override
+  String get restaurantCategoryBread => 'Лепёшки и самса';
+
+  @override
+  String get restaurantCategoryDrinks => 'Напитки';
+
+  @override
+  String get restaurantCategoryDesserts => 'Десерты';
+
+  @override
+  String get restaurantGroupHalim => 'Халим';
+
+  @override
+  String get restaurantGroupBeshbarmoq => 'Бешбармак';
+
+  @override
+  String get restaurantSearchHint => 'Поиск блюд';
+
+  @override
+  String get restaurantBackToMenu => 'Вернуться в меню';
+
+  @override
+  String get restaurantOtherDishes => 'Другие блюда';
+
+  @override
+  String get restaurantChooseOne => 'Выберите один вариант';
+
+  @override
+  String restaurantChooseUpTo(int count) {
+    return 'Выберите до $count';
+  }
+
+  @override
+  String restaurantMinimumOrder(String amount) {
+    return 'Минимальный заказ для доставки: $amount';
+  }
+
+  @override
+  String get restaurantPaymentCash => 'Оплата наличными';
+
+  @override
+  String get restaurantLoginToOrder => 'Войдите, чтобы оформить заказ';
 
   @override
   String get catalogFeatured => 'Рекомендуем';
@@ -1915,8 +1969,12 @@ class AppLocalizationsRu extends AppLocalizations {
 
   @override
   String checkoutOutsideRadius(String radius) {
-    return 'Адрес вне радиуса доставки $radius км. Выберите другой адрес или самовывоз.';
+    return 'Адрес вне зоны доставки (радиус $radius км). Выберите другой адрес.';
   }
+
+  @override
+  String get checkoutPickupUnavailable =>
+      'Самовывоз в этом магазине недоступен. Выберите доставку.';
 
   @override
   String get checkoutTariffUnavailable =>

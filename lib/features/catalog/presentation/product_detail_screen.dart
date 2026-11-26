@@ -3,15 +3,10 @@ import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:go_router/go_router.dart';
 
 import '../../../core/localization/failure_l10n.dart';
-import '../../../core/localization/locale_controller.dart';
 import '../../../core/network/api_failure.dart';
-import '../../../core/routing/auth_gate.dart';
-import '../../../core/routing/routes.dart';
 import '../../../core/routing/store_navigation.dart';
-import '../../../core/storage/account_scope.dart';
 import '../../../core/store_scope/store_type.dart';
 import '../../../core/ui/formatters/uzs.dart';
 import '../../../core/ui/theme/app_dimens.dart';
@@ -20,21 +15,17 @@ import '../../../generated/l10n/app_localizations.dart';
 import '../../cart/data/cart_models.dart';
 import '../../cart/domain/cart_controller.dart';
 import '../../checkout/presentation/widgets/store_minimum_panel.dart';
-import '../../favorites/domain/favorites_controller.dart';
 import '../../recommendations/domain/interaction_tracker.dart';
 import '../../store/presentation/widgets/store_state_views.dart';
 import '../data/product_models.dart';
-import '../data/product_review_models.dart';
 import '../domain/catalog_controller.dart';
 import '../domain/product_report_controller.dart';
 import 'widgets/catalog_loading_skeleton.dart';
 import 'widgets/meat_product_image.dart';
 import 'widgets/product_detail_image_zoom.dart';
 import 'widgets/product_image.dart';
-import 'widgets/product_photo_viewer.dart';
 import 'widgets/product_rail.dart';
 import 'widgets/product_reviews_section.dart';
-import 'widgets/restaurant_dish_pager.dart';
 import 'widgets/shashlik_catalog.dart';
 import 'widgets/shashlik_feedback.dart';
 
@@ -61,25 +52,8 @@ class _ProductDetailScreenState extends ConsumerState<ProductDetailScreen>
   String? _variantId;
   final Map<String, Set<String>> _selectedAddons = {};
   bool _showValidation = false;
-  late String _selectedProductId;
-  ProductSummary? _selectedSummary;
-  final Map<String, _DishDraft> _dishDrafts = {};
-  // Route-lifetime LRU: keep successful details AND in-flight requests alive
-  // across swipes. Neighbor responses never rebuild the selected dish.
-  static const _detailCacheLimit = 64;
-  final Map<String, AsyncValue<ProductDetail>> _dishDetails = {};
-  final Map<String, ProviderSubscription<AsyncValue<ProductDetail>>>
-  _detailRefs = {};
-  final Map<String, ProviderSubscription<AsyncValue<List<ProductReview>>>>
-  _reviewRefs = {};
-  List<String> _nearbyDishIds = const [];
-  bool _warmupScheduled = false;
-  bool _cacheResetScheduled = false;
-  int _detailGeneration = 0;
-  int _photoIndex = 0;
   bool _quantitySheetOpen = false;
   final _detailScaffoldKey = GlobalKey<ScaffoldState>();
-  bool get _restaurant => widget.storeType == StoreType.restaurant;
 
   // ── Qiziqish signali: qancha qaradi, qancha pastga tushdi ────────────────
   // `dispose`da `ref` ishlatib bo'lmaydi — tracker oldindan olinadi.
@@ -92,7 +66,6 @@ class _ProductDetailScreenState extends ConsumerState<ProductDetailScreen>
   @override
   void initState() {
     super.initState();
-    _selectedProductId = widget.productId;
     _tracker = ref.read(interactionTrackerProvider);
     WidgetsBinding.instance.addObserver(this);
     _dwell.start();
@@ -110,15 +83,6 @@ class _ProductDetailScreenState extends ConsumerState<ProductDetailScreen>
 
   @override
   void dispose() {
-    _detailGeneration++;
-    for (final subscription in _detailRefs.values) {
-      subscription.close();
-    }
-    _detailRefs.clear();
-    for (final subscription in _reviewRefs.values) {
-      subscription.close();
-    }
-    _reviewRefs.clear();
     WidgetsBinding.instance.removeObserver(this);
     _dwell.stop();
     final viewedId = _initializedProductId;
@@ -155,7 +119,6 @@ class _ProductDetailScreenState extends ConsumerState<ProductDetailScreen>
 
   void _initialize(ProductDetail detail) {
     if (_initializedProductId == detail.product.id) return;
-    _saveDraft();
     _initializedProductId = detail.product.id;
     _viewedName = detail.product.name;
     _viewedStoreType = detail.product.storeType;
@@ -164,185 +127,11 @@ class _ProductDetailScreenState extends ConsumerState<ProductDetailScreen>
     _variantId ??= active.firstOrNull?.id;
     _selectedAddons.clear();
     _showValidation = false;
-    _photoIndex = 0;
-    final draft = _dishDrafts[detail.product.id];
-    if (_restaurant && draft != null) {
-      _variantId = draft.variantId;
-      _selectedAddons.addAll(
-        draft.addons.map((key, value) => MapEntry(key, {...value})),
-      );
-      _showValidation = draft.showValidation;
-      _photoIndex = draft.photoIndex;
-    }
-  }
-
-  void _saveDraft() {
-    final id = _initializedProductId;
-    if (!_restaurant || id == null) return;
-    _dishDrafts[id] = _DishDraft(
-      _variantId,
-      _selectedAddons.map((key, value) => MapEntry(key, {...value})),
-      _showValidation,
-      _photoIndex,
-    );
-  }
-
-  @override
-  void didUpdateWidget(covariant ProductDetailScreen oldWidget) {
-    super.didUpdateWidget(oldWidget);
-    if (widget.productId != oldWidget.productId &&
-        widget.productId != _selectedProductId) {
-      _saveDraft();
-      _selectedProductId = widget.productId;
-      _selectedSummary = null;
-    }
-  }
-
-  /// Ovqat rasmi to'liq ekranda; yopilganda detail o'sha rasmda qoladi.
-  Future<void> _openPhotoViewer(List<String> photos, String? title) async {
-    final index = await showProductPhotoViewer(
-      context,
-      photos: photos,
-      initialIndex: _photoIndex.clamp(0, photos.length - 1),
-      title: title,
-    );
-    if (!mounted || index == null || index == _photoIndex) return;
-    setState(() => _photoIndex = index);
-  }
-
-  void _selectDish(ProductSummary product) {
-    if (product.id == _selectedProductId) return;
-    _saveDraft();
-    setState(() {
-      _selectedProductId = product.id;
-      _selectedSummary = product;
-    });
-    final router = GoRouter.maybeOf(context);
-    // replace retains the route's page key, so the carousel/drafts survive
-    // while browser refresh and deep links still point at the current dish.
-    if (router != null) {
-      final path = Routes.productDetail(widget.storeType.wire, product.id);
-      final target = widget.categoryId == null
-          ? path
-          : Uri.parse(path)
-                .replace(queryParameters: {'category': widget.categoryId!})
-                .toString();
-      // Replace browser history too; swipes must not create Back entries.
-      Router.neglect(context, () => router.replace<void>(target));
-    }
-  }
-
-  void _scheduleDishWarmup() {
-    if (_warmupScheduled) return;
-    _warmupScheduled = true;
-    scheduleMicrotask(() {
-      _warmupScheduled = false;
-      if (!mounted || !_restaurant || _cacheResetScheduled) return;
-      _retainDish(_selectedProductId);
-      // At most two speculative requests, with foreground selection taking
-      // priority. Dropped/old neighbors are not fetched just for scrolling.
-      for (final id in _nearbyDishIds) {
-        if (_dishDetails.values.where((value) => value.isLoading).length >= 2) {
-          break;
-        }
-        _retainDish(id);
-      }
-    });
-  }
-
-  void _retainDish(String id) {
-    final held = _detailRefs.remove(id);
-    if (held != null) {
-      _detailRefs[id] = held;
-      return;
-    }
-    if (_detailRefs.length >= _detailCacheLimit) {
-      final evict = _detailRefs.keys
-          .where(
-            (key) => key != _selectedProductId && !_nearbyDishIds.contains(key),
-          )
-          .firstOrNull;
-      if (evict != null) {
-        _detailRefs.remove(evict)?.close();
-        _reviewRefs.remove(evict)?.close();
-        _dishDetails.remove(evict);
-      }
-    }
-    final generation = _detailGeneration;
-    _detailRefs[id] = ref.listenManual(restaurantProductDetailProvider(id), (
-      previous,
-      next,
-    ) {
-      if (!mounted || generation != _detailGeneration) return;
-      // A background reconciliation must not blank a usable detail.
-      if (!(next.isLoading && _dishDetails[id]?.asData != null)) {
-        _dishDetails[id] = next;
-      }
-      if (id == _selectedProductId) setState(() {});
-      if (!next.isLoading) _scheduleDishWarmup();
-    }, fireImmediately: true);
-  }
-
-  void _resetDishCache() {
-    if (_cacheResetScheduled) return;
-    _cacheResetScheduled = true;
-    _detailGeneration++;
-    scheduleMicrotask(() {
-      if (!mounted) return;
-      _cacheResetScheduled = false;
-      final ids = _detailRefs.keys.toList();
-      for (final subscription in _detailRefs.values) {
-        subscription.close();
-      }
-      _detailRefs.clear();
-      for (final subscription in _reviewRefs.values) {
-        subscription.close();
-      }
-      _reviewRefs.clear();
-      _dishDetails.clear();
-      _dishDrafts.clear();
-      _initializedProductId = null;
-      for (final id in ids) {
-        ref.invalidate(productDetailProvider(id));
-        ref.invalidate(productReviewsProvider(id));
-        ref.invalidate(restaurantProductDetailProvider(id));
-        ref.invalidate(restaurantProductReviewsProvider(id));
-      }
-      setState(() {});
-      _scheduleDishWarmup();
-    });
-  }
-
-  void _retainDishReviews(String id) {
-    if (!mounted ||
-        _cacheResetScheduled ||
-        !_detailRefs.containsKey(id) ||
-        _reviewRefs.containsKey(id)) {
-      return;
-    }
-    // Retain only reviews actually shown; do not prefetch every review list.
-    _reviewRefs[id] = ref.listenManual(
-      restaurantProductReviewsProvider(id),
-      (_, _) {},
-    );
   }
 
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
-    if (_restaurant) {
-      ref.listen(accountScopeProvider, (previous, next) {
-        if (previous != next) _resetDishCache();
-      });
-      ref.listen(apiLangProvider, (previous, next) {
-        if (previous != next) _resetDishCache();
-      });
-      _scheduleDishWarmup();
-      return _buildRestaurant(
-        context,
-        _dishDetails[_selectedProductId] ?? const AsyncLoading<ProductDetail>(),
-      );
-    }
     final detail = ref.watch(productDetailProvider(widget.productId));
     // Snackbar pastdagi "savatga qo'shish" panelini to'smasligi uchun —
     // o'z Scaffold'i bo'yicha joylashadi (katalog ekranidagi kabi).
@@ -396,382 +185,6 @@ class _ProductDetailScreenState extends ConsumerState<ProductDetailScreen>
     );
   }
 
-  Widget _buildRestaurant(
-    BuildContext context,
-    AsyncValue<ProductDetail> state,
-  ) {
-    final l10n = AppLocalizations.of(context);
-    final theme = Theme.of(context);
-    final value = state.asData?.value;
-    final wrongStore =
-        value != null &&
-        value.product.storeType != null &&
-        value.product.storeType != StoreType.restaurant;
-    final detail = wrongStore ? null : value;
-    if (detail != null) {
-      _initialize(detail);
-      _selectedSummary = detail.product;
-    }
-    final product = _selectedSummary;
-    final photos = <String?>[
-      product?.imageUrl,
-      ...?detail?.images.map((image) => image.url),
-    ].whereType<String>().where((url) => url.isNotEmpty).toSet().toList();
-    final photo = photos.isEmpty
-        ? null
-        : photos[_photoIndex.clamp(0, photos.length - 1)];
-    final favoriteState = ref.watch(favoritesControllerProvider);
-    final favorite = favoriteState.value?.contains(_selectedProductId) == true;
-    final favoriteBusy =
-        favoriteState.value?.busyProductIds.isNotEmpty ?? false;
-    final duration = Duration(
-      milliseconds: MediaQuery.disableAnimationsOf(context) ? 0 : 200,
-    );
-    return ScaffoldMessenger(
-      child: Scaffold(
-        backgroundColor: Colors.white,
-        appBar: AppBar(
-          backgroundColor: Colors.white,
-          surfaceTintColor: Colors.transparent,
-          scrolledUnderElevation: 0,
-          actions: [
-            IconButton(
-              key: const ValueKey('restaurant-detail-favorite'),
-              tooltip: l10n.favoritesTitle,
-              isSelected: favorite,
-              onPressed: product == null || favoriteBusy || wrongStore
-                  ? null
-                  : () async {
-                      final target = product;
-                      if (!await requireAuthentication(context, ref) ||
-                          !context.mounted) {
-                        return;
-                      }
-                      await ref
-                          .read(favoritesControllerProvider.notifier)
-                          .toggle(target);
-                      if (!context.mounted) return;
-                      final failure = ref
-                          .read(favoritesControllerProvider)
-                          .value
-                          ?.mutationFailure;
-                      if (failure != null) _showCartFailure(failure);
-                    },
-              icon: const Icon(Icons.favorite_border),
-              selectedIcon: const Icon(
-                Icons.favorite,
-                color: Color(0xFF15803D),
-              ),
-            ),
-            const SizedBox(width: 8),
-          ],
-        ),
-        body: Material(
-          key: const ValueKey('restaurant-detail-background'),
-          color: Colors.white,
-          surfaceTintColor: Colors.transparent,
-          child: NotificationListener<ScrollNotification>(
-            onNotification: _onScroll,
-            child: ListView(
-              key: const PageStorageKey('restaurant-dish-detail-scroll'),
-              padding: const EdgeInsets.only(bottom: 24),
-              children: [
-                if (!wrongStore)
-                  RestaurantDishPager(
-                    product: product,
-                    categoryId: widget.categoryId,
-                    imageUrl: photo,
-                    onChanged: _selectDish,
-                    onImageTap: photos.isEmpty
-                        ? null
-                        : () => _openPhotoViewer(photos, product?.name),
-                    onNearbyChanged: (products) {
-                      _nearbyDishIds = products
-                          .map((product) => product.id)
-                          .toList();
-                      _scheduleDishWarmup();
-                    },
-                  ),
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(24, 8, 24, 0),
-                  child: AnimatedSwitcher(
-                    duration: duration,
-                    child: Text(
-                      product?.name ?? l10n.commonLoading,
-                      key: ValueKey('dish-title-$_selectedProductId'),
-                      textAlign: TextAlign.center,
-                      style: theme.textTheme.headlineSmall?.copyWith(
-                        fontSize: 24,
-                        fontWeight: FontWeight.w800,
-                        color: const Color(0xFF151515),
-                      ),
-                    ),
-                  ),
-                ),
-                if (wrongStore)
-                  StoreEmptyView(
-                    icon: Icons.warning_amber_rounded,
-                    title: l10n.unsupportedStoreMessage,
-                  )
-                else ...[
-                  Padding(
-                    padding: const EdgeInsets.fromLTRB(20, 12, 20, 4),
-                    child: AnimatedSwitcher(
-                      duration: duration,
-                      child: Text(
-                        Uzs.format(
-                          detail == null
-                              ? product?.price
-                              : _configuredPrice(detail),
-                        ),
-                        key: ValueKey(
-                          'dish-price-$_selectedProductId-${detail == null ? product?.price : _configuredPrice(detail)}',
-                        ),
-                        textAlign: TextAlign.center,
-                        style: theme.textTheme.headlineMedium?.copyWith(
-                          color: const Color(0xFF15803D),
-                          fontSize: 32,
-                          fontWeight: FontWeight.w800,
-                        ),
-                      ),
-                    ),
-                  ),
-                  if (product?.unit.isNotEmpty == true)
-                    Text(
-                      product!.unit,
-                      textAlign: TextAlign.center,
-                      style: theme.textTheme.bodyMedium?.copyWith(
-                        fontWeight: FontWeight.w600,
-                      ),
-                    ),
-                  if (detail != null && photos.length > 1)
-                    SizedBox(
-                      height: 112,
-                      child: ListView.separated(
-                        key: ValueKey('dish-thumbnails-$_selectedProductId'),
-                        scrollDirection: Axis.horizontal,
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 24,
-                          vertical: 16,
-                        ),
-                        itemCount: photos.length,
-                        separatorBuilder: (_, _) => const SizedBox(width: 12),
-                        itemBuilder: (context, index) => Semantics(
-                          button: true,
-                          selected: index == _photoIndex,
-                          label:
-                              '${product!.name}, ${index + 1} / ${photos.length}',
-                          child: InkWell(
-                            key: ValueKey('dish-thumbnail-$index'),
-                            onTap: () => setState(() => _photoIndex = index),
-                            borderRadius: BorderRadius.circular(16),
-                            child: Container(
-                              width: 80,
-                              padding: const EdgeInsets.all(2),
-                              decoration: BoxDecoration(
-                                borderRadius: BorderRadius.circular(16),
-                                border: Border.all(
-                                  width: 2,
-                                  color: index == _photoIndex
-                                      ? const Color(0xFF15803D)
-                                      : Colors.transparent,
-                                ),
-                              ),
-                              child: ClipRRect(
-                                borderRadius: BorderRadius.circular(12),
-                                child: ProductImageView(
-                                  persistent: true,
-                                  imageUrl: photos[index],
-                                  fit: BoxFit.cover,
-                                ),
-                              ),
-                            ),
-                          ),
-                        ),
-                      ),
-                    ),
-                  if (detail != null)
-                    _buildDetailContent(
-                      context,
-                      detail,
-                      detail.product,
-                      l10n,
-                      theme,
-                    ),
-                  if (detail == null && state.hasError)
-                    StoreErrorView(
-                      message: state.error is ApiFailure
-                          ? (state.error as ApiFailure).localize(l10n)
-                          : l10n.errorUnknown,
-                      onRetry: () => ref.invalidate(
-                        restaurantProductDetailProvider(_selectedProductId),
-                      ),
-                    )
-                  else if (detail == null)
-                    const Padding(
-                      key: ValueKey('dish-detail-loading'),
-                      padding: EdgeInsets.symmetric(
-                        horizontal: 24,
-                        vertical: 16,
-                      ),
-                      child: SizedBox(
-                        height: 64,
-                        child: Align(
-                          alignment: Alignment.topLeft,
-                          child: SizedBox(
-                            width: 120,
-                            height: 8,
-                            child: DecoratedBox(
-                              decoration: BoxDecoration(
-                                color: Color(0xFFE9ECEF),
-                                borderRadius: BorderRadius.all(
-                                  Radius.circular(4),
-                                ),
-                              ),
-                            ),
-                          ),
-                        ),
-                      ),
-                    ),
-                ],
-              ],
-            ),
-          ),
-        ),
-        bottomNavigationBar: wrongStore
-            ? null
-            : StoreMinimumPanel(
-                storeType: widget.storeType,
-                child: _buildRestaurantBottomBar(context, detail),
-              ),
-      ),
-    );
-  }
-
-  String _configuredPrice(ProductDetail detail) {
-    final base = _selectedPrice(detail.product);
-    final addons = _selectedAddonItems(detail);
-    final money = RegExp(r'^\d+(\.\d{1,2})?$');
-    if (!money.hasMatch(base) ||
-        addons.any((addon) => !money.hasMatch(addon.price))) {
-      return '';
-    }
-    // Decimal integer arithmetic, matching the existing cart's money policy.
-    int minor(String value) {
-      final parts = value.split('.');
-      return (int.tryParse(parts.first) ?? 0) * 100 +
-          (int.tryParse(
-                (parts.length > 1 ? parts[1] : '')
-                    .padRight(2, '0')
-                    .substring(0, 2),
-              ) ??
-              0);
-    }
-
-    final total = addons.fold(
-      minor(base),
-      (sum, addon) => sum + minor(addon.price),
-    );
-    return '${total ~/ 100}.${(total % 100).toString().padLeft(2, '0')}';
-  }
-
-  Widget _buildRestaurantBottomBar(
-    BuildContext context,
-    ProductDetail? detail,
-  ) {
-    final l10n = AppLocalizations.of(context);
-    final cartAsync = ref.watch(cartControllerProvider(widget.storeType));
-    final cartState = cartAsync.value;
-    final line = detail == null
-        ? null
-        : _findLine(_configuration(detail), cartState?.cart.items ?? []);
-    final disabled =
-        detail == null ||
-        cartAsync.isLoading ||
-        cartAsync.hasError ||
-        cartState == null ||
-        cartState.hasPendingMutation ||
-        _inReview(detail) ||
-        !detail.product.isPurchasable ||
-        _isUnsatisfiable(detail) ||
-        !_isValid(detail) ||
-        line?.isOrderable == false;
-    final controller = ref.read(
-      cartControllerProvider(widget.storeType).notifier,
-    );
-    final add = FilledButton(
-      key: const ValueKey('product-detail-add-to-cart'),
-      style: FilledButton.styleFrom(
-        minimumSize: const Size(double.infinity, 52),
-        backgroundColor: const Color(0xFF087F5B),
-        foregroundColor: Colors.white,
-        textStyle: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700),
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-      ),
-      onPressed: disabled ? null : () => _addToCart(detail),
-      child: Text(l10n.productAddShort, textAlign: TextAlign.center),
-    );
-    final quantity = line == null
-        ? null
-        : ConstrainedBox(
-            key: const ValueKey('restaurant-dish-quantity'),
-            constraints: const BoxConstraints(minHeight: 52),
-            child: _QuantityControl(
-              quantity: line.quantity,
-              restaurant: true,
-              onDecrement: disabled
-                  ? null
-                  : () => _runCartMutation(() => controller.decrement(line)),
-              onIncrement: disabled
-                  ? null
-                  : () => _runCartMutation(() => controller.increment(line)),
-            ),
-          );
-    final goToCart = FilledButton.tonal(
-      key: const ValueKey('product-detail-go-to-cart'),
-      style: FilledButton.styleFrom(
-        minimumSize: const Size(48, 52),
-        backgroundColor: const Color(0xFFCFE8DA),
-        foregroundColor: const Color(0xFF2E443A),
-        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
-        textStyle: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700),
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-      ),
-      onPressed: () => goToStoreTab(context, widget.storeType, StoreTab.cart),
-      child: Text(l10n.productGoToCart, textAlign: TextAlign.center),
-    );
-    return SafeArea(
-      top: false,
-      child: Material(
-        color: Colors.white,
-        child: Padding(
-          padding: const EdgeInsets.all(16),
-          child: LayoutBuilder(
-            builder: (context, constraints) {
-              if (quantity == null) return add;
-              if (MediaQuery.textScalerOf(context).scale(16) > 23 &&
-                  constraints.maxWidth < 480) {
-                return Column(
-                  mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [quantity, const SizedBox(height: 8), goToCart],
-                );
-              }
-              return Row(
-                children: [
-                  Expanded(child: quantity),
-                  const SizedBox(width: 12),
-                  Expanded(child: goToCart),
-                ],
-              );
-            },
-          ),
-        ),
-      ),
-    );
-  }
-
-  /// Server flagi YOKI shu sessiyada kartadan hozirgina yuborilgani.
   bool _inReview(ProductDetail detail) =>
       detail.product.inReview ||
       ref.watch(productReportControllerProvider).isReported(detail.product.id);
@@ -865,7 +278,7 @@ class _ProductDetailScreenState extends ConsumerState<ProductDetailScreen>
               ),
             ),
             if (product.unit.isNotEmpty) Center(child: Text(product.unit)),
-          ] else if (!_restaurant) ...[
+          ] else ...[
             Text(
               product.name,
               style: theme.textTheme.headlineSmall?.copyWith(
@@ -1016,10 +429,7 @@ class _ProductDetailScreenState extends ConsumerState<ProductDetailScreen>
               onToggle: (option) => _toggleAddon(context, group, option),
             ),
           ],
-          ProductReviewsSection(
-            detail: detail,
-            onWatched: _restaurant ? _retainDishReviews : null,
-          ),
+          ProductReviewsSection(detail: detail),
           if (detail.relatedProducts.isNotEmpty) ...[
             const SizedBox(height: AppSpacing.xxl),
             // Gorizontal scroll: nomi/kategoriyasi/birga ko'rilgani
@@ -1356,19 +766,6 @@ class _ProductDetailScreenState extends ConsumerState<ProductDetailScreen>
   }
 }
 
-class _DishDraft {
-  const _DishDraft(
-    this.variantId,
-    this.addons,
-    this.showValidation,
-    this.photoIndex,
-  );
-  final String? variantId;
-  final Map<String, Set<String>> addons;
-  final bool showValidation;
-  final int photoIndex;
-}
-
 class _AddonGroupView extends StatelessWidget {
   const _AddonGroupView({
     required this.group,
@@ -1616,13 +1013,11 @@ class _QuantityControl extends StatelessWidget {
     required this.quantity,
     required this.onDecrement,
     required this.onIncrement,
-    this.restaurant = false,
   });
 
   final int quantity;
   final VoidCallback? onDecrement;
   final VoidCallback? onIncrement;
-  final bool restaurant;
 
   @override
   Widget build(BuildContext context) => DecoratedBox(
@@ -1636,28 +1031,14 @@ class _QuantityControl extends StatelessWidget {
         SmoothPress(
           child: IconButton(
             constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
-            tooltip: restaurant
-                ? AppLocalizations.of(context).cartDecreaseQuantity
-                : null,
-            color: restaurant ? const Color(0xFF404D48) : null,
             onPressed: onDecrement,
             icon: const Icon(Icons.remove),
           ),
         ),
-        Text(
-          '$quantity',
-          style: Theme.of(context).textTheme.titleMedium?.copyWith(
-            color: restaurant ? const Color(0xFF151B27) : null,
-            fontWeight: restaurant ? FontWeight.w700 : null,
-          ),
-        ),
+        Text('$quantity', style: Theme.of(context).textTheme.titleMedium),
         SmoothPress(
           child: IconButton(
             constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
-            tooltip: restaurant
-                ? AppLocalizations.of(context).cartIncreaseQuantity
-                : null,
-            color: restaurant ? const Color(0xFF404D48) : null,
             onPressed: onIncrement,
             icon: const Icon(Icons.add),
           ),

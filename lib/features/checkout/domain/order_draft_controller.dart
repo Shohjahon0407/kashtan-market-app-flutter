@@ -120,6 +120,25 @@ class OrderDraftState {
   );
 }
 
+/// Draft'ning izohdan (note) tashqari ko'rinishga ta'sir qiluvchi maydonlari.
+///
+/// Izoh har harfda draft'ga yoziladi; savat va checkout ekranlari butun
+/// draft'ni kuzatsa, har bosishda ikkala og'ir ekran ham qayta qurilardi.
+/// Ular shu imzo bo'yicha `select` qiladi (izoh matni TextField'ning o'zida).
+Object orderDraftLayoutSignature(OrderDraftState d) => (
+  d.fulfillment,
+  d.selection,
+  d.pickupBranchId,
+  d.paymentMethod,
+  d.preparing,
+  d.estimating,
+  d.quoteInvalidated,
+  d.failure,
+  d.notice,
+  d.recipientName,
+  d.recipientPhone,
+);
+
 /// Deliberately not autoDispose: going to a catalog/detail route must not lose
 /// the order-local choice. Nothing here is persisted to disk or the account.
 final orderDraftProvider =
@@ -137,6 +156,14 @@ class OrderDraftController extends Notifier<OrderDraftState> {
   String? _pickupStoreScope;
   bool _refreshScheduled = false;
   Future<bool>? _prepareInFlight;
+  _PreparedSnapshot? _lastPrepared;
+
+  /// "Davom etish" → checkout ochilishi → "Buyurtma berish" odatda bir necha
+  /// soniya ichida ketma-ket keladi. Shu muddat ichida va hech narsa
+  /// o'zgarmagan bo'lsa (savat revision'i, manzil, usul, narx) tekshiruv
+  /// zanjirini qayta yubormaymiz: server baribir `expected_cart_revision`ni
+  /// tekshiradi va narxni o'zi qayta hisoblaydi.
+  static const preparedReuseWindow = Duration(seconds: 30);
 
   @override
   OrderDraftState build() {
@@ -147,6 +174,7 @@ class OrderDraftController extends Notifier<OrderDraftState> {
     _pickupStoreScope = null;
     _refreshScheduled = false;
     _prepareInFlight = null;
+    _lastPrepared = null;
     ref.listen(cartControllerProvider(storeType), (_, next) {
       if (next.isLoading || next.hasError) return;
       final cart = next.value;
@@ -239,14 +267,69 @@ class OrderDraftController extends Notifier<OrderDraftState> {
     });
   }
 
+  /// Oxirgi muvaffaqiyatli [prepare] [maxAge] ichida bo'lib, savat, manzil,
+  /// qabul usuli va narx o'zgarmagan bo'lsa `true` — tarmoqqa chiqmasdan
+  /// davom etsa bo'ladi.
+  bool isPrepared({Duration maxAge = preparedReuseWindow}) {
+    final last = _lastPrepared;
+    if (last == null || last.epoch != _epoch) return false;
+    if (DateTime.now().difference(last.at) > maxAge) return false;
+    if (_prepareInFlight != null ||
+        state.preparing ||
+        state.estimating ||
+        state.failure != null ||
+        state.fulfillment != last.fulfillment) {
+      return false;
+    }
+    final cart = ref.read(cartControllerProvider(storeType)).value;
+    if (cart == null ||
+        !_stable(cart) ||
+        cart.cart.items.isEmpty ||
+        cart.cart.revision != last.cartRevision ||
+        !ref.read(offlineCartQueueProvider).isEmpty) {
+      return false;
+    }
+    if (last.fulfillment == FulfillmentType.pickup) {
+      return CheckoutRules.pickupAllowed(cart.cart);
+    }
+    final addresses = ref.read(addressesControllerProvider).value;
+    if (addresses == null ||
+        state.addressId == null ||
+        state.addressId != last.addressId ||
+        ref.read(addressesControllerProvider.notifier).refreshFailure != null) {
+      return false;
+    }
+    return state.quoteFor(cart.cart, addresses) != null;
+  }
+
+  void _rememberPrepared() {
+    final cart = ref.read(cartControllerProvider(storeType)).value?.cart;
+    _lastPrepared = cart == null
+        ? null
+        : _PreparedSnapshot(
+            epoch: _epoch,
+            at: DateTime.now(),
+            fulfillment: state.fulfillment,
+            cartRevision: cart.revision,
+            addressId: state.addressId,
+          );
+  }
+
   /// Merge and reconcile before opening the address selector or checkout.
   /// A successful synchronization does not imply that the minimum is met.
+  ///
+  /// [maxAge] berilsa va oxirgi tayyorlov hali yangi bo'lsa ([isPrepared]),
+  /// tarmoqqa chiqmasdan `true` qaytadi.
   Future<bool> prepare({
     bool revalidateQuote = true,
     bool useSavedAddress = false,
+    Duration? maxAge,
   }) {
     final active = _prepareInFlight;
     if (active != null) return active;
+    if (maxAge != null && revalidateQuote && isPrepared(maxAge: maxAge)) {
+      return Future.value(true);
+    }
     final future = _prepare(
       revalidateQuote: revalidateQuote,
       useSavedAddress: useSavedAddress,
@@ -260,11 +343,47 @@ class OrderDraftController extends Notifier<OrderDraftState> {
     return future;
   }
 
+  /// Savatni server bilan solishtiradi — BITTA GET. Provider hali yuklanayotgan
+  /// bo'lsa o'sha yuklanishni kutadi (ilgari `.future` dan keyin yana
+  /// `refresh()` chaqirilib, bir xil savat ikki marta so'ralardi).
+  Future<void> _syncCart() async {
+    final provider = cartControllerProvider(storeType);
+    final value = ref.read(provider);
+    if (value.isLoading) {
+      await ref.read(provider.future);
+      return;
+    }
+    if (!value.hasValue) {
+      ref.invalidate(provider);
+      await ref.read(provider.future);
+      return;
+    }
+    await ref.read(provider.notifier).refresh();
+  }
+
+  /// Manzillarni server bilan solishtiradi — BITTA GET (yuqoridagidek).
+  /// Xato qaytariladi, tashlanmaydi: savat bilan parallel ketadi va savat
+  /// tekshiruvi erta chiqib ketsa ham ishlov berilmagan xato qolmasin.
+  Future<Object?> _syncAddresses() async {
+    try {
+      final value = ref.read(addressesControllerProvider);
+      if (value.isLoading) {
+        await ref.read(addressesControllerProvider.future);
+      } else {
+        await ref.read(addressesControllerProvider.notifier).refresh();
+      }
+      return null;
+    } on Object catch (error) {
+      return error;
+    }
+  }
+
   Future<bool> _prepare({
     required bool revalidateQuote,
     required bool useSavedAddress,
   }) async {
     final epoch = _epoch;
+    _lastPrepared = null;
     state = state.copyWith(
       preparing: true,
       failure: () => null,
@@ -292,9 +411,14 @@ class OrderDraftController extends Notifier<OrderDraftState> {
       }
       await ref.read(guestCartCoordinatorProvider).mergeIfNeeded();
       if (!_current(epoch)) return false;
-      await ref.read(cartControllerProvider(storeType).future);
-      if (!_current(epoch)) return false;
-      await ref.read(cartControllerProvider(storeType).notifier).refresh();
+      bool needsAddresses() =>
+          state.fulfillment == FulfillmentType.delivery &&
+          (state.selection != null || useSavedAddress);
+      // Savat va manzillar bir-biriga bog'liq emas — parallel so'raladi;
+      // faqat narx (estimate) ikkalasining natijasini kutadi.
+      final cartSync = _syncCart();
+      Future<Object?>? addressSync = needsAddresses() ? _syncAddresses() : null;
+      await cartSync;
       if (!_current(epoch)) return false;
       final cartValue = ref.read(cartControllerProvider(storeType));
       final cart = cartValue.value;
@@ -317,15 +441,21 @@ class OrderDraftController extends Notifier<OrderDraftState> {
         return false;
       }
       if (state.fulfillment == FulfillmentType.pickup) {
-        if (CheckoutRules.pickupAllowed(cart.cart)) return true;
+        if (CheckoutRules.pickupAllowed(cart.cart)) {
+          _rememberPrepared();
+          return true;
+        }
         setFulfillment(FulfillmentType.delivery);
       }
       if (state.selection == null && !useSavedAddress) return true;
-      await ref.read(addressesControllerProvider.future);
+      addressSync ??= _syncAddresses();
+      final addressError = await addressSync;
       if (!_current(epoch)) return false;
+      if (addressError != null) {
+        state = state.copyWith(failure: () => _asFailure(addressError));
+        return false;
+      }
       final addressController = ref.read(addressesControllerProvider.notifier);
-      await addressController.refresh();
-      if (!_current(epoch)) return false;
       // Cached addresses remain useful in the selector. They are not proof
       // that the server still has these coordinates when confirming an order.
       final addressFailure = addressController.refreshFailure;
@@ -362,9 +492,12 @@ class OrderDraftController extends Notifier<OrderDraftState> {
       if (!_current(epoch)) return false;
       final addresses = ref.read(addressesControllerProvider).value ?? const [];
       final latestCart = ref.read(cartControllerProvider(storeType)).value;
-      return latestCart != null &&
+      final ready =
+          latestCart != null &&
           _stable(latestCart) &&
           state.quoteFor(latestCart.cart, addresses) != null;
+      if (ready) _rememberPrepared();
+      return ready;
     } on Object catch (error) {
       if (_current(epoch)) {
         state = state.copyWith(failure: () => _asFailure(error));
@@ -537,6 +670,7 @@ class OrderDraftController extends Notifier<OrderDraftState> {
     _quoteRevision++;
     _requestedKey = null;
     _pickupStoreScope = null;
+    _lastPrepared = null;
     state = state.copyWith(
       fulfillment: fulfillment,
       pickupBranchId: () => null,
@@ -581,9 +715,30 @@ class OrderDraftController extends Notifier<OrderDraftState> {
     _pickupStoreScope = null;
     _refreshScheduled = false;
     _prepareInFlight = null;
+    _lastPrepared = null;
     state = const OrderDraftState();
   }
 
+  /// Keyingi [prepare] albatta server bilan solishtirsin (resume, xato).
+  void invalidatePrepared() => _lastPrepared = null;
+
   static ApiFailure _asFailure(Object? error) =>
       error is ApiFailure ? error : const UnknownFailure();
+}
+
+/// Oxirgi muvaffaqiyatli tayyorlovning "barmoq izi" ([OrderDraftController.isPrepared]).
+class _PreparedSnapshot {
+  const _PreparedSnapshot({
+    required this.epoch,
+    required this.at,
+    required this.fulfillment,
+    required this.cartRevision,
+    required this.addressId,
+  });
+
+  final int epoch;
+  final DateTime at;
+  final FulfillmentType fulfillment;
+  final int? cartRevision;
+  final String? addressId;
 }

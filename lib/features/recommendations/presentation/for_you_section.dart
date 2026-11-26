@@ -27,12 +27,13 @@ class ForYouSection extends ConsumerWidget {
         0,
       ),
       child: ProductRail(
-        title: l10n.homeForYou.toUpperCase(),
+        title: l10n.homeForYou,
         subtitle: l10n.homeForYouSubtitle,
-        titleStyle: Theme.of(context).textTheme.labelSmall?.copyWith(
-          fontWeight: FontWeight.w900,
-          letterSpacing: 1.2,
+        titleStyle: Theme.of(context).textTheme.titleLarge?.copyWith(
+          fontSize: 20,
+          fontWeight: FontWeight.w800,
         ),
+        wrapHeading: true,
         products: items,
         maxItems: items.length,
         keyPrefix: 'home-for-you',

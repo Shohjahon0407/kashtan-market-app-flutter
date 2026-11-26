@@ -201,4 +201,47 @@ void main() {
       isFalse,
     );
   });
+
+  StoreBranch branch(String id, {bool pickup = true, bool active = true}) =>
+      StoreBranch.fromJson({
+        'id': id,
+        'name': id,
+        'is_active': active,
+        'is_pickup_available': pickup,
+      });
+
+  test('pickup branches require an active pickup (cashier) branch', () {
+    expect(
+      CheckoutRules.pickupBranches([
+        branch('ok'),
+        branch('no-cashier', pickup: false),
+        branch('inactive', active: false),
+      ]).map((b) => b.id),
+      ['ok'],
+    );
+  });
+
+  test('pickup option is hidden when the store has no pickup branch', () {
+    final single = cart([product('p1', 's1')]);
+    final mixed = cart([product('p1', 's1'), product('p2', 's2')]);
+    bool show(
+      CartData value,
+      List<StoreBranch>? branches, {
+      bool sel = false,
+    }) => CheckoutRules.showPickupOption(
+      cart: value,
+      branches: branches,
+      pickupSelected: sel,
+    );
+
+    expect(show(single, [branch('a')]), isTrue);
+    expect(show(single, [branch('a', pickup: false)]), isFalse);
+    expect(show(single, const []), isFalse);
+    expect(show(single, [branch('a', pickup: false)], sel: true), isFalse);
+    // Unknown (loading/failed): keep a chosen pickup visible for its retry UI.
+    expect(show(single, null), isFalse);
+    expect(show(single, null, sel: true), isTrue);
+    // Mixed-store carts keep the disabled option with its explanation.
+    expect(show(mixed, const []), isTrue);
+  });
 }

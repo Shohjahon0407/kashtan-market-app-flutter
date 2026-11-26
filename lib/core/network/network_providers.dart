@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:dio/dio.dart' show HttpClientAdapter;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../localization/app_locale.dart';
@@ -10,6 +11,7 @@ import '../storage/device_id.dart';
 import '../storage/secure_token_store.dart';
 import 'api_client.dart';
 import 'connectivity_controller.dart';
+import 'http_adapter.dart';
 
 /// Tokenlar ombori — Keychain / EncryptedSharedPreferences.
 final tokenStoreProvider = Provider<TokenStore>((ref) => SecureTokenStore());
@@ -21,9 +23,17 @@ final guestCartTokenStoreProvider = Provider<GuestCartTokenStore>((ref) {
       : InMemoryTokenStore();
 });
 
+/// API mijozlari uchun yagona ulanish pool'i (web'da `null` — default).
+///
+/// Asosiy Dio, qayta yuborish Dio'si va refresh klienti alohida pool ochsa,
+/// 401 → refresh → replay zanjiri har gal yangi TLS ulanishda ketardi.
+final httpClientAdapterProvider = Provider<HttpClientAdapter?>(
+  (ref) => createSharedHttpAdapter(),
+);
+
 /// Refresh uchun mustaqil klient (AuthInterceptor'ga qaytib tushmaydi).
 final tokenRefreshClientProvider = Provider<TokenRefreshClient>(
-  (ref) => TokenRefreshClient(),
+  (ref) => TokenRefreshClient(adapter: ref.watch(httpClientAdapterProvider)),
 );
 
 /// Sessiya tugaganda (refresh ham o'lganda) chaqiriladi.
@@ -44,6 +54,7 @@ final onSessionExpiredProvider = Provider<Future<void> Function()>(
 final apiClientProvider = Provider<ApiClient>((ref) {
   final client = ApiClient.create(
     tokenStore: ref.watch(tokenStoreProvider),
+    adapter: ref.watch(httpClientAdapterProvider),
     sessionOwner: () =>
         ref.mounted ? ref.read(accountScopeProvider) : 'disposed',
     apiLang: () => ref.read(localeControllerProvider).apiLang,

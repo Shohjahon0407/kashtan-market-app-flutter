@@ -24,7 +24,6 @@ class ProductCard extends ConsumerWidget {
     required this.storeType,
     this.compact = false,
     this.catalogStyle = false,
-    this.restaurantListStyle = false,
     this.onTap,
     super.key,
   });
@@ -33,12 +32,7 @@ class ProductCard extends ConsumerWidget {
   final StoreType storeType;
   final bool compact;
   final bool catalogStyle;
-  final bool restaurantListStyle;
   final VoidCallback? onTap;
-
-  Widget _imageFrame(Widget child) => restaurantListStyle
-      ? AspectRatio(aspectRatio: 16 / 9, child: child)
-      : Expanded(child: child);
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -74,6 +68,10 @@ class ProductCard extends ConsumerWidget {
     final inReview = product.inReview || reported;
     final showReportButton =
         !inReview && ref.watch(reportButtonEnabledProvider(storeType));
+    // Restoran taomlari sevimlilarga qo'shilmaydi (restoranda sevimlilar yo'q).
+    final showFavorite =
+        storeType != StoreType.restaurant &&
+        product.storeType != StoreType.restaurant;
 
     return Card(
       clipBehavior: Clip.antiAlias,
@@ -83,17 +81,13 @@ class ProductCard extends ConsumerWidget {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            _imageFrame(
-              Stack(
+            Expanded(
+              child: Stack(
                 fit: StackFit.expand,
                 children: [
                   ProductImageView(
-                    persistent: storeType == StoreType.restaurant,
                     imageUrl: product.imageUrl,
                     fit: imageFit,
-                    memCacheWidth: restaurantListStyle
-                        ? restaurantImageDecodeWidth(context)
-                        : 700,
                     imageBuilder: (context, imageProvider) =>
                         ProductImageMagnifier(
                           key: ValueKey('product-card-magnifier-${product.id}'),
@@ -162,38 +156,41 @@ class ProductCard extends ConsumerWidget {
                         ),
                       ),
                     ),
-                  Positioned(
-                    top: AppSpacing.xs,
-                    right: AppSpacing.xs,
-                    child: Material(
-                      color: theme.colorScheme.surface.withValues(alpha: 0.9),
-                      shape: const CircleBorder(),
-                      child: IconButton(
-                        visualDensity: VisualDensity.compact,
-                        tooltip: l10n.favoritesTitle,
-                        onPressed: favoriteBusy
-                            ? null
-                            : () async {
-                                if (!await requireAuthentication(
-                                  context,
-                                  ref,
-                                )) {
-                                  return;
-                                }
-                                if (!context.mounted) return;
-                                await ref
-                                    .read(favoritesControllerProvider.notifier)
-                                    .toggle(product);
-                              },
-                        icon: Icon(
-                          isFavorite ? Icons.favorite : Icons.favorite_border,
-                          color: isFavorite
-                              ? theme.colorScheme.error
-                              : theme.colorScheme.onSurfaceVariant,
+                  if (showFavorite)
+                    Positioned(
+                      top: AppSpacing.xs,
+                      right: AppSpacing.xs,
+                      child: Material(
+                        color: theme.colorScheme.surface.withValues(alpha: 0.9),
+                        shape: const CircleBorder(),
+                        child: IconButton(
+                          visualDensity: VisualDensity.compact,
+                          tooltip: l10n.favoritesTitle,
+                          onPressed: favoriteBusy
+                              ? null
+                              : () async {
+                                  if (!await requireAuthentication(
+                                    context,
+                                    ref,
+                                  )) {
+                                    return;
+                                  }
+                                  if (!context.mounted) return;
+                                  await ref
+                                      .read(
+                                        favoritesControllerProvider.notifier,
+                                      )
+                                      .toggle(product);
+                                },
+                          icon: Icon(
+                            isFavorite ? Icons.favorite : Icons.favorite_border,
+                            color: isFavorite
+                                ? theme.colorScheme.error
+                                : theme.colorScheme.onSurfaceVariant,
+                          ),
                         ),
                       ),
                     ),
-                  ),
                   if (product.imageCount >= 2)
                     Positioned(
                       left: 0,
@@ -269,11 +266,7 @@ class ProductCard extends ConsumerWidget {
             ),
             Padding(
               padding: EdgeInsets.all(
-                restaurantListStyle
-                    ? 10
-                    : compact || catalogStyle
-                    ? AppSpacing.sm
-                    : AppSpacing.md,
+                compact || catalogStyle ? AppSpacing.sm : AppSpacing.md,
               ),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
@@ -286,27 +279,21 @@ class ProductCard extends ConsumerWidget {
                         (compact || catalogStyle
                                 ? theme.textTheme.labelLarge
                                 : theme.textTheme.bodyMedium)
-                            ?.copyWith(
-                              fontWeight: FontWeight.w700,
-                              fontSize: restaurantListStyle ? 16 : null,
-                            ),
+                            ?.copyWith(fontWeight: FontWeight.w700),
                   ),
                   SizedBox(height: compact || catalogStyle ? 3 : AppSpacing.xs),
-                  if (catalogStyle || restaurantListStyle)
+                  if (catalogStyle)
                     Row(
                       crossAxisAlignment: CrossAxisAlignment.end,
                       children: [
                         Expanded(
                           child: Text(
                             Uzs.format(product.price),
-                            maxLines: restaurantListStyle ? null : 1,
-                            overflow: restaurantListStyle
-                                ? TextOverflow.visible
-                                : TextOverflow.ellipsis,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
                             style: theme.textTheme.labelMedium?.copyWith(
                               color: theme.colorScheme.primary,
                               fontWeight: FontWeight.w900,
-                              fontSize: restaurantListStyle ? 16 : null,
                             ),
                           ),
                         ),
@@ -318,7 +305,6 @@ class ProductCard extends ConsumerWidget {
                           inReview: inReview,
                           iconOnlyWhenEmpty: true,
                           inlineCompact: true,
-                          large: restaurantListStyle,
                         ),
                       ],
                     )

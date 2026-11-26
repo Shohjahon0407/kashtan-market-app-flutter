@@ -147,4 +147,20 @@ void main() {
       expect(a['name'], b['name']);
     });
   });
+
+  test('kichik/katta daraxt bahosi (gzip javobida uzunlik yo‘q)', () {
+    expect(
+      LocalizedJsonTransformer.isSmallJsonTree({
+        'a': 1,
+        'b': [1, 2],
+      }),
+      isTrue,
+    );
+    final big = {
+      'results': [
+        for (var i = 0; i < 200; i++) {'id': '$i', 'name_uz': 'Non'},
+      ],
+    };
+    expect(LocalizedJsonTransformer.isSmallJsonTree(big), isFalse);
+  });
 }

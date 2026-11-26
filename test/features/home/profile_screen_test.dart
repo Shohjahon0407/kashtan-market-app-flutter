@@ -94,6 +94,19 @@ void main() {
         reason: 'har do‘kon turi uchun tanlov bo‘lishi kerak: ${type.wire}',
       );
     }
+
+    // Sevimlilar restoranda yo'q — tanlovda restoran chiqmaydi.
+    await tester.tapAt(const Offset(5, 5));
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.text('Sevimlilar'));
+    await tester.tap(find.text('Sevimlilar'));
+    await tester.pumpAndSettle();
+    expect(find.text("Do'konni tanlang"), findsOneWidget);
+    expect(
+      find.byKey(const ValueKey('profile-store-restaurant')),
+      findsNothing,
+    );
+    expect(find.byKey(const ValueKey('profile-store-grocery')), findsOneWidget);
   });
 }
 

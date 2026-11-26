@@ -163,27 +163,54 @@ class VerifyOtpResult {
 
 /// `send-otp` javobi.
 ///
-/// Faqat autofill uchun kerakli bayroq: kodning o'zi javobda YO'Q
+/// Autofill bayrog'i va OTP taymerlari. Kodning o'zi javobda YO'Q
 /// (faqat DEBUG serverda `otp_code` qaytadi, u ishlatilmaydi).
 class SendOtpResult {
-  const SendOtpResult({required this.smsAppHash});
+  const SendOtpResult({
+    required this.smsAppHash,
+    this.resendAfter,
+    this.expiresIn,
+  });
 
-  factory SendOtpResult.fromJson(Map<String, dynamic> json) =>
-      SendOtpResult(smsAppHash: JsonRead.boolean(json['sms_app_hash']));
+  factory SendOtpResult.fromJson(Map<String, dynamic> json) => SendOtpResult(
+    smsAppHash: JsonRead.boolean(json['sms_app_hash']),
+    resendAfter: _seconds(json['resend_after_seconds']),
+    expiresIn: _seconds(json['expires_in_seconds'], min: 1),
+  );
 
   /// Server SMS oxiriga Android SMS Retriever hash'ini qo'shadimi.
   /// `true` bo'lsa ilova 0-tap rejimini yoqadi, aks holda tizim oynasi.
   final bool smsAppHash;
+
+  /// `resend_after_seconds` — qayta yuborishgacha kutish. `null`: maydon
+  /// kelmadi (eski server), [OtpPolicy.resendCooldown] ishlatiladi.
+  final Duration? resendAfter;
+
+  /// `expires_in_seconds` — kodning amal qilish muddati. `null`: maydon
+  /// kelmadi, [OtpPolicy.codeLifetime] ishlatiladi.
+  final Duration? expiresIn;
+
+  /// Butun soniya → [Duration]. Yo'q, yaroqsiz yoki [min] dan kichik
+  /// bo'lsa `null` — chaqiruvchi zaxira qiymatni oladi.
+  static Duration? _seconds(Object? value, {int min = 0}) {
+    final seconds = JsonRead.integer(value, -1);
+    return seconds < min ? null : Duration(seconds: seconds);
+  }
 }
 
-/// OTP siyosati — server javobida KELMAYDI (tekshirilgan), server
-/// sozlamalari bilan mos ravishda client'da qat'iy belgilangan.
+/// OTP siyosati — client'dagi ZAXIRA qiymatlar.
+///
+/// `send-otp` javobi `resend_after_seconds` va `expires_in_seconds` ni
+/// qaytaradi ([SendOtpResult]) — taymerlar avvalo shulardan olinadi. Bu
+/// qiymatlar faqat maydon kelmasa (eski server) ishlatiladi va server
+/// sozlamalari bilan mos turishi kerak. `otp_length` javobda YO'Q —
+/// [codeLength] client'da qat'iy.
 abstract final class OtpPolicy {
   /// `OTP_LENGTH=6`
   static const int codeLength = 6;
 
-  /// `OTP_RESEND_COOLDOWN_SECONDS=60`
-  static const Duration resendCooldown = Duration(seconds: 60);
+  /// `OTP_RESEND_COOLDOWN_SECONDS=10`
+  static const Duration resendCooldown = Duration(seconds: 10);
 
   /// `OTP_EXPIRE_SECONDS=120`
   static const Duration codeLifetime = Duration(seconds: 120);

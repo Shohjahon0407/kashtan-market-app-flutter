@@ -7,7 +7,6 @@ import '../../../core/network/paginated.dart';
 import '../../../core/storage/json_disk_cache.dart';
 import 'product_models.dart';
 import 'product_review_models.dart';
-import 'restaurant_offline_repository.dart';
 
 class CatalogApi {
   CatalogApi(
@@ -16,11 +15,9 @@ class CatalogApi {
     this.cacheKeySuffix,
     this.sessionSeed,
     this.recoSession,
-    this.offline,
   });
 
   final ApiClient _client;
-  final RestaurantOfflineRepository? offline;
   final Map<String, Future<ProductDetail>> _detailFlights = {};
 
   /// Filtrsiz birinchi sahifa shu keshga yoziladi (oflayn fallback uchun).
@@ -46,13 +43,6 @@ class CatalogApi {
     String? nextUrl,
   }) async {
     final trimmed = query.trim();
-    if (storeType == 'restaurant') {
-      final saved = await offline?.products(
-        categoryId: categoryId,
-        query: trimmed,
-      );
-      if (saved != null) return saved;
-    }
     Object? data = nextUrl != null
         ? await _client.getUrl(nextUrl)
         : await _client.get(
@@ -85,33 +75,6 @@ class CatalogApi {
       }
     }
     return PageDecoder.cursor(data, ProductSummary.fromJson);
-  }
-
-  /// Filtrga mos BARCHA mahsulotlar (cursor sahifalari ketma-ket yig'iladi).
-  /// Restoranda offline menyu hammasini bitta sahifada beradi.
-  Future<List<ProductSummary>> fetchAllProducts({
-    required String storeType,
-    String? categoryId,
-    String query = '',
-    int maxPages = 10,
-  }) async {
-    final seen = <String>{};
-    final items = <ProductSummary>[];
-    String? next;
-    for (var page = 0; page < maxPages; page++) {
-      final result = await fetchProducts(
-        storeType: storeType,
-        categoryId: categoryId,
-        query: query,
-        nextUrl: next,
-      );
-      for (final product in result.items) {
-        if (seen.add(product.id)) items.add(product);
-      }
-      next = result.nextUrl;
-      if (next == null || next.isEmpty) break;
-    }
-    return items;
   }
 
   /// Sanoqli mahsulotli maxsus kataloglar UI'da bir martada guruhlanadi, ammo
@@ -198,28 +161,19 @@ class CatalogApi {
     if (cache != null && suffix != null) {
       unawaited(cache!.writeJson(productCacheKey(id, suffix), data));
     }
-    final detail = ProductDetail.fromJson(data);
-    if (detail.product.storeTypeWire == 'restaurant') {
-      await offline?.saveDetail(id, data);
-    }
-    return detail;
+    return ProductDetail.fromJson(data);
   }
 
-  /// Explicit refresh path for the background download, bypassing offline
-  /// snapshots. Publish a complete cursor snapshot, never a partial first page.
-  Future<CursorPage<ProductSummary>> downloadRestaurantMenu() async {
+  /// Restoranning BUTUN menyusi bitta ro'yxatda (cursor sahifalari
+  /// yig'iladi). `seed`/`reco` yuborilmaydi — tartib har sessiyada
+  /// aralashmasin; menyu tartibini ilova o'zi belgilaydi.
+  Future<List<ProductSummary>> fetchRestaurantMenu() async {
     final first = await _client.get(
       Api.products,
-      query: {
-        'store_type': 'restaurant',
-        'page_size': 100,
-        'seed': ?sessionSeed,
-      },
+      query: const {'store_type': 'restaurant', 'page_size': 100},
     );
     final complete = await _collectCursorPages(first);
-    final page = PageDecoder.cursor(complete, ProductSummary.fromJson);
-    await offline?.saveMenu(complete);
-    return page;
+    return PageDecoder.cursor(complete, ProductSummary.fromJson).items;
   }
 
   /// Mahsulotni "rasmi/kategoriyasi noto'g'ri" deb adminga xabar qiladi.
@@ -233,26 +187,7 @@ class CatalogApi {
       Api.productReviews(productId),
       query: {'page_size': 20},
     );
-    final page = PageDecoder.offset(data, ProductReview.fromJson);
-    if (data is Map<String, dynamic>) {
-      await offline?.saveReviews(productId, data);
-    }
-    return page;
-  }
-
-  /// Offline download includes every review page, not only the first screen.
-  /// A failed later page leaves the previous complete review snapshot intact.
-  Future<OffsetPage<ProductReview>> downloadRestaurantReviews(
-    String productId,
-  ) async {
-    final first = await _client.get(
-      Api.productReviews(productId),
-      query: {'page_size': 100},
-    );
-    final complete = await _collectCursorPages(first);
-    final page = PageDecoder.offset(complete, ProductReview.fromJson);
-    await offline?.saveReviews(productId, complete);
-    return page;
+    return PageDecoder.offset(data, ProductReview.fromJson);
   }
 
   Future<ProductReview> createReview({
@@ -267,7 +202,6 @@ class CatalogApi {
     if (data is! Map<String, dynamic>) {
       throw const UnknownFailure.malformed('product review javobi obyekt emas');
     }
-    await offline?.invalidateProduct(productId);
     return ProductReview.fromJson(data);
   }
 }

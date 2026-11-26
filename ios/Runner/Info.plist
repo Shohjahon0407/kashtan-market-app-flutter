@@ -61,6 +61,11 @@
 	</array>
 	<key>NSLocationWhenInUseUsageDescription</key>
 	<string>Yetkazib berish manzilingizni xaritada aniqlash uchun joylashuvingiz kerak.</string>
+	<key>NSLocationTemporaryUsageDescriptionDictionary</key>
+	<dict>
+		<key>DeliveryAddress</key>
+		<string>Kuryer aynan sizning eshigingizga kelishi uchun aniq joylashuv kerak.</string>
+	</dict>
 	<key>NSMicrophoneUsageDescription</key>
 	<string>Mahsulot so‘rovi yoki yordam murojaatiga ovozli xabar biriktirish uchun mikrofon kerak.</string>
 	<key>NSPhotoLibraryUsageDescription</key>

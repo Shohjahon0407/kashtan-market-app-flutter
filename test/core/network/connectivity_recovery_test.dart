@@ -83,9 +83,10 @@ void main() {
       var count = 0;
       final adapter = _Adapter((options) {
         if (++count == 1) {
+          // Ulanish ochilmadi — so'rov serverga yetmagan, qayta yuborish xavfsiz.
           throw DioException(
             requestOptions: options,
-            type: DioExceptionType.receiveTimeout,
+            type: DioExceptionType.connectionTimeout,
           );
         }
         return _json(200);
@@ -102,6 +103,48 @@ void main() {
       );
     },
   );
+
+  test('idempotent POST is NOT replayed after a receive timeout (server may '
+      'still be processing it)', () async {
+    final adapter = _Adapter(
+      (options) => throw DioException(
+        requestOptions: options,
+        type: DioExceptionType.receiveTimeout,
+      ),
+    );
+    await expectLater(
+      _client(
+        adapter,
+      ).post('/orders/', headers: {'Idempotency-Key': 'same-intent'}),
+      throwsA(isA<NetworkFailure>()),
+    );
+    expect(adapter.calls.length, 1);
+  });
+
+  test('GET is still replayed after a receive timeout', () async {
+    var count = 0;
+    final adapter = _Adapter((options) {
+      if (++count == 1) {
+        throw DioException(
+          requestOptions: options,
+          type: DioExceptionType.receiveTimeout,
+        );
+      }
+      return _json(200);
+    });
+    await _client(adapter).get('/cart/');
+    expect(adapter.calls.length, 2);
+  });
+
+  test('per-request receive timeout reaches the transport', () async {
+    final adapter = _Adapter((_) => _json(200));
+    await _client(adapter).post(
+      '/orders/',
+      headers: {'Idempotency-Key': 'k'},
+      receiveTimeout: const Duration(seconds: 30),
+    );
+    expect(adapter.calls.single.receiveTimeout, const Duration(seconds: 30));
+  });
 
   test(
     'late response from account A is discarded after switching to B',

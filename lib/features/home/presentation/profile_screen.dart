@@ -132,6 +132,11 @@ class ProfileScreen extends ConsumerWidget {
                 onTap: () => _openStoreDestination(
                   context,
                   destination: (store) => Routes.storeFavorites(store.wire),
+                  // Restoranda sevimlilar yo'q.
+                  stores: [
+                    for (final store in StoreType.values)
+                      if (store != StoreType.restaurant) store,
+                  ],
                 ),
               ),
               _ProfileMenuRow(
@@ -203,11 +208,12 @@ class ProfileScreen extends ConsumerWidget {
   Future<void> _openStoreDestination(
     BuildContext context, {
     required String Function(StoreType) destination,
+    List<StoreType> stores = StoreType.values,
   }) async {
     final selected = await showModalBottomSheet<StoreType>(
       context: context,
       showDragHandle: true,
-      builder: (context) => const _StorePickerSheet(),
+      builder: (context) => _StorePickerSheet(stores: stores),
     );
     if (selected == null || !context.mounted) return;
     await context.push(destination(selected));
@@ -289,7 +295,9 @@ class _ProfileMenuRow extends StatelessWidget {
 }
 
 class _StorePickerSheet extends StatelessWidget {
-  const _StorePickerSheet();
+  const _StorePickerSheet({required this.stores});
+
+  final List<StoreType> stores;
 
   @override
   Widget build(BuildContext context) {
@@ -322,7 +330,7 @@ class _StorePickerSheet extends StatelessWidget {
                   mainAxisSize: MainAxisSize.min,
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    for (final store in StoreType.values)
+                    for (final store in stores)
                       Padding(
                         padding: const EdgeInsets.only(bottom: AppSpacing.sm),
                         child: OutlinedButton(

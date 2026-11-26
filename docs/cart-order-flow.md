@@ -39,7 +39,12 @@ narx yaroqsiz bo‘ladi; kechikkan estimate yangi holatga yozilmaydi.
 Checkout’da katta xarita va mahsulotlar ro‘yxati yo‘q. Manzil/filial xulosasi,
 to‘lov, izoh va hisob qoladi; mahsulot qatori rasmli chekni ochadi. Tahrirlash
 savatning tegishli qismiga qaytaradi. Kirish va yuborish oldidan server savati
-va quote qayta tekshiriladi. Tayyor bo‘lmagan direct-link savatga qaytadi.
+va quote qayta tekshiriladi — oxirgi tekshiruv 30 soniyadan yangi bo‘lsa va savat
+revision’i, manzil, qabul usuli va narx o‘zgarmagan bo‘lsa, zanjir qayta yuborilmaydi
+(`OrderDraftController.preparedReuseWindow`): server baribir `expected_cart_revision`
+ni tekshiradi va narxni o‘zi qayta hisoblaydi. Resume va xatodan keyin tekshiruv
+albatta server bilan. Savat va manzillar parallel so‘raladi, quote ikkalasidan
+keyin. Tayyor bo‘lmagan direct-link savatga qaytadi.
 Order API, server tekshiruvlari va idempotency saqlanadi. Payme o‘chiq; yakuniy
 tugma **Buyurtmani tasdiqlash**. ETA, slot, chegirma yoki qadoqlash haqi o‘ylab topilmaydi.
 
@@ -60,8 +65,8 @@ build muvaffaqiyatli (`build/web`).
 Avtomatik testlar do‘kon isolation, unknown/confirmed fee, minimum chegaralari,
 pickup, tavsiyadan qo‘shish, mutation pending/xato/offline, draft va manzil
 tanlovini qamraydi. Guest pickup tanlovi login/merge’dan keyin saqlanishi,
-variant/qo‘shimcha/miqdor uchun haqiqiy line total, har tasdiq oldidan fresh
-preflight va idempotency ham sinalgan. Layout: uch locale, 320/430 px,
+variant/qo‘shimcha/miqdor uchun haqiqiy line total, tasdiq oldidan preflight
+(30 s’lik qayta ishlatish oynasi bilan) va idempotency ham sinalgan. Layout: uch locale, 320/430 px,
 landscape, 2× shrift va navbar. To‘liq loyiha test to‘plami emas, ushbu oqimga
 tegishli 29 test fayli tekshirildi.
 

@@ -30,6 +30,9 @@ import '../../features/orders/presentation/order_detail_screen.dart';
 import '../../features/orders/presentation/order_map_screen.dart';
 import '../../features/orders/presentation/order_summary_screen.dart';
 import '../../features/orders/presentation/orders_screen.dart';
+import '../../features/restaurant/presentation/restaurant_cart_screen.dart';
+import '../../features/restaurant/presentation/restaurant_dish_sheet.dart';
+import '../../features/restaurant/presentation/restaurant_menu_screen.dart';
 import '../../features/search/presentation/search_screen.dart';
 import '../../features/splash/presentation/splash_screen.dart';
 import '../../features/store/presentation/store_shell.dart';
@@ -44,8 +47,9 @@ import 'route_not_found_screen.dart';
 import 'routes.dart';
 
 final appRouterProvider = Provider<GoRouter>((ref) {
-  // Product carousels replace an imperative detail route without adding a
-  // back entry. Expose that current product URL to browser refresh/deep links.
+  // Shashlik oilasi karuseli joriy mahsulot URL'ini imperativ `replace` bilan
+  // almashtiradi (orqaga yozuv qo'shmasdan). Brauzer yangilanishi va deep
+  // link'lar shu joriy URL'ni ko'rsin.
   GoRouter.optionURLReflectsImperativeAPIs = true;
   final refresh = _RouterRefresh(ref);
   ref.onDispose(refresh.dispose);
@@ -309,7 +313,20 @@ StatefulShellRoute _homeShellRoute(UpdateNavigationGate gate) =>
       ],
     );
 
+/// Do'kon qobig'i: Mahsulotlar | Sevimlilar | Savat | Buyurtmalar.
+///
+/// Restoran o'z sodda ekranlarini oladi: bitta sahifali menyu, taom
+/// oynasi/sahifasi va savat+buyurtma bitta sahifada. Sevimlilar restoranda
+/// yo'q — branch indekslar barqaror qolishi uchun saqlanadi, lekin menyuga
+/// yo'naltiriladi va pastki menyuda ko'rsatilmaydi.
 StatefulShellRoute _storeShellRoute(
+  StoreType storeType,
+  UpdateNavigationGate gate,
+) => storeType == StoreType.restaurant
+    ? _restaurantShellRoute(gate)
+    : _genericStoreShellRoute(storeType, gate);
+
+StatefulShellRoute _genericStoreShellRoute(
   StoreType storeType,
   UpdateNavigationGate gate,
 ) => StatefulShellRoute.indexedStack(
@@ -543,6 +560,191 @@ StatefulShellRoute _storeShellRoute(
   ],
 );
 
+StatefulShellRoute _restaurantShellRoute(UpdateNavigationGate gate) {
+  const storeType = StoreType.restaurant;
+  final menu = Routes.storeCatalog(storeType.wire);
+  final cart = Routes.storeCart(storeType.wire);
+  // Eski/tashqi havolalar (`.../checkout/address/...`) moslashishi uchun
+  // yo'llar saqlanadi; ota route redirect'i ularni savatga yuboradi.
+  Widget unreachable(BuildContext context, GoRouterState state) =>
+      const SizedBox.shrink();
+  return StatefulShellRoute.indexedStack(
+    builder: (context, state, navigationShell) => ProviderScope(
+      key: ValueKey('store-scope-${storeType.wire}'),
+      overrides: [currentStoreTypeProvider.overrideWithValue(storeType)],
+      child: StoreShell(storeType: storeType, navigationShell: navigationShell),
+    ),
+    branches: [
+      StatefulShellBranch(
+        observers: [gate.observer()],
+        routes: [
+          GoRoute(
+            path: menu,
+            redirect: (context, state) {
+              final category = state.uri.queryParameters['category'];
+              if (state.uri.path != menu ||
+                  category == null ||
+                  category.isEmpty) {
+                return null;
+              }
+              final destination = Uri.parse(
+                Routes.storeCategoryProducts(storeType.wire, category),
+              );
+              return destination
+                  .replace(
+                    queryParameters: state.uri.queryParameters['search'] == '1'
+                        ? const {'search': '1'}
+                        : null,
+                  )
+                  .toString();
+            },
+            builder: (context, state) {
+              final search = state.uri.queryParameters['search'] == '1';
+              return RestaurantMenuScreen(
+                key: ValueKey('restaurant-menu-$search'),
+                openSearch: search,
+              );
+            },
+            routes: [
+              GoRoute(
+                path: 'search',
+                redirect: (context, state) => Uri(
+                  path: menu,
+                  queryParameters: {'search': '1'},
+                ).toString(),
+              ),
+              GoRoute(
+                path: 'category/:categoryId',
+                builder: (context, state) => RestaurantMenuScreen(
+                  key: ValueKey(
+                    'restaurant-section-${state.pathParameters['categoryId']}',
+                  ),
+                  initialCategoryId: state.pathParameters['categoryId'],
+                  openSearch: state.uri.queryParameters['search'] == '1',
+                ),
+              ),
+              GoRoute(
+                path: 'product/:productId',
+                builder: (context, state) => RestaurantDishPage(
+                  productId: state.pathParameters['productId'] ?? '',
+                ),
+              ),
+            ],
+          ),
+        ],
+      ),
+      StatefulShellBranch(
+        observers: [gate.observer()],
+        routes: [
+          GoRoute(
+            path: Routes.storeFavorites(storeType.wire),
+            redirect: (context, state) => menu,
+          ),
+        ],
+      ),
+      StatefulShellBranch(
+        observers: [gate.observer()],
+        routes: [
+          GoRoute(
+            path: cart,
+            builder: (context, state) => RestaurantCartScreen(
+              initialFocus: state.uri.queryParameters['focus'],
+            ),
+            routes: [
+              GoRoute(
+                path: 'address/select',
+                builder: (context, state) => DeliveryAddressScreen(
+                  storeType: storeType,
+                  selectionRoute: Routes.cartDeliveryAddressSelect(
+                    storeType.wire,
+                  ),
+                  arguments: state.extra is DeliveryAddressArguments
+                      ? state.extra as DeliveryAddressArguments
+                      : null,
+                ),
+                routes: [
+                  GoRoute(
+                    path: 'new',
+                    builder: (context, state) => const AddressFormScreen(
+                      storeType: storeType,
+                      saveForSelection: true,
+                    ),
+                  ),
+                  GoRoute(
+                    path: ':addressId/edit',
+                    builder: (context, state) => AddressFormScreen(
+                      storeType: storeType,
+                      addressId: state.pathParameters['addressId'],
+                      saveForSelection: true,
+                    ),
+                  ),
+                ],
+              ),
+              // Savat va buyurtma bitta sahifada — rasmiylashtirish yo'li
+              // (masalan, "davom ettirish" banneri) savatga olib boradi.
+              GoRoute(
+                path: 'checkout',
+                redirect: (context, state) => cart,
+                routes: [
+                  GoRoute(
+                    path: 'address/select',
+                    builder: unreachable,
+                    routes: [
+                      GoRoute(path: 'new', builder: unreachable),
+                      GoRoute(path: ':addressId/edit', builder: unreachable),
+                    ],
+                  ),
+                  GoRoute(path: 'address/new', builder: unreachable),
+                  GoRoute(
+                    path: 'address/:addressId/edit',
+                    builder: unreachable,
+                  ),
+                ],
+              ),
+            ],
+          ),
+        ],
+      ),
+      StatefulShellBranch(
+        observers: [gate.observer()],
+        routes: [
+          GoRoute(
+            path: Routes.storeOrders(storeType.wire),
+            builder: (context, state) =>
+                const OrdersScreen(storeType: storeType),
+            routes: [
+              GoRoute(
+                path: ':orderId',
+                builder: (context, state) => OrderDetailScreen(
+                  storeType: storeType,
+                  orderId: state.pathParameters['orderId'] ?? '',
+                  autoPay: state.uri.queryParameters['autopay'] == '1',
+                ),
+                routes: [
+                  GoRoute(
+                    path: 'map',
+                    builder: (context, state) => OrderMapScreen(
+                      storeType: storeType,
+                      orderId: state.pathParameters['orderId'] ?? '',
+                    ),
+                  ),
+                  GoRoute(
+                    path: 'details',
+                    builder: (context, state) => OrderSummaryScreen(
+                      storeType: storeType,
+                      orderId: state.pathParameters['orderId'] ?? '',
+                    ),
+                  ),
+                ],
+              ),
+            ],
+          ),
+        ],
+      ),
+    ],
+  );
+}
+
 bool _requiresAuthentication(String path) {
   if (path == Routes.profile ||
       path.startsWith('${Routes.profile}/') ||
@@ -557,6 +759,14 @@ bool _requiresAuthentication(String path) {
   final segments = Uri.parse(path).pathSegments;
   if (segments.length >= 3 && segments.first == 'store') {
     final section = segments[2];
+    if (segments[1] == StoreType.restaurant.wire) {
+      // Restoranda sevimlilar yo'q (menyuga yo'naltiriladi), rasmiylashtirish
+      // esa savatning o'zida — mehmon ham savatni ko'radi.
+      return section == 'orders' ||
+          (section == 'cart' &&
+              segments.length >= 4 &&
+              segments[3] == 'address');
+    }
     return section == 'favorites' ||
         section == 'orders' ||
         (section == 'cart' &&

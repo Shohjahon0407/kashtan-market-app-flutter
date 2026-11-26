@@ -197,10 +197,30 @@ class OrdersController extends AsyncNotifier<OrdersState> {
   }
 }
 
+/// Yangi yaratilgan buyurtmaning `POST /orders/` javobi (u detail bilan bir
+/// xil serializer). Buyurtma ekrani uni darhol ko'rsatadi — ilgari aynan
+/// shu ma'lumot `GET /orders/{id}/` bilan qayta so'ralib, skeleton turardi.
+/// Bir martalik: birinchi o'qishda o'chadi, keyingi yangilanishlar REST'dan.
+final createdOrderSeedProvider = Provider<CreatedOrderSeed>((ref) {
+  ref.watch(accountScopeProvider);
+  return CreatedOrderSeed();
+});
+
+class CreatedOrderSeed {
+  final _orders = <String, OrderData>{};
+
+  void put(OrderData order) => _orders[order.id] = order;
+
+  OrderData? take(String id) => _orders.remove(id);
+}
+
 final orderDetailProvider = FutureProvider.autoDispose
     .family<OrderData, String>((ref, id) {
       ref.watch(apiLangProvider);
-      return ref.watch(ordersApiProvider).detail(id);
+      final api = ref.watch(ordersApiProvider);
+      final seeded = ref.read(createdOrderSeedProvider).take(id);
+      if (seeded != null) return seeded;
+      return api.detail(id);
     });
 
 /// Ochiq order detail uchun REST reconciliation.

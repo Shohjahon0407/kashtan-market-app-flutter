@@ -1,6 +1,10 @@
 import '../../cart/data/cart_models.dart';
 import '../data/checkout_models.dart';
 
+/// Checkout 400 `reason_code` when pickup is chosen in a store without
+/// cashier mode.
+const pickupRequiresCashierReason = 'pickup_requires_cashier';
+
 abstract final class CheckoutRules {
   static Set<String> physicalStoreIds(CartData cart) => cart.items
       .map((item) => item.product.store?.id)
@@ -10,6 +14,29 @@ abstract final class CheckoutRules {
 
   static bool pickupAllowed(CartData cart) =>
       physicalStoreIds(cart).length == 1;
+
+  /// Branches the customer may pick up from. The backend reports
+  /// `is_pickup_available=false` for every branch of a store without cashier
+  /// mode, so such a store yields an empty list.
+  static List<StoreBranch> pickupBranches(Iterable<StoreBranch> branches) =>
+      branches
+          .where((branch) => branch.isActive && branch.isPickupAvailable)
+          .toList();
+
+  /// Whether the pickup option is shown at all. A multi-store cart keeps the
+  /// (disabled) option with its explanation; a single-store cart whose store
+  /// has no pickup branch hides it. While the branches are unknown
+  /// (`branches == null`: loading or failed) an already chosen pickup stays
+  /// visible so its retry UI is shown instead of the choice disappearing.
+  static bool showPickupOption({
+    required CartData cart,
+    required List<StoreBranch>? branches,
+    required bool pickupSelected,
+  }) {
+    if (!pickupAllowed(cart)) return true;
+    if (branches == null) return pickupSelected;
+    return pickupBranches(branches).isNotEmpty;
+  }
 
   /// Presentation-only total. Never invent a zero delivery fee while the
   /// address/estimate is unresolved, and never use floating-point money.

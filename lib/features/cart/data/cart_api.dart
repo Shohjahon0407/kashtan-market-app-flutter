@@ -1,6 +1,7 @@
 import '../../../core/config/api_endpoints.dart';
 import '../../../core/network/api_client.dart';
 import '../../../core/network/api_failure.dart';
+import '../../../core/network/interceptors/auth_interceptor.dart';
 import '../../../core/network/json_read.dart';
 import '../../../core/storage/secure_token_store.dart';
 import 'cart_models.dart';
@@ -25,7 +26,7 @@ class CartApi {
   int? addedQuantityOffset(String key) => _addOffsets[key];
   String? addedItemId(String key) => _addReceipts[key];
 
-  static const _guestHeader = 'X-Guest-Cart-Token';
+  static const _guestHeader = AuthInterceptor.guestCartTokenHeader;
 
   Future<Map<String, dynamic>?> _cartHeaders() async {
     if (_tokens == null || _isAuthenticated()) return null;

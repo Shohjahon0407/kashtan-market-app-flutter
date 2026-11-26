@@ -118,6 +118,18 @@ class AppBackCoordinator {
 
   void clear() => _history.clear();
 
+  /// Return to a matching caller without trimming its nested pages.
+  bool restorePreviousWhere(bool Function(Uri) matches) {
+    final index = _history.lastIndexWhere(
+      (snapshot) => matches(_visibleUri(snapshot)),
+    );
+    if (index < 0) return false;
+    final previous = _history[index];
+    _history.removeRange(index, _history.length);
+    router.restore(previous);
+    return true;
+  }
+
   void discardCheckout() {
     _history.removeWhere(
       (snapshot) => _visibleUri(snapshot).path.contains('/cart/checkout'),

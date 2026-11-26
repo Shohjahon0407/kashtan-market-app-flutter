@@ -13,14 +13,26 @@ class StoreGrid extends StatelessWidget {
     required this.items,
     required this.onTap,
     this.trailingCard,
+    this.homeLayout = false,
   });
 
   final List<StoreHubItem> items;
   final ValueChanged<StoreHubItem> onTap;
   final Widget? trailingCard;
+  final bool homeLayout;
 
   @override
   Widget build(BuildContext context) {
+    if (homeLayout) {
+      return HomeStoreCardRows(
+        count: items.length,
+        itemBuilder: (context, index) => _HomeStoreCard(
+          key: ValueKey('home-store-${items[index].storeTypeWire}'),
+          item: items[index],
+          onTap: () => onTap(items[index]),
+        ),
+      );
+    }
     return GridView.builder(
       shrinkWrap: true,
       physics: const NeverScrollableScrollPhysics(),
@@ -45,6 +57,57 @@ class StoreGrid extends StatelessWidget {
       },
     );
   }
+}
+
+/// Same responsive rows for the Home cards and their loading placeholders.
+class HomeStoreCardRows extends StatelessWidget {
+  const HomeStoreCardRows({
+    required this.count,
+    required this.itemBuilder,
+    super.key,
+  });
+
+  final int count;
+  final IndexedWidgetBuilder itemBuilder;
+
+  // The old 60% image area in a 0.9-aspect card was also 3:2.
+  static const imageAspectRatio = 3 / 2;
+
+  @override
+  Widget build(BuildContext context) => LayoutBuilder(
+    builder: (context, constraints) {
+      const gap = AppSpacing.md;
+      final scale = MediaQuery.textScalerOf(context).scale(16) / 16;
+      final columns = (constraints.maxWidth - gap) / 2 >= 136 * scale ? 2 : 1;
+
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          for (var index = 0; index < count; index += columns) ...[
+            if (index != 0) const SizedBox(height: gap),
+            if (columns == 1)
+              itemBuilder(context, index)
+            else
+              // Fit the copy in the taller card, not a fixed image/text split.
+              IntrinsicHeight(
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Expanded(child: itemBuilder(context, index)),
+                    const SizedBox(width: gap),
+                    Expanded(
+                      child: index + 1 < count
+                          ? itemBuilder(context, index + 1)
+                          : const SizedBox.shrink(),
+                    ),
+                  ],
+                ),
+              ),
+          ],
+        ],
+      );
+    },
+  );
 }
 
 /// Lokal fallback rasmlar. Tanlangan Shashlik, Ofiyat va Go'sht fotosi ustuvor.
@@ -73,6 +136,78 @@ IconData _fallbackIcon(StoreType? type) => switch (type) {
   StoreType.meat => Icons.kebab_dining_outlined,
   null => Icons.storefront_outlined,
 };
+
+class _HomeStoreCard extends StatelessWidget {
+  const _HomeStoreCard({required this.item, required this.onTap, super.key});
+
+  final StoreHubItem item;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    final accent = item.accentColor ?? _fallbackAccent(item.storeType);
+    final title = item.label.trim().isEmpty
+        ? item.storeTypeWire
+        : item.label.trim();
+    final subtitle = item.subtitle.trim();
+
+    return Semantics(
+      button: true,
+      child: Material(
+        color: colors.surface,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(AppRadius.md),
+          side: BorderSide(color: colors.outlineVariant),
+        ),
+        clipBehavior: Clip.antiAlias,
+        child: InkWell(
+          onTap: onTap,
+          focusColor: colors.primary.withValues(alpha: 0.12),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              ExcludeSemantics(
+                child: AspectRatio(
+                  aspectRatio: HomeStoreCardRows.imageAspectRatio,
+                  child: _CardImage(item: item, accent: accent),
+                ),
+              ),
+              Padding(
+                padding: const EdgeInsets.all(AppSpacing.md),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      title,
+                      style: theme.textTheme.titleSmall?.copyWith(
+                        fontSize: 16,
+                        height: 1.2,
+                        fontWeight: FontWeight.w700,
+                        color: colors.onSurface,
+                      ),
+                    ),
+                    if (subtitle.isNotEmpty) ...[
+                      const SizedBox(height: AppSpacing.xs),
+                      Text(
+                        subtitle,
+                        style: theme.textTheme.bodySmall?.copyWith(
+                          fontSize: 13,
+                          color: colors.onSurfaceVariant,
+                        ),
+                      ),
+                    ],
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
 
 class _StoreCard extends StatelessWidget {
   const _StoreCard({

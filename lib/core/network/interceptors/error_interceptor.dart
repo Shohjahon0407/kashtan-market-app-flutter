@@ -4,6 +4,7 @@ import 'dart:io' show HandshakeException, HttpException, SocketException;
 import 'package:dio/dio.dart';
 
 import '../api_failure.dart';
+import '../json_read.dart';
 import 'connectivity_interceptor.dart';
 
 /// `DioException` → [ApiFailure].
@@ -70,6 +71,10 @@ class ErrorInterceptor extends Interceptor {
         return AuthCodeFailure(
           _stringOr(body['message'], ''),
           AuthErrorCode.fromWire(rawCode is String ? rawCode : null),
+          // 429 otp_cooldown/otp_hour_limit: avval body maydoni — vebda
+          // CORS `Retry-After` sarlavhasini ochmaydi.
+          retryAfter:
+              _secondsOrNull(body['retry_after']) ?? _retryAfter(response),
         );
       }
     }
@@ -157,6 +162,12 @@ class ErrorInterceptor extends Interceptor {
     }
     if (body is String && body.isNotEmpty && body.length < 300) return body;
     return '';
+  }
+
+  /// Body'dagi soniyalar (`retry_after`); yo'q yoki yaroqsiz bo'lsa `null`.
+  static Duration? _secondsOrNull(Object? value) {
+    final seconds = JsonRead.integer(value, -1);
+    return seconds < 0 ? null : Duration(seconds: seconds);
   }
 
   static Duration? _retryAfter(Response<dynamic>? response) {

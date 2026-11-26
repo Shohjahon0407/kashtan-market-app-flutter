@@ -53,7 +53,6 @@ dependencies:
   cached_network_image: ^3.4.1
   # Video fayl keshi (cached_network_image allaqachon tortib keladi).
   flutter_cache_manager: ^3.4.2
-  file: ^7.0.1
   flutter_svg: ^2.3.0
   shimmer: ^3.0.0
   smooth_page_indicator: ^2.0.1
@@ -117,8 +116,6 @@ flutter:
     - assets/stores/
     # Xozmak category landing uchun lokal, oflaynda ham ishlaydigan fallbacklar.
     - assets/categories/household/
-    # Restoran category landing uchun restoran-vibe fallback rasmlari.
-    - assets/categories/restaurant/
     # Go'sht katalogidagi mahsulot rasmlari va hayvon badge'lari.
     - assets/products/meat/
 

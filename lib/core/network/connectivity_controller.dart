@@ -104,6 +104,8 @@ class ConnectivityController extends Notifier<ConnectivityState> {
   int _platformRevision = 0;
   int _evidenceRevision = 0;
   int _attempt = 0;
+  DateTime? _lastServerErrorAt;
+  static const _serverErrorWindow = Duration(seconds: 10);
 
   /// A delayed failed request must not override newer HTTP/probe success.
   int get evidenceRevision => _evidenceRevision;
@@ -294,11 +296,25 @@ class ConnectivityController extends Notifier<ConnectivityState> {
   }
 
   /// An HTTP error proves connectivity; 5xx describes the server, not Wi-Fi.
+  ///
+  /// Butun ilova "server ishlamayapti" holatiga faqat gateway javoblarida
+  /// (502/503/504) yoki [_serverErrorWindow] ichida takroriy 5xx'da o'tadi.
+  /// Bitta 500 — o'sha endpoint'ning xatosi: u chaqiruvchiga qaytadi, lekin
+  /// keyingi muvaffaqiyatda butun ilovani qayta yuklovchi recovery'ni
+  /// boshlamaydi.
   void reportHttpResponse(int statusCode) {
     if (!ref.mounted) return;
     if (statusCode < 500) {
       _markHealthy();
     } else {
+      final now = DateTime.now();
+      final previous = _lastServerErrorAt;
+      _lastServerErrorAt = now;
+      final gateway =
+          statusCode == 502 || statusCode == 503 || statusCode == 504;
+      final repeated =
+          previous != null && now.difference(previous) <= _serverErrorWindow;
+      if (!gateway && !repeated && !state.isServerUnavailable) return;
       _evidenceRevision++;
       _debounce?.cancel();
       _noneConfirmed = false;

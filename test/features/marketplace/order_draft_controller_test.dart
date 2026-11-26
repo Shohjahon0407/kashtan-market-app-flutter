@@ -54,8 +54,10 @@ const _quote = DeliveryEstimate(
 CartData _cart({
   StoreType type = StoreType.household,
   List<String> stores = const ['physical-one'],
+  int? revision,
 }) => CartData(
   id: 'cart-${type.wire}',
+  revision: revision,
   storeTypeWire: type.wire,
   items: [
     for (var i = 0; i < stores.length; i++)
@@ -85,6 +87,7 @@ class _Cart extends CartController {
   final List<String> log;
   ApiFailure? refreshFailure;
   CartState? next;
+  Completer<void>? gate;
 
   @override
   Future<CartState> build() async => CartState(cart: _cart(type: storeType));
@@ -92,6 +95,7 @@ class _Cart extends CartController {
   @override
   Future<void> refresh() async {
     log.add('cart-refresh');
+    if (gate case final pending?) await pending.future;
     if (refreshFailure case final failure?) {
       state = AsyncData(
         state.requireValue.copyWith(mutationFailure: () => failure),
@@ -760,6 +764,69 @@ void main() {
         f.container.read(orderDraftProvider(StoreType.meat)).note,
         isEmpty,
       );
+    },
+  );
+
+  test('cart and address reads run in parallel before the quote', () async {
+    final f = await _fixture();
+    await f.draft.acceptAddress(_selection(f));
+    await _tick();
+    f.log.clear();
+    final gate = Completer<void>();
+    f.cart.gate = gate;
+    final prepared = f.draft.prepare(useSavedAddress: true);
+    await _tick();
+    expect(f.log, [
+      'merge',
+      'cart-refresh',
+      'address-refresh',
+    ], reason: 'manzillar savat javobini kutmasdan so‘raladi');
+    gate.complete();
+    expect(await prepared, isTrue);
+    expect(f.log.last, 'estimate');
+  });
+
+  test('a fresh preparation is reused without network calls', () async {
+    final f = await _fixture();
+    expect(await f.draft.prepare(useSavedAddress: true), isTrue);
+    expect(f.draft.isPrepared(), isTrue);
+    f.log.clear();
+
+    expect(
+      await f.draft.prepare(
+        useSavedAddress: true,
+        maxAge: OrderDraftController.preparedReuseWindow,
+      ),
+      isTrue,
+    );
+    expect(f.log, isEmpty, reason: '30 s ichida qayta tekshirilmaydi');
+
+    // Muddat o'tdi — albatta server bilan.
+    expect(
+      await f.draft.prepare(useSavedAddress: true, maxAge: Duration.zero),
+      isTrue,
+    );
+    expect(f.log, containsAll(['cart-refresh', 'address-refresh', 'estimate']));
+  });
+
+  test(
+    'cart revision change, invalidation or mode change disable reuse',
+    () async {
+      final f = await _fixture();
+      expect(await f.draft.prepare(useSavedAddress: true), isTrue);
+      expect(f.draft.isPrepared(), isTrue);
+
+      f.cart.publish(CartState(cart: _cart(revision: 7)));
+      expect(f.draft.isPrepared(), isFalse, reason: 'savat o‘zgardi');
+
+      expect(await f.draft.prepare(useSavedAddress: true), isTrue);
+      expect(f.draft.isPrepared(), isTrue);
+      f.draft.invalidatePrepared();
+      expect(f.draft.isPrepared(), isFalse, reason: 'resume');
+
+      expect(await f.draft.prepare(useSavedAddress: true), isTrue);
+      f.draft.setFulfillment(FulfillmentType.pickup);
+      expect(f.draft.isPrepared(), isFalse, reason: 'usul o‘zgardi');
     },
   );
 }

@@ -3,25 +3,19 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart' show MaxLengthEnforcement;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:go_router/go_router.dart';
 
 import '../../../core/localization/failure_l10n.dart';
 import '../../../core/network/api_failure.dart';
 import '../../../core/routing/back_navigation.dart';
-import '../../../core/routing/routes.dart';
 import '../../../core/store_scope/store_type.dart';
 import '../../../core/ui/formatters/uzs.dart';
-import '../../../core/ui/offline/offline_banner.dart';
 import '../../../core/ui/theme/app_colors.dart';
 import '../../../core/ui/theme/app_dimens.dart';
 import '../../../generated/l10n/app_localizations.dart';
-import '../../auth/domain/auth_controller.dart';
 import '../../auth/domain/uzbek_phone.dart';
-import '../../auth/presentation/widgets/phone_field.dart';
 import '../../cart/data/cart_models.dart';
 import '../../cart/domain/cart_controller.dart';
 import '../../catalog/presentation/widgets/product_image.dart';
-import '../../orders/data/order_models.dart';
 import '../../payments/data/payment_models.dart';
 import '../../payments/domain/payment_availability.dart';
 import '../data/checkout_models.dart';
@@ -30,9 +24,11 @@ import '../domain/checkout_controller.dart';
 import '../domain/checkout_rules.dart';
 import '../domain/order_draft_controller.dart';
 import 'address_display.dart';
-import 'delivery_address_navigation.dart';
+import 'checkout_flow.dart';
 import 'widgets/checkout_receipt_paper.dart';
 import 'widgets/delivery_minimum_progress.dart';
+
+export 'widgets/recipient_sheet.dart';
 
 /// Rasmiylashtirish (2-bosqich, Uzum uslubi): olish usuli (kuryer standart),
 /// manzil/filial, oluvchi, yetkazish vaqti, to'lov turi va xulosa — hammasi
@@ -47,290 +43,52 @@ class CheckoutScreen extends ConsumerStatefulWidget {
 }
 
 class _CheckoutScreenState extends ConsumerState<CheckoutScreen>
-    with WidgetsBindingObserver {
-  static const _noteMaxLength = 500;
-  final _noteController = TextEditingController();
-  final _messengerKey = GlobalKey<ScaffoldMessengerState>();
-  bool _entryCheckComplete = false;
-  bool _redirectScheduled = false;
-  bool _preparing = false;
-  bool _submittingPreflight = false;
-  bool _orderOpened = false;
-
+    with WidgetsBindingObserver, CheckoutFlow<CheckoutScreen> {
   @override
-  void initState() {
-    super.initState();
-    _noteController.text = ref.read(orderDraftProvider(widget.storeType)).note;
-    _noteController.addListener(_saveNote);
-    WidgetsBinding.instance.addObserver(this);
-    WidgetsBinding.instance.addPostFrameCallback((_) => _prepareCheckout());
-  }
-
-  @override
-  void dispose() {
-    WidgetsBinding.instance.removeObserver(this);
-    _noteController.removeListener(_saveNote);
-    _noteController.dispose();
-    super.dispose();
-  }
-
-  void _saveNote() => ref
-      .read(orderDraftProvider(widget.storeType).notifier)
-      .setNote(_noteController.text);
-
-  @override
-  void didChangeAppLifecycleState(AppLifecycleState state) {
-    if (state == AppLifecycleState.resumed &&
-        mounted &&
-        ModalRoute.of(context)?.isCurrent == true &&
-        !ref.read(checkoutControllerProvider(widget.storeType)).isSubmitting) {
-      unawaited(_prepareCheckout());
-    }
-  }
-
-  ScaffoldMessengerState get _messenger =>
-      _messengerKey.currentState ?? ScaffoldMessenger.of(context);
-
-  Future<void> _prepareCheckout() async {
-    if (!mounted || _preparing) return;
-    ref.invalidate(paymentCapabilitiesProvider);
-    setState(() {
-      _preparing = true;
-      _entryCheckComplete = false;
-    });
-    try {
-      // Kuryer standart: manzil tanlanmagan bo'lsa saqlangan standart manzil
-      // olinadi (GPS so'ralmaydi).
-      await ref
-          .read(orderDraftProvider(widget.storeType).notifier)
-          .prepare(revalidateQuote: true, useSavedAddress: true);
-      if (!mounted) return;
-      final draft = ref.read(orderDraftProvider(widget.storeType));
-      final cart = ref
-          .read(cartControllerProvider(widget.storeType))
-          .value
-          ?.cart;
-      if (draft.fulfillment == FulfillmentType.pickup && cart != null) {
-        final stores = CheckoutRules.physicalStoreIds(cart);
-        if (stores.length == 1) {
-          ref.invalidate(storeBranchesProvider(stores.single));
-          try {
-            await ref.read(storeBranchesProvider(stores.single).future);
-          } on Object {
-            // The branch provider retains the error for the inline retry UI.
-          }
-        }
-      }
-    } finally {
-      if (mounted) {
-        setState(() {
-          _preparing = false;
-          _entryCheckComplete = true;
-        });
-      }
-    }
-  }
-
-  /// A legacy nested address URL can sit above checkout. Wait until checkout
-  /// itself is visible before redirecting an incomplete direct-link entry.
-  void _scheduleCart(String notice, String focus) {
-    if (_redirectScheduled ||
-        _orderHandoffActive ||
-        !_entryCheckComplete ||
-        ModalRoute.of(context)?.isCurrent != true ||
-        GoRouter.maybeOf(context) == null) {
-      return;
-    }
-    _redirectScheduled = true;
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (!mounted ||
-          _orderHandoffActive ||
-          ModalRoute.of(context)?.isCurrent != true) {
-        _redirectScheduled = false;
-        return;
-      }
-      _returnToCart(focus, notice: notice);
-    });
-  }
-
-  bool get _orderHandoffActive {
-    final submission = ref.read(checkoutControllerProvider(widget.storeType));
-    return _submittingPreflight ||
-        _orderOpened ||
-        submission.isSubmitting ||
-        submission.lastOrder != null ||
-        ref.read(checkoutIdempotencyStoreProvider).pending(widget.storeType) !=
-            null;
-  }
-
-  void _openCreatedOrder(OrderData order, PaymentMethod method) {
-    if (!mounted || _orderOpened) return;
-    _orderOpened = true;
-    final router = GoRouter.maybeOf(context);
-    final autoPay =
-        order.paymentMethod == 'payme' && method == PaymentMethod.payme;
-    ref.read(orderDraftProvider(widget.storeType).notifier).clear();
-    if (router != null) {
-      AppBackCoordinator.of(router).discardCheckout();
-      router.go(
-        Routes.orderDetail(widget.storeType.wire, order.id, autoPay: autoPay),
-      );
-      unawaited(
-        ref
-            .read(checkoutIdempotencyStoreProvider)
-            .acknowledge(widget.storeType),
-      );
-      ref.invalidate(pendingCheckoutProvider);
-    }
-  }
-
-  void _returnToCart(String focus, {String? notice}) {
-    final controller = ref.read(orderDraftProvider(widget.storeType).notifier);
-    if (notice != null) controller.setNotice(notice);
-    final router = GoRouter.maybeOf(context);
-    if (router != null) {
-      AppBackCoordinator.of(
-        router,
-      ).go(Routes.storeCartFor(widget.storeType.wire, focus: focus));
-    } else {
-      Navigator.of(context).maybePop();
-    }
-  }
-
-  bool _canSubmit(
-    CartState cartState,
-    List<UserAddress> addresses,
-    String? pickupBranchId, {
-    bool branchesReady = true,
-  }) {
-    final draft = ref.read(orderDraftProvider(widget.storeType));
-    final cart = cartState.cart;
-    if (!_entryCheckComplete ||
-        _preparing ||
-        draft.preparing ||
-        draft.estimating ||
-        draft.failure != null ||
-        cart.items.isEmpty ||
-        cartState.hasPendingMutation ||
-        cartState.unconfirmedKeys.isNotEmpty ||
-        cartState.mutationFailure != null ||
-        !branchesReady) {
-      return false;
-    }
-    return CheckoutRules.canSubmit(
-      fulfillmentType: draft.fulfillment,
-      addressId: draft.addressId,
-      estimate: draft.quoteFor(cart, addresses),
-      isEstimating: draft.estimating,
-      pickupBranchId: pickupBranchId,
-      pickupAllowed: CheckoutRules.pickupAllowed(cart),
-      cart: cart,
-    );
-  }
+  StoreType get checkoutStoreType => widget.storeType;
 
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
-    ref.listen(checkoutControllerProvider(widget.storeType), (previous, next) {
-      final order = next.lastOrder;
-      if (order == null || previous?.lastOrder?.id == order.id) return;
-      final method = ref
-          .read(orderDraftProvider(widget.storeType))
-          .paymentMethod;
-      // Success is terminal: cart refresh/draft reset must never win a redirect
-      // to the empty cart while submit's async cleanup is still unwinding.
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (mounted) _openCreatedOrder(order, method);
-      });
-      WidgetsBinding.instance.ensureVisualUpdate();
-    });
-    final cartAsync = ref.watch(cartControllerProvider(widget.storeType));
-    final addressesAsync = ref.watch(addressesControllerProvider);
-    final draft = ref.watch(orderDraftProvider(widget.storeType));
-    final checkout = ref.watch(checkoutControllerProvider(widget.storeType));
-    final cartState = cartAsync.value;
-    final cart = cartState?.cart;
-    final addresses = addressesAsync.value ?? const <UserAddress>[];
-    final quote = cart == null ? null : draft.quoteFor(cart, addresses);
-    final storeIds = cart == null
-        ? const <String>{}
-        : CheckoutRules.physicalStoreIds(cart);
-    final pickup = draft.fulfillment == FulfillmentType.pickup;
-    final branches = pickup && storeIds.length == 1
-        ? ref.watch(storeBranchesProvider(storeIds.single))
-        : const AsyncData<List<StoreBranch>>([]);
-    final eligible = (branches.value ?? const <StoreBranch>[])
-        .where((branch) => branch.isActive && branch.isPickupAvailable)
-        .toList();
-    final branch =
-        eligible
-            .where((branch) => branch.id == draft.pickupBranchId)
-            .firstOrNull ??
-        (eligible.length == 1 ? eligible.single : null);
-    if (pickup && branch != null && branch.id != draft.pickupBranchId) {
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (mounted) {
-          ref
-              .read(orderDraftProvider(widget.storeType).notifier)
-              .setPickupBranch(branch.id);
-        }
-      });
-    }
-    final selected = addresses
-        .where((address) => address.id == draft.addressId)
-        .firstOrNull;
-    final total = cart == null
-        ? null
-        : CheckoutRules.displayTotal(
-            subtotal: cart.subtotal,
-            fulfillment: draft.fulfillment,
-            estimate: quote,
-            estimating: draft.estimating,
-          );
-    final pending =
-        !_entryCheckComplete ||
-        _preparing ||
-        draft.preparing ||
-        draft.estimating ||
-        cartAsync.isLoading;
-    final failure =
-        draft.failure ??
-        cartState?.mutationFailure ??
-        (cartAsync.error is ApiFailure ? cartAsync.error as ApiFailure : null);
+    listenForCreatedOrder();
+    final view = watchCheckoutView();
+    final addressesAsync = view.addressesAsync;
+    final draft = view.draft;
+    final checkout = view.checkout;
+    final cartState = view.cartState;
+    final cart = view.cart;
+    final quote = view.quote;
+    final storeIds = view.storeIds;
+    final pickup = view.pickup;
+    final branches = view.branches;
+    final eligible = view.eligible;
+    final showPickup = view.showPickup;
+    final branch = view.branch;
+    final selected = view.selected;
+    final total = view.total;
+    final pending = view.pending;
+    final failure = view.failure;
 
     if (!pending &&
         failure == null &&
-        !_orderHandoffActive &&
+        !orderHandoffActive &&
         cartState?.hasPendingMutation != true &&
         cartState?.unconfirmedKeys.isNotEmpty != true) {
       if (cart == null || cart.items.isEmpty) {
-        _scheduleCart('cart_empty', 'products');
+        scheduleCartRedirect('cart_empty', 'products');
       } else if (!pickup &&
           quote != null &&
           !cart.meetsDeliveryMinimumIncluding(quote.deliveryPrice)) {
-        _scheduleCart('minimum_not_met', 'recommendations');
+        scheduleCartRedirect('minimum_not_met', 'recommendations');
       }
     }
 
-    final ready =
-        !_orderHandoffActive &&
-        cartState != null &&
-        !pending &&
-        (pickup || (!addressesAsync.hasError && !addressesAsync.isLoading)) &&
-        _canSubmit(
-          cartState,
-          addresses,
-          branch?.id,
-          branchesReady: !pickup || (!branches.isLoading && !branches.hasError),
-        );
+    final ready = view.ready;
 
     if (widget.storeType == StoreType.shashlik ||
         widget.storeType == StoreType.meat) {
-      if (!pending &&
-          !ready &&
-          !checkout.isSubmitting &&
-          !_orderHandoffActive) {
-        _scheduleCart(
+      if (!pending && !ready && !checkout.isSubmitting && !orderHandoffActive) {
+        scheduleCartRedirect(
           OrderDraftNotice.cartNotReady,
           !pickup && selected == null ? 'address' : 'products',
         );
@@ -350,7 +108,7 @@ class _CheckoutScreenState extends ConsumerState<CheckoutScreen>
     }
 
     return ScaffoldMessenger(
-      key: _messengerKey,
+      key: checkoutMessengerKey,
       child: Scaffold(
         appBar: _checkoutAppBar(l10n, cart: cart),
         body: pending && cart == null
@@ -384,7 +142,7 @@ class _CheckoutScreenState extends ConsumerState<CheckoutScreen>
                                         storeBranchesProvider(storeIds.single),
                                       );
                                     }
-                                    unawaited(_prepareCheckout());
+                                    unawaited(prepareCheckout());
                                   },
                             icon: const Icon(Icons.refresh),
                             label: Text(l10n.commonRetry),
@@ -398,6 +156,7 @@ class _CheckoutScreenState extends ConsumerState<CheckoutScreen>
                     fulfillment: draft.fulfillment,
                     pickupAllowed:
                         cart != null && CheckoutRules.pickupAllowed(cart),
+                    pickupVisible: showPickup,
                     deliveryFee: quote?.deliveryPrice,
                     enabled: !checkout.isSubmitting,
                     onChanged: (value) {
@@ -405,7 +164,7 @@ class _CheckoutScreenState extends ConsumerState<CheckoutScreen>
                           .read(orderDraftProvider(widget.storeType).notifier)
                           .setFulfillment(value);
                       if (value == FulfillmentType.delivery) {
-                        unawaited(_prepareCheckout());
+                        unawaited(prepareCheckout());
                       }
                     },
                     location: pickup
@@ -442,7 +201,7 @@ class _CheckoutScreenState extends ConsumerState<CheckoutScreen>
                                     !draft.estimating &&
                                     !pending &&
                                     quote == null
-                                ? _quoteError(draft.estimate, l10n)
+                                ? quoteError(draft.estimate, l10n)
                                 : null,
                           ),
                     actionLabel: pickup || selected != null
@@ -451,8 +210,8 @@ class _CheckoutScreenState extends ConsumerState<CheckoutScreen>
                     onAction: checkout.isSubmitting
                         ? null
                         : pickup
-                        ? () => _choosePickup(eligible, branches.hasError)
-                        : () => unawaited(_chooseAddress()),
+                        ? () => choosePickupBranch(eligible, branches.hasError)
+                        : () => unawaited(chooseAddress()),
                     mixedStoreHint:
                         cart != null && !CheckoutRules.pickupAllowed(cart)
                         ? l10n.checkoutMixedStorePickup
@@ -460,9 +219,9 @@ class _CheckoutScreenState extends ConsumerState<CheckoutScreen>
                   ),
                   const SizedBox(height: 14),
                   _RecipientPanel(
-                    name: draft.recipientName ?? _profileName(),
-                    phone: draft.recipientPhone ?? _profilePhone(),
-                    onTap: checkout.isSubmitting ? null : _editRecipient,
+                    name: draft.recipientName ?? profileName(),
+                    phone: draft.recipientPhone ?? profilePhone(),
+                    onTap: checkout.isSubmitting ? null : editRecipient,
                   ),
                   const SizedBox(height: 14),
                   if (cart != null && cart.items.isNotEmpty) ...[
@@ -495,8 +254,8 @@ class _CheckoutScreenState extends ConsumerState<CheckoutScreen>
                   ),
                   const SizedBox(height: 14),
                   _CheckoutNoteCard(
-                    controller: _noteController,
-                    maxLength: _noteMaxLength,
+                    controller: checkoutNoteController,
+                    maxLength: CheckoutFlow.noteMaxLength,
                     storeType: widget.storeType,
                   ),
                   if (cart != null) ...[
@@ -522,7 +281,7 @@ class _CheckoutScreenState extends ConsumerState<CheckoutScreen>
                       failure == null &&
                       cartState?.hasPendingMutation == false &&
                       cartState?.unconfirmedKeys.isEmpty == true,
-                  onAddProducts: () => _returnToCart('recommendations'),
+                  onAddProducts: () => returnToCart('recommendations'),
                 ),
           total: total,
           submitting: checkout.isSubmitting,
@@ -538,7 +297,7 @@ class _CheckoutScreenState extends ConsumerState<CheckoutScreen>
                               .pending(widget.storeType) !=
                           null) &&
                   !checkout.isSubmitting
-              ? () => _submit(branch?.id)
+              ? () => submitCheckout(branch?.id)
               : null,
         ),
       ),
@@ -559,12 +318,12 @@ class _CheckoutScreenState extends ConsumerState<CheckoutScreen>
   }) {
     final pickup = draft.fulfillment == FulfillmentType.pickup;
     final checkout = ref.watch(checkoutControllerProvider(widget.storeType));
-    final locked = checkout.isSubmitting || _submittingPreflight;
+    final locked = checkout.isSubmitting || checkoutSubmittingPreflight;
     final canResolve =
         ref.read(checkoutIdempotencyStoreProvider).pending(widget.storeType) !=
         null;
     return ScaffoldMessenger(
-      key: _messengerKey,
+      key: checkoutMessengerKey,
       child: Scaffold(
         appBar: _checkoutAppBar(l10n, cart: cart),
         body: ListView(
@@ -606,7 +365,7 @@ class _CheckoutScreenState extends ConsumerState<CheckoutScreen>
                       key: ValueKey(
                         '${widget.storeType.wire}-checkout-edit-address',
                       ),
-                      onPressed: locked ? null : () => _returnToCart('address'),
+                      onPressed: locked ? null : () => returnToCart('address'),
                       child: Text(l10n.commonEdit),
                     ),
                   ),
@@ -629,9 +388,7 @@ class _CheckoutScreenState extends ConsumerState<CheckoutScreen>
                       key: ValueKey(
                         '${widget.storeType.wire}-checkout-edit-cart',
                       ),
-                      onPressed: locked
-                          ? null
-                          : () => _returnToCart('products'),
+                      onPressed: locked ? null : () => returnToCart('products'),
                       child: Text(l10n.checkoutEditCart),
                     ),
                   ],
@@ -671,11 +428,11 @@ class _CheckoutScreenState extends ConsumerState<CheckoutScreen>
                 tilePadding: EdgeInsets.zero,
                 title: Text(l10n.checkoutRecipient),
                 subtitle: Text(
-                  '${draft.recipientName ?? _profileName()} · ${draft.recipientPhone ?? _profilePhone()}',
+                  '${draft.recipientName ?? profileName()} · ${draft.recipientPhone ?? profilePhone()}',
                 ),
                 children: [
                   TextButton(
-                    onPressed: locked ? null : _editRecipient,
+                    onPressed: locked ? null : editRecipient,
                     child: Text(l10n.commonEdit),
                   ),
                 ],
@@ -689,9 +446,9 @@ class _CheckoutScreenState extends ConsumerState<CheckoutScreen>
                 title: Text(l10n.checkoutNote),
                 children: [
                   TextField(
-                    controller: _noteController,
+                    controller: checkoutNoteController,
                     enabled: !locked,
-                    maxLength: _noteMaxLength,
+                    maxLength: CheckoutFlow.noteMaxLength,
                     maxLines: 3,
                     decoration: InputDecoration(
                       hintText: l10n.checkoutNotePlaceholder,
@@ -732,118 +489,17 @@ class _CheckoutScreenState extends ConsumerState<CheckoutScreen>
                               ?.unconfirmedKeys
                               .isEmpty ==
                           true,
-                  onAddProducts: () => _returnToCart('recommendations'),
+                  onAddProducts: () => returnToCart('recommendations'),
                 ),
           total: total,
           submitting: locked,
           label: l10n.checkoutSubmit,
           onSubmit: !locked && (ready || canResolve)
-              ? () => _submit(branch?.id)
+              ? () => submitCheckout(branch?.id)
               : null,
         ),
       ),
     );
-  }
-
-  String _profileName() =>
-      ref.read(authControllerProvider).user?.fullName ?? '';
-
-  String _profilePhone() =>
-      ref.read(authControllerProvider).user?.phoneNumber ?? '';
-
-  String _quoteError(DeliveryEstimate? quote, AppLocalizations l10n) =>
-      switch (quote?.reasonCode) {
-        'outside_delivery_radius' => l10n.cartDeliveryNotAvailable,
-        'delivery_tariff_unavailable' => l10n.checkoutTariffUnavailable,
-        _ => l10n.checkoutEstimateUnavailable,
-      };
-
-  /// "Boshqasini tanlash" — manzil xaritasi/ro'yxati; tanlangach narx shu
-  /// ekranda qayta hisoblanadi.
-  Future<void> _chooseAddress() async {
-    final controller = ref.read(orderDraftProvider(widget.storeType).notifier);
-    final result = await pickCartDeliveryAddress(
-      context,
-      ref,
-      widget.storeType,
-      initialAddressId: ref
-          .read(orderDraftProvider(widget.storeType))
-          .addressId,
-    );
-    if (!mounted || result == null) return;
-    await controller.acceptAddress(result);
-  }
-
-  Future<void> _choosePickup(List<StoreBranch> branches, bool failed) async {
-    if (failed) {
-      final cart = ref
-          .read(cartControllerProvider(widget.storeType))
-          .value
-          ?.cart;
-      final id = cart == null
-          ? null
-          : CheckoutRules.physicalStoreIds(cart).firstOrNull;
-      if (id != null) ref.invalidate(storeBranchesProvider(id));
-      return;
-    }
-    final selected = await showModalBottomSheet<String>(
-      context: context,
-      isScrollControlled: true,
-      useSafeArea: true,
-      showDragHandle: true,
-      builder: (context) => ListView(
-        shrinkWrap: true,
-        padding: const EdgeInsets.fromLTRB(20, 0, 20, 24),
-        children: [
-          Text(
-            AppLocalizations.of(context).cartChoosePickup,
-            style: Theme.of(context).textTheme.titleMedium,
-          ),
-          const SizedBox(height: 12),
-          if (branches.isEmpty)
-            Text(AppLocalizations.of(context).checkoutEstimateUnavailable),
-          for (final branch in branches)
-            ListTile(
-              key: ValueKey('checkout-pickup-option-${branch.id}'),
-              leading: const Icon(Icons.storefront_outlined),
-              title: Text(branch.name),
-              subtitle: Text(branch.address),
-              trailing: const Icon(Icons.chevron_right),
-              onTap: () => Navigator.pop(context, branch.id),
-            ),
-        ],
-      ),
-    );
-    if (mounted && selected != null) {
-      ref
-          .read(orderDraftProvider(widget.storeType).notifier)
-          .setPickupBranch(selected);
-    }
-  }
-
-  Future<void> _editRecipient() async {
-    final draft = ref.read(orderDraftProvider(widget.storeType));
-    final result = await showModalBottomSheet<({String name, String phone})>(
-      context: context,
-      isScrollControlled: true,
-      useSafeArea: true,
-      showDragHandle: true,
-      builder: (context) => RecipientSheet(
-        initialName: draft.recipientName ?? _profileName(),
-        initialPhone: draft.recipientPhone ?? _profilePhone(),
-        profileName: _profileName(),
-        profilePhone: _profilePhone(),
-      ),
-    );
-    if (!mounted || result == null) return;
-    final sameAsProfile =
-        result.name == _profileName() && result.phone == _profilePhone();
-    ref
-        .read(orderDraftProvider(widget.storeType).notifier)
-        .setRecipient(
-          name: sameAsProfile ? null : result.name,
-          phone: sameAsProfile ? null : result.phone,
-        );
   }
 
   Future<void> _showReceipt(CartData cart) async {
@@ -945,110 +601,6 @@ class _CheckoutScreenState extends ConsumerState<CheckoutScreen>
         ),
       ],
     );
-  }
-
-  Future<void> _submit(String? pickupBranchId) async {
-    if (_preparing || _submittingPreflight) return;
-    if (!OfflineGate.check(ref)) return;
-    _submittingPreflight = true;
-    try {
-      if (ref
-              .read(checkoutIdempotencyStoreProvider)
-              .pending(widget.storeType) !=
-          null) {
-        final order = await ref
-            .read(checkoutControllerProvider(widget.storeType).notifier)
-            .retryPending();
-        if (mounted && order != null) {
-          _openCreatedOrder(order, PaymentMethod.cash);
-        }
-        return;
-      }
-      await _prepareCheckout();
-      if (!mounted || ModalRoute.of(context)?.isCurrent != true) return;
-      final draft = ref.read(orderDraftProvider(widget.storeType));
-      final cart = ref.read(cartControllerProvider(widget.storeType)).value;
-      final addresses = ref.read(addressesControllerProvider).value;
-      if (draft.fulfillment == FulfillmentType.pickup && cart != null) {
-        final stores = CheckoutRules.physicalStoreIds(cart.cart);
-        final eligible = stores.length == 1
-            ? (ref.read(storeBranchesProvider(stores.single)).value ??
-                      const <StoreBranch>[])
-                  .where(
-                    (branch) => branch.isActive && branch.isPickupAvailable,
-                  )
-                  .toList()
-            : const <StoreBranch>[];
-        pickupBranchId =
-            eligible
-                .where((branch) => branch.id == draft.pickupBranchId)
-                .firstOrNull
-                ?.id ??
-            (eligible.length == 1 ? eligible.single.id : null);
-      }
-      if (cart == null ||
-          (draft.fulfillment == FulfillmentType.delivery &&
-              addresses == null) ||
-          !_canSubmit(cart, addresses ?? const [], pickupBranchId)) {
-        return;
-      }
-      final order = await ref
-          .read(checkoutControllerProvider(widget.storeType).notifier)
-          .submit(
-            fulfillmentType: draft.fulfillment,
-            paymentMethod: draft.paymentMethod,
-            addressId: draft.addressId,
-            pickupBranchId: pickupBranchId,
-            note: _noteController.text,
-            recipientName: draft.recipientName,
-            recipientPhone: draft.recipientPhone,
-          );
-      if (!mounted || order == null) return;
-      _openCreatedOrder(order, draft.paymentMethod);
-    } on ApiFailure catch (failure) {
-      if (!mounted) return;
-      if (failure is ValidationFailure) {
-        final reason = failure.forField('reason_code') ?? '';
-        final structural =
-            reason == 'minimum_delivery_order_not_met' ||
-            reason.contains('delivery') ||
-            reason.contains('radius') ||
-            failure.forField('address') != null ||
-            failure.forField('address_id') != null ||
-            failure.forField('pickup_branch') != null;
-        if (structural) {
-          await ref
-              .read(orderDraftProvider(widget.storeType).notifier)
-              .prepare(revalidateQuote: true);
-          if (!mounted) return;
-          if (reason == 'minimum_delivery_order_not_met') {
-            _returnToCart('recommendations', notice: 'minimum_not_met');
-            return;
-          }
-          // Manzil/hudud muammosi — shu ekranda kartada ko'rinadi.
-          _messenger
-            ..hideCurrentSnackBar()
-            ..showSnackBar(
-              SnackBar(
-                behavior: SnackBarBehavior.floating,
-                content: Text(failure.localize(AppLocalizations.of(context))),
-              ),
-            );
-          return;
-        }
-      }
-      // Unknown/network failures keep the draft and controller idempotency key.
-      _messenger
-        ..hideCurrentSnackBar()
-        ..showSnackBar(
-          SnackBar(
-            behavior: SnackBarBehavior.floating,
-            content: Text(failure.localize(AppLocalizations.of(context))),
-          ),
-        );
-    } finally {
-      if (mounted) setState(() => _submittingPreflight = false);
-    }
   }
 }
 
@@ -1663,6 +1215,7 @@ class _ReceiveMethodPanel extends StatelessWidget {
   const _ReceiveMethodPanel({
     required this.fulfillment,
     required this.pickupAllowed,
+    required this.pickupVisible,
     required this.deliveryFee,
     required this.enabled,
     required this.onChanged,
@@ -1674,6 +1227,9 @@ class _ReceiveMethodPanel extends StatelessWidget {
 
   final FulfillmentType fulfillment;
   final bool pickupAllowed;
+
+  /// False when the store has no pickup branch: only courier is offered.
+  final bool pickupVisible;
   final String? deliveryFee;
   final bool enabled;
   final ValueChanged<FulfillmentType> onChanged;
@@ -1739,15 +1295,16 @@ class _ReceiveMethodPanel extends StatelessWidget {
                   FulfillmentType.delivery,
                 ),
               ),
-              ButtonSegment(
-                value: FulfillmentType.pickup,
-                enabled: pickupAllowed,
-                label: segment(
-                  l10n.checkoutPickup,
-                  l10n.checkoutPickupFree,
-                  FulfillmentType.pickup,
+              if (pickupVisible)
+                ButtonSegment(
+                  value: FulfillmentType.pickup,
+                  enabled: pickupAllowed,
+                  label: segment(
+                    l10n.checkoutPickup,
+                    l10n.checkoutPickupFree,
+                    FulfillmentType.pickup,
+                  ),
                 ),
-              ),
             ],
             selected: {fulfillment},
             onSelectionChanged: enabled
@@ -2139,115 +1696,6 @@ class _CheckoutBottomBar extends StatelessWidget {
             ],
           ),
         ),
-      ),
-    );
-  }
-}
-
-/// Oluvchini o'zgartirish: ism + telefon (boshqa odamga buyurtma).
-@visibleForTesting
-class RecipientSheet extends StatefulWidget {
-  const RecipientSheet({
-    required this.initialName,
-    required this.initialPhone,
-    required this.profileName,
-    required this.profilePhone,
-    super.key,
-  });
-
-  final String initialName;
-  final String initialPhone;
-  final String profileName;
-  final String profilePhone;
-
-  @override
-  State<RecipientSheet> createState() => _RecipientSheetState();
-}
-
-class _RecipientSheetState extends State<RecipientSheet> {
-  late final _name = TextEditingController(text: widget.initialName);
-  late final _phone = TextEditingController(
-    text: UzbekPhone.formatLocal(UzbekPhone.localDigits(widget.initialPhone)),
-  );
-  String? _phoneError;
-
-  @override
-  void dispose() {
-    _name.dispose();
-    _phone.dispose();
-    super.dispose();
-  }
-
-  void _save() {
-    final normalized = UzbekPhone.normalize(_phone.text);
-    if (normalized == null) {
-      setState(
-        () => _phoneError = AppLocalizations.of(
-          context,
-        ).checkoutRecipientPhoneInvalid,
-      );
-      return;
-    }
-    Navigator.pop(context, (name: _name.text.trim(), phone: normalized));
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final l10n = AppLocalizations.of(context);
-    return Padding(
-      padding: EdgeInsets.fromLTRB(
-        20,
-        0,
-        20,
-        20 + MediaQuery.viewInsetsOf(context).bottom,
-      ),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Text(
-            l10n.checkoutRecipient,
-            style: Theme.of(
-              context,
-            ).textTheme.titleLarge?.copyWith(fontWeight: FontWeight.w800),
-          ),
-          const SizedBox(height: 16),
-          TextField(
-            key: const ValueKey('recipient-name'),
-            controller: _name,
-            maxLength: 120,
-            textCapitalization: TextCapitalization.words,
-            decoration: InputDecoration(labelText: l10n.checkoutRecipientName),
-          ),
-          const SizedBox(height: 8),
-          PhoneField(
-            key: const ValueKey('recipient-phone'),
-            controller: _phone,
-            errorText: _phoneError,
-            onChanged: (_) {
-              if (_phoneError != null) setState(() => _phoneError = null);
-            },
-            onSubmitted: _save,
-          ),
-          const SizedBox(height: 16),
-          FilledButton(
-            key: const ValueKey('recipient-save'),
-            onPressed: _save,
-            style: FilledButton.styleFrom(
-              minimumSize: const Size.fromHeight(52),
-            ),
-            child: Text(l10n.checkoutRecipientSave),
-          ),
-          if (widget.profilePhone.isNotEmpty)
-            TextButton(
-              key: const ValueKey('recipient-reset'),
-              onPressed: () => Navigator.pop(context, (
-                name: widget.profileName,
-                phone: widget.profilePhone,
-              )),
-              child: Text(l10n.checkoutRecipientReset),
-            ),
-        ],
       ),
     );
   }

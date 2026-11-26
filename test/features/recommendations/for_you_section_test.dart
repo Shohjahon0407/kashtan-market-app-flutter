@@ -77,7 +77,7 @@ void main() {
         ],
       ),
     );
-    expect(find.text('SIZ UCHUN'), findsOneWidget);
+    expect(tester.widget<Text>(find.text('Siz uchun')).style?.fontSize, 20);
     expect(find.byKey(const ValueKey('home-for-you-a')), findsOneWidget);
     expect(find.byKey(const ValueKey('home-for-you-b')), findsOneWidget);
     expect(find.byKey(const ValueKey('home-for-you-c')), findsNothing);

@@ -17,11 +17,12 @@ class AuthApi {
 
   /// SMS kod yuborish.
   ///
-  /// Javobda `{success, message, phone_number, client_type, sms_app_hash}`
-  /// bor; `otp_length`/`resend_after_seconds` YO'Q (client [OtpPolicy]
-  /// ishlatadi). Faqat `sms_app_hash` o'qiladi — u SMS autofill rejimini
-  /// belgilaydi. Javob kutilmagan shaklda kelsa autofill 1-tap rejimida
-  /// qoladi, login esa baribir ishlayveradi.
+  /// Javobda `{success, message, phone_number, client_type, sms_app_hash,
+  /// resend_after_seconds, expires_in_seconds}` bor; `otp_length` YO'Q
+  /// ([OtpPolicy.codeLength]). `sms_app_hash` SMS autofill rejimini,
+  /// `resend_after_seconds`/`expires_in_seconds` esa OTP taymerlarini
+  /// belgilaydi. Javob kutilmagan shaklda kelsa autofill 1-tap rejimida,
+  /// taymerlar [OtpPolicy] qiymatlarida qoladi, login esa baribir ishlayveradi.
   Future<SendOtpResult> sendOtp(String normalizedPhone) async {
     final data = await _client.post(
       Api.sendOtp,

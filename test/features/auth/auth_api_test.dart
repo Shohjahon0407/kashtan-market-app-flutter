@@ -130,6 +130,65 @@ void main() {
       expect(result.smsAppHash, isTrue);
     });
 
+    test('OTP taymerlari javobdan o‘qiladi, yo‘q bo‘lsa null', () async {
+      var api = build(
+        (_, _) => _json({
+          'success': true,
+          'message': 'OTP yuborildi',
+          'phone_number': '+998901234567',
+          'client_type': 'customer',
+          'sms_app_hash': false,
+          'resend_after_seconds': 10,
+          'expires_in_seconds': 120,
+        }, 200),
+      );
+      var result = await api.sendOtp('+998901234567');
+      expect(result.resendAfter, const Duration(seconds: 10));
+      expect(result.expiresIn, const Duration(seconds: 120));
+
+      // Eski server: maydonlar yo'q → chaqiruvchi OtpPolicy'ni oladi.
+      api = build((_, _) => _json({'success': true}, 200));
+      result = await api.sendOtp('+998901234567');
+      expect(result.resendAfter, isNull);
+      expect(result.expiresIn, isNull);
+    });
+
+    test(
+      '429 retry_after: avval body, bo‘lmasa Retry-After sarlavhasi',
+      () async {
+        Matcher retryAfter(int seconds) => throwsA(
+          isA<AuthCodeFailure>()
+              .having((f) => f.code, 'code', AuthErrorCode.otpCooldown)
+              .having(
+                (f) => f.retryAfter,
+                'retryAfter',
+                Duration(seconds: seconds),
+              ),
+        );
+        const envelope = {
+          'success': false,
+          'message': "Yangi kod so'rashdan oldin biroz kuting.",
+          'code': 'otp_cooldown',
+        };
+        // Sarlavha har doim '4'; body'da 7 bo'lsa body ustun.
+        ResponseBody withHeader(Map<String, Object> body) =>
+            ResponseBody.fromString(
+              jsonEncode(body),
+              429,
+              headers: {
+                Headers.contentTypeHeader: [Headers.jsonContentType],
+                'retry-after': ['4'],
+              },
+            );
+
+        var api = build((_, _) => withHeader({...envelope, 'retry_after': 7}));
+        await expectLater(api.sendOtp('+998901234567'), retryAfter(7));
+
+        api = build((_, _) => withHeader(envelope));
+        await expectLater(api.sendOtp('+998901234567'), retryAfter(4));
+      },
+    );
+
     test('otp_cooldown 429 → AuthCodeFailure', () async {
       final api = build(
         (_, _) => _json({

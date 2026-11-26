@@ -178,190 +178,65 @@ void main() {
     },
   );
 
-  test(
-    'eski restaurant landing real rasmlarni bitta catalog batchdan oladi',
-    () async {
-      final api = StoreApi(
-        client((options, body) {
-          if (options.path.endsWith('/stores/restaurant/landing/')) {
-            return _json({
-              'store': {
-                'store_type': 'restaurant',
-                'label': 'Restoran',
-                'subtitle': '',
-                'is_enabled': true,
-                'show_store_header': false,
-              },
-              'categories': [
-                {
-                  'id': 'category-1',
-                  'name': '1-TAOMLAR',
-                  'store_type': 'restaurant',
-                  'product_count': 2,
-                  'preview_images': ['/media/old-photo.webp'],
-                },
-              ],
-              'stores': <Object>[],
-              'banners': <Object>[],
-              'top_banners': <Object>[],
-            });
-          }
-          return _json({
-            'next': null,
-            'previous': null,
-            'results': [
-              {
-                ..._product(storeType: 'restaurant'),
-                'id': 'meal-1',
-                'main_image': '/media/meal-1.webp',
-                'category': {
-                  'id': 'category-1',
-                  'name': '1-TAOMLAR',
-                  'store_type': 'restaurant',
-                },
-              },
-              {
-                ..._product(storeType: 'restaurant'),
-                'id': 'meal-2',
-                'main_image': '/media/meal-2.webp',
-                'category': {
-                  'id': 'category-1',
-                  'name': '1-TAOMLAR',
-                  'store_type': 'restaurant',
-                },
-              },
-            ],
-          });
-        }),
-      );
-
-      final landing = await api.fetchLanding('restaurant');
-
-      expect(landing.categories.single.previewImageUrls, hasLength(2));
-      expect(landing.categories.single.previewProducts, hasLength(2));
-      expect(landing.categories.single.previewProducts.first.id, 'meal-1');
-      expect(
-        landing.categories.single.previewProducts.first.name,
-        _product(storeType: 'restaurant')['name'],
-      );
-      expect(
-        landing.categories.single.previewProducts.first.price,
-        _product(storeType: 'restaurant')['price'],
-      );
-      expect(adapter.requests, hasLength(2));
-      expect(adapter.requests.last.path, endsWith('/catalog/products/'));
-      expect(adapter.requests.last.query['page_size'], 100);
-    },
-  );
-
-  test(
-    'yangi restaurant landing preview bo‘lsa catalog fallback yubormaydi',
-    () async {
-      final api = StoreApi(
-        client(
-          (options, body) => _json({
-            'store': {
+  test('restaurant landing bitta so‘rov bilan olinadi', () async {
+    final api = StoreApi(
+      client(
+        (options, body) => _json({
+          'store': {'store_type': 'restaurant', 'label': 'Restoran'},
+          'categories': [
+            {
+              'id': 'meals',
+              'name': 'Oshlar',
               'store_type': 'restaurant',
-              'label': 'Restoran',
-              'subtitle': '',
-              'is_enabled': true,
-              'show_store_header': false,
+              'product_count': 3,
             },
-            'categories': [
-              {
-                'id': 'category-1',
-                'name': '1-TAOMLAR',
-                'store_type': 'restaurant',
-                'product_count': 2,
-                'preview_images': ['/media/meal.webp'],
-                'preview_products': [
-                  {
-                    'id': 'meal',
-                    'name': 'Osh',
-                    'price': '45000.00',
-                    'image': '/media/meal.webp',
-                  },
-                ],
-              },
-            ],
-            'stores': <Object>[],
-            'banners': <Object>[],
-            'top_banners': <Object>[],
-          }),
-        ),
-      );
-
-      final landing = await api.fetchLanding('restaurant');
-
-      expect(landing.categories.single.previewImageUrls, hasLength(1));
-      expect(adapter.requests, hasLength(1));
-    },
-  );
-
-  for (final fail in [false, true]) {
-    test(
-      'legacy preview pagination/dedup and failure preserves images fail=$fail',
-      () async {
-        final api = StoreApi(
-          client((options, body) {
-            if (options.path.endsWith('/landing/')) {
-              return _json({
-                'categories': [
-                  {
-                    'id': 'c',
-                    'name': 'Oshlar',
-                    'product_count': 8,
-                    'preview_images': ['/old.webp'],
-                  },
-                ],
-              });
-            }
-            if (fail) return _json({'detail': 'offline'}, 503);
-            final second = options.uri.queryParameters['cursor'] == 'second';
-            return _json({
-              'next': second
-                  ? null
-                  : 'https://api.beshkashtan.uz/api/user/catalog/products/?cursor=second',
-              'results': [
-                for (
-                  var index = second ? 1 : 0;
-                  index < (second ? 9 : 2);
-                  index++
-                )
-                  {
-                    'id': 'meal-$index',
-                    'name': 'Osh $index',
-                    'price': index == 0 ? null : '45000.00',
-                    'image': '/meal-$index.webp',
-                    'category': {'id': 'c'},
-                  },
-              ],
-            });
-          }),
-        );
-        final category = (await api.fetchLanding(
-          'restaurant',
-        )).categories.single;
-        if (fail) {
-          expect(category.previewProducts, isEmpty);
-          expect(category.previewImageUrls.single, endsWith('/old.webp'));
-        } else {
-          expect(category.previewProducts, hasLength(6));
-          expect(
-            category.previewProducts.map((p) => p.id).toSet(),
-            hasLength(6),
-          );
-          expect(category.previewProducts.first.price, isNull);
-          expect(category.previewProducts[1].name, 'Osh 1');
-          expect(
-            category.previewProducts[1].imageUrl,
-            endsWith('/meal-1.webp'),
-          );
-          expect(adapter.requests, hasLength(3));
-        }
-      },
+          ],
+          'stores': [
+            {'id': 'store-1', 'name': 'Ofiyat', 'store_type': 'restaurant'},
+          ],
+        }),
+      ),
     );
-  }
+
+    final landing = await api.fetchLanding('restaurant');
+
+    expect(landing.categories.single.name, 'Oshlar');
+    expect(landing.stores.single.name, 'Ofiyat');
+    expect(adapter.requests, hasLength(1));
+  });
+
+  test('restoran menyusi barcha sahifalarni seed/reco’siz yig‘adi', () async {
+    final api = CatalogApi(
+      client((options, body) {
+        final secondPage = options.uri.queryParameters['cursor'] == 'second';
+        return _json({
+          'next': secondPage
+              ? null
+              : 'https://api.beshkashtan.uz/api/user/catalog/products/'
+                    '?cursor=second&store_type=restaurant',
+          'previous': null,
+          'results': [
+            {
+              ..._product(storeType: 'restaurant'),
+              'id': secondPage ? 'dish-2' : 'dish-1',
+            },
+          ],
+        });
+      }),
+      sessionSeed: 7,
+      recoSession: () => 3,
+    );
+
+    final dishes = await api.fetchRestaurantMenu();
+
+    expect(dishes.map((dish) => dish.id), ['dish-1', 'dish-2']);
+    expect(adapter.requests, hasLength(2));
+    expect(adapter.requests.first.query, {
+      'store_type': 'restaurant',
+      'page_size': 100,
+      'lang': 'uz',
+    });
+  });
 
   test(
     'go‘sht katalogi barcha cursor sahifalarini deduplicate qilib oladi',

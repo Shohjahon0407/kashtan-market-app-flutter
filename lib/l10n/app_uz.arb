@@ -51,6 +51,7 @@
   "cartEdit": "Savatni tahrirlash",
   "cartChoosePickup": "Olib ketish filialini tanlang",
   "cartOrderChanged": "Buyurtma shartlari o‘zgardi. Savatni tekshiring.",
+  "cartStockUnavailable": "Tanlangan miqdor hozircha mavjud emas. Miqdorni kamaytiring.",
   "cartProductsTitle": "Mahsulotlar",
   "cartDeliveryNotAvailable": "Bu manzilga yetkazib berib bo‘lmaydi",
   "cartRefreshError": "Savatni yangilab bo‘lmadi. Qayta urinib ko‘ring.",
@@ -160,11 +161,6 @@
   "offlineBanner": "Internet yo‘q",
   "connectionServerUnavailable": "Hozir ulanib bo‘lmadi",
   "offlineStaleData": "Saqlangan ma’lumotlar",
-  "offlineMenuSaving": "Menyu saqlanmoqda: {done}/{total}",
-  "@offlineMenuSaving": {"placeholders": {"done": {"type": "int"}, "total": {"type": "int"}}},
-  "offlineMenuReady": "Menyu telefonga saqlandi · Internetsiz ko‘rish mumkin",
-  "offlineMenuPartial": "Menyu hali to‘liq saqlanmagan. Internetga ulanganda davom etadi.",
-  "offlineMenuWaiting": "Menyu internet borida telefonga saqlanadi.",
   "errorNetwork": "Internetga ulanib bo‘lmadi. Ulanishni tekshirib, qayta urinib ko‘ring.",
   "errorNetworkSlow": "Yuklash cho‘zilib ketdi. Internetni tekshirib, qayta urinib ko‘ring.",
   "@errorNetwork": {
@@ -215,7 +211,7 @@
   "authConsentSuffix": "ga rozilik bildirasiz.",
   "authLogout": "Chiqish",
   "authErrorOtpCooldown": "Kodni qayta yuborish uchun biroz kuting.",
-  "authErrorOtpHourLimit": "Bir soatda 5 martadan ko'p kod so'rab bo'lmaydi.",
+  "authErrorOtpHourLimit": "Bir soatda 9 martadan ko'p kod so'rab bo'lmaydi.",
   "authErrorOtpInvalid": "Kod noto'g'ri. Qaytadan tekshiring.",
   "authErrorOtpExpired": "Kod muddati tugadi. Yangi kod oling.",
   "authErrorOtpAttempts": "Urinishlar tugadi. Yangi kod oling.",
@@ -390,6 +386,7 @@
   "homeDeliverTitle": "Uyingizga yetkazib beramiz",
   "homeAddressNotSelected": "Manzil tanlanmagan",
   "homeStoresTitle": "Do'konlar",
+  "homeMissingProductAction": "Mahsulot topilmadimi?",
   "homeRequestText": "Matn",
   "homeRequestImage": "Rasm",
   "homeRequestVoice": "Ovoz",
@@ -441,10 +438,44 @@
   "householdSectionKitchenLiving": "Oshxona va ro‘zg‘or",
   "householdSectionClothingCare": "Kiyim va shaxsiy parvarish",
   "householdSectionKidsHobbyOther": "Bolalar, hobbi va boshqa",
-  "restaurantSectionTraditional": "An’anaviy taomlar",
-  "restaurantSectionGrillTandoor": "Grill va tandir",
-  "restaurantSectionSaladsTable": "Salatlar va dasturxon",
-  "restaurantSectionDessertsDrinks": "Shirinlik va ichimliklar",
+  "restaurantCartDishes": "Taomlar",
+  "restaurantMenuTab": "Menyu",
+  "restaurantCategories": "Boshqa ovqatlar",
+  "restaurantPullForCategories": "Yuqoriga torting yoki bosing",
+  "restaurantRecommended": "Tavsiya etamiz",
+  "restaurantOfiyatSubtitle": "milliy taomlari",
+  "restaurantCategoryOsh": "Oshlar",
+  "restaurantCategorySoup": "Sho'rvalar",
+  "restaurantCategoryMains": "Asosiy taomlar",
+  "restaurantCategoryGrill": "Shashliklar",
+  "restaurantCategorySalad": "Salatlar",
+  "restaurantCategoryBread": "Non va somsa",
+  "restaurantCategoryDrinks": "Ichimliklar",
+  "restaurantCategoryDesserts": "Shirinliklar",
+  "restaurantGroupHalim": "Halim",
+  "restaurantGroupBeshbarmoq": "Beshbarmoq",
+  "restaurantSearchHint": "Taom qidirish",
+  "restaurantBackToMenu": "Menyuga qaytish",
+  "restaurantOtherDishes": "Boshqa taomlar",
+  "restaurantChooseOne": "Bittasini tanlang",
+  "restaurantChooseUpTo": "{count} tagacha tanlang",
+  "@restaurantChooseUpTo": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "restaurantMinimumOrder": "Yetkazib berish uchun minimal buyurtma: {amount}",
+  "@restaurantMinimumOrder": {
+    "placeholders": {
+      "amount": {
+        "type": "String"
+      }
+    }
+  },
+  "restaurantPaymentCash": "To'lov naqd pulda",
+  "restaurantLoginToOrder": "Buyurtma berish uchun kiring",
   "catalogFeatured": "Tavsiya etamiz",
   "catalogDiscounted": "Chegirmalar",
   "catalogPopular": "Ommabop",
@@ -754,7 +785,8 @@
   "checkoutMapTilesUnavailable": "Xarita rasmlari yuklanmadi. Manzil belgilari ishlaydi.",
   "checkoutMapCoverageUnavailable": "Filialni xaritada ko‘rsatib bo‘lmadi. Saqlangan manzilni tanlashingiz mumkin.",
   "checkoutCoverageRadius": "Yetkazish radiusi: {radius} km",
-  "checkoutOutsideRadius": "Manzil {radius} km yetkazish radiusidan tashqarida. Boshqa manzil yoki olib ketishni tanlang.",
+  "checkoutOutsideRadius": "Manzil yetkazib berish hududidan tashqarida (radius {radius} km). Boshqa manzilni tanlang.",
+  "checkoutPickupUnavailable": "Bu do‘konda olib ketish mavjud emas. Yetkazib berishni tanlang.",
   "checkoutTariffUnavailable": "Bu manzil uchun yetkazish narxi hozircha aniqlanmadi.",
   "checkoutMapPreviewHint": "Bu filial hududi ko‘rinishi. Buyurtma uchun yetkazish manzilini tanlang.",
   "@checkoutCoverageRadius": {

@@ -994,6 +994,20 @@ void main() {
     expect(find.textContaining('yana 7 000'), findsOneWidget);
   });
 
+  testWidgets('cart hides pickup when the store has no pickup branch', (
+    tester,
+  ) async {
+    await _mount(tester, branchCount: 0);
+    expect(
+      find.byKey(const ValueKey('household-cart-delivery')),
+      findsOneWidget,
+    );
+    expect(find.byKey(const ValueKey('household-cart-pickup')), findsNothing);
+    await tester.pumpWidget(const SizedBox.shrink());
+    await _mount(tester);
+    expect(find.byKey(const ValueKey('household-cart-pickup')), findsOneWidget);
+  });
+
   testWidgets(
     'checkout pickup selects the only eligible branch without a quote',
     (tester) async {

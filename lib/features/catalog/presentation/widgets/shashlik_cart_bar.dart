@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../../../../core/store_scope/store_type.dart';
 import '../../../../core/ui/formatters/uzs.dart';
 import '../../../../core/ui/theme/app_colors.dart';
+import '../../../../core/ui/theme/app_dimens.dart';
 import '../../../../generated/l10n/app_localizations.dart';
 import '../../../checkout/presentation/widgets/store_minimum_panel.dart';
 
@@ -78,6 +79,7 @@ class _ShashlikCartBarState extends State<ShashlikCartBar> {
                 quantity: widget.quantity,
                 subtotal: widget.subtotal,
                 onTap: widget.onTap,
+                compact: widget.storeType == StoreType.restaurant,
               ),
             ),
     );
@@ -89,11 +91,13 @@ class _CartAction extends StatelessWidget {
     required this.quantity,
     required this.subtotal,
     required this.onTap,
+    this.compact = false,
     super.key,
   });
   final int quantity;
   final String subtotal;
   final VoidCallback onTap;
+  final bool compact;
 
   @override
   Widget build(BuildContext context) {
@@ -135,9 +139,14 @@ class _CartAction extends StatelessWidget {
                 key: const ValueKey('shashlik-go-to-cart'),
                 onTap: onTap,
                 child: ConstrainedBox(
-                  constraints: const BoxConstraints(minHeight: 56),
+                  constraints: BoxConstraints(
+                    minHeight: compact ? AppSizes.touchTarget : 56,
+                  ),
                   child: Padding(
-                    padding: const EdgeInsets.all(12),
+                    padding: EdgeInsets.symmetric(
+                      horizontal: 12,
+                      vertical: compact ? 5 : 12,
+                    ),
                     child: LayoutBuilder(
                       builder: (context, constraints) {
                         final stacked =

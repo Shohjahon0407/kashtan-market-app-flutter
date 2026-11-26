@@ -98,6 +98,7 @@ void main() {
   test('GPS disabled has a separate failure', () async {
     final service = DeviceLocationService(
       checkPermission: () async => LocationPermission.whileInUse,
+      android: false,
       serviceEnabled: () async => false,
       currentPosition: () async => fail('Must not request a position'),
     );
@@ -105,6 +106,92 @@ void main() {
       service.resolve(),
       failsWith(DeviceLocationFailure.serviceDisabled),
     );
+  });
+
+  test(
+    'Android: GPS o\'chiq bo\'lsa joylashuv so\'raladi (tizim yoqish oynasini '
+    'chiqaradi); jim tekshiruv oyna ochmaydi',
+    () async {
+      var requests = 0;
+      final service = DeviceLocationService(
+        checkPermission: () async => LocationPermission.whileInUse,
+        locationAccuracy: () async => LocationAccuracyStatus.precise,
+        android: true,
+        serviceEnabled: () async => false,
+        currentPosition: () async {
+          requests++;
+          return fix();
+        },
+      );
+      await expectLater(
+        service.checkAccess(),
+        failsWith(DeviceLocationFailure.serviceDisabled),
+      );
+      expect(requests, 0);
+      final position = await service.resolve();
+      expect(position.accuracy, 5);
+      expect(requests, 1);
+    },
+  );
+
+  test('Android: GPS yoqish rad etilsa serviceDisabled bo\'ladi', () async {
+    final service = DeviceLocationService(
+      checkPermission: () async => LocationPermission.whileInUse,
+      locationAccuracy: () async => LocationAccuracyStatus.precise,
+      android: true,
+      serviceEnabled: () async => false,
+      currentPosition: () async =>
+          throw const LocationServiceDisabledException(),
+    );
+    await expectLater(
+      service.resolve().catchError(
+        (Object error) =>
+            throw DeviceLocationException(locationFailureOf(error)),
+      ),
+      failsWith(DeviceLocationFailure.serviceDisabled),
+    );
+  });
+
+  test('taxminiy ruxsatda aniq joylashuv bir marta so\'raladi', () async {
+    var now = DateTime(2026, 11, 20, 10);
+    var precise = 0;
+    var accuracy = LocationAccuracyStatus.reduced;
+    final service = DeviceLocationService(
+      checkPermission: () async => LocationPermission.whileInUse,
+      locationAccuracy: () async => accuracy,
+      requestFullAccuracy: () async => precise++,
+      serviceEnabled: () async => true,
+      currentPosition: () async => fix(),
+      now: () => now,
+    );
+    await service.prepare();
+    await service.resolve();
+    expect(precise, 1, reason: 'ketma-ket ikkinchi oyna chiqmaydi');
+    await service.checkAccess();
+    expect(precise, 1, reason: 'jim tekshiruv so\'ramaydi');
+    now = now.add(const Duration(minutes: 1));
+    await service.prepare();
+    expect(precise, 2);
+    accuracy = LocationAccuracyStatus.precise;
+    now = now.add(const Duration(minutes: 1));
+    await service.prepare();
+    expect(precise, 2, reason: 'aniq ruxsat bo\'lsa so\'ralmaydi');
+  });
+
+  test('Android: taxminiy ruxsatda ruxsat qayta so\'raladi', () async {
+    var prompts = 0;
+    final service = DeviceLocationService(
+      checkPermission: () async => LocationPermission.whileInUse,
+      requestPermission: () async {
+        prompts++;
+        return LocationPermission.whileInUse;
+      },
+      locationAccuracy: () async => LocationAccuracyStatus.reduced,
+      android: true,
+      serviceEnabled: () async => true,
+    );
+    await service.prepare();
+    expect(prompts, 1);
   });
 
   test('checkout and address form share a single in-flight fix', () async {
@@ -147,6 +234,7 @@ void main() {
     final pending = Completer<Position>();
     final service = DeviceLocationService(
       checkPermission: () async => LocationPermission.whileInUse,
+      locationAccuracy: () async => LocationAccuracyStatus.precise,
       serviceEnabled: () async => true,
       currentPosition: () => pending.future,
     );

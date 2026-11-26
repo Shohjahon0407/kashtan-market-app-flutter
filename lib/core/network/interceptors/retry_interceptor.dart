@@ -9,6 +9,13 @@ import 'connectivity_interceptor.dart';
 /// 4xx va 5xx qayta urilmaydi: 400 hech qachon o'zgarmaydi, 500 esa
 /// idempotent bo'lmagan POST'ni (masalan buyurtma yaratish) ikki marta
 /// bajarib yuborishi mumkin.
+///
+/// `Idempotency-Key`li mutatsiya faqat so'rov serverga YETMAGANI aniq
+/// bo'lganda (ulanish xatosi/ulanish taymauti) qayta yuboriladi. Javob
+/// kutish taymautida server allaqachon ishlayotgan bo'ladi: qayta yuborish
+/// uning user-lock'ida navbatga turib worker'ni band qiladi va spinnerni
+/// ~46 s gacha cho'zardi. Bunday holatda tiklash kalit orqali bo'ladi
+/// (masalan checkout'dagi `by-checkout-key`).
 class RetryInterceptor extends Interceptor {
   RetryInterceptor({
     required this.bareDio,
@@ -46,6 +53,9 @@ class RetryInterceptor extends Interceptor {
     await Future<void>.delayed(delay);
 
     options.extra[_attemptKey] = attempt + 1;
+    // Yakunlangan FormData'ni qayta yuborib bo'lmaydi ("already finalized").
+    final data = options.data;
+    if (data is FormData) options.data = data.clone();
     try {
       handler.resolve(await bareDio.fetch<dynamic>(options));
     } on DioException catch (e) {
@@ -66,9 +76,15 @@ class RetryInterceptor extends Interceptor {
           entry.value != null &&
           entry.value.toString().trim().isNotEmpty,
     );
-    if (!safe && !idempotent) return false;
-    return _isRetryableType(err);
+    if (safe) return _isRetryableType(err);
+    if (!idempotent) return false;
+    return _requestNeverReachedServer(err);
   }
+
+  /// So'rov serverga umuman yetib bormagan: qayta yuborish yuk qo'shmaydi.
+  static bool _requestNeverReachedServer(DioException err) =>
+      err.type == DioExceptionType.connectionError ||
+      err.type == DioExceptionType.connectionTimeout;
 
   static bool _isRetryableType(DioException err) => switch (err.type) {
     DioExceptionType.connectionError ||

@@ -14,5 +14,6 @@ class ReviewDraft extends OrderDraftController {
   Future<bool> prepare({
     bool revalidateQuote = true,
     bool useSavedAddress = false,
+    Duration? maxAge,
   }) async => true;
 }

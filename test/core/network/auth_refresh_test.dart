@@ -307,6 +307,71 @@ void main() {
     },
   );
 
+  test(
+    'guest token merge: eskirgan guest token 401 i sessiyani tugatmaydi',
+    () async {
+      final adapter = _ScriptedAdapter((options) {
+        final auth = options.headers['Authorization']?.toString() ?? '';
+        return auth == 'Bearer eski'
+            ? _json({
+                'detail': 'token eskirgan',
+                'code': 'token_not_valid',
+              }, 401)
+            : _json({'detail': 'Guest savat tokeni yaroqsiz.'}, 401);
+      });
+      final client = buildClient(adapter, newAccess: 'yangi');
+
+      await expectLater(
+        client.post(
+          Api.mergeGuestCart,
+          headers: {'X-Guest-Cart-Token': 'stale'},
+        ),
+        throwsA(isA<UnauthorizedFailure>()),
+      );
+      expect(refreshCallCount, 1);
+      expect(sessionExpiredCount, 0);
+      expect(await tokens.readAccess(), 'yangi');
+    },
+  );
+
+  test(
+    'guest token merge: yangi token ham JWT sifatida rad etilsa sessiya tugaydi',
+    () async {
+      final adapter = _ScriptedAdapter(
+        (_) =>
+            _json({'detail': 'token yaroqsiz', 'code': 'token_not_valid'}, 401),
+      );
+      final client = buildClient(adapter, newAccess: 'yangi');
+
+      await expectLater(
+        client.post(
+          Api.mergeGuestCart,
+          headers: {'X-Guest-Cart-Token': 'stale'},
+        ),
+        throwsA(isA<UnauthorizedFailure>()),
+      );
+      expect(sessionExpiredCount, 1);
+    },
+  );
+
+  test('multipart so‘rov 401 dan keyin qayta yuborila oladi', () async {
+    final adapter = _ScriptedAdapter((options) {
+      final auth = options.headers['Authorization']?.toString() ?? '';
+      return auth == 'Bearer eski'
+          ? _json({'detail': 'token eskirgan', 'code': 'token_not_valid'}, 401)
+          : _json({'ok': 'true'}, 201);
+    });
+    final client = buildClient(adapter, newAccess: 'yangi');
+
+    final result = await client.postMultipart(
+      '/support/tickets/',
+      body: FormData.fromMap({'message': 'salom'}),
+    );
+    expect(result, isA<Map<dynamic, dynamic>>());
+    expect(adapter.calls, ['POST /support/tickets/', 'POST /support/tickets/']);
+    expect(sessionExpiredCount, 0);
+  });
+
   test('/auth/* endpointlarida refresh urinilmaydi', () async {
     final adapter = _ScriptedAdapter(
       (_) => _json({

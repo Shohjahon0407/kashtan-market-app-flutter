@@ -10,6 +10,7 @@ import '../../../core/routing/routes.dart';
 import '../../../core/store_scope/store_type.dart';
 import '../../../core/ui/theme/app_buttons.dart';
 import '../../../core/ui/theme/app_dimens.dart';
+import '../../../core/ui/widgets/ofiyat_background.dart';
 import '../../../generated/l10n/app_localizations.dart';
 import '../../catalog/presentation/widgets/catalog_loading_skeleton.dart';
 import '../../store/presentation/widgets/store_state_views.dart';
@@ -48,6 +49,17 @@ class _OrderDetailScreenState extends ConsumerState<OrderDetailScreen> {
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
+    final store = widget.storeType;
+    Widget contentPage(Widget body, {List<Widget>? actions}) => Scaffold(
+      backgroundColor: OfiyatBackground.colorFor(store),
+      appBar: AppBar(
+        backgroundColor: OfiyatBackground.colorFor(store),
+        title: Text(l10n.ordersTitle),
+        actions: actions,
+      ),
+      body: OfiyatBackground.forStore(store, child: body),
+    );
+
     // REST detail yangilanganda WS yamog'i tozalanadi (REST — haqiqat
     // manbai; yamoq faqat oraliqni yopadi).
     ref.listen(orderDetailProvider(widget.orderId), (previous, next) {
@@ -57,17 +69,16 @@ class _OrderDetailScreenState extends ConsumerState<OrderDetailScreen> {
     });
     final view = watchOrderView(ref, widget.orderId);
     return switch (view) {
-      AsyncData(:final value)
-          when value.storeTypeWire != widget.storeType.wire =>
-        Scaffold(
-          appBar: AppBar(title: Text(l10n.ordersTitle)),
-          body: StoreEmptyView(
+      AsyncData(:final value) when value.storeTypeWire != store.wire =>
+        contentPage(
+          StoreEmptyView(
             icon: Icons.warning_amber_rounded,
             title: l10n.unsupportedStoreMessage,
           ),
         ),
       AsyncData(:final value) when orderHasMap(value) => _MapLayout(
         order: value,
+        storeType: store,
         autoPay: widget.autoPay,
         mutating: _mutating,
         onCancel: () => _cancel(value),
@@ -75,19 +86,8 @@ class _OrderDetailScreenState extends ConsumerState<OrderDetailScreen> {
         onOpenMap: _openMap,
         onHelp: _openHelp,
       ),
-      AsyncData(:final value) => Scaffold(
-        appBar: AppBar(
-          title: Text(l10n.ordersTitle),
-          actions: [
-            IconButton(
-              key: const ValueKey('order-help'),
-              tooltip: l10n.orderHelp,
-              onPressed: _openHelp,
-              icon: const Icon(Icons.headset_mic_outlined),
-            ),
-          ],
-        ),
-        body: RefreshIndicator(
+      AsyncData(:final value) => contentPage(
+        RefreshIndicator(
           onRefresh: _refresh,
           child: OrderTrackingPanel(
             order: value,
@@ -98,20 +98,24 @@ class _OrderDetailScreenState extends ConsumerState<OrderDetailScreen> {
             physics: const AlwaysScrollableScrollPhysics(),
           ),
         ),
+        actions: [
+          IconButton(
+            key: const ValueKey('order-help'),
+            tooltip: l10n.orderHelp,
+            onPressed: _openHelp,
+            icon: const Icon(Icons.headset_mic_outlined),
+          ),
+        ],
       ),
-      AsyncError(:final error) => Scaffold(
-        appBar: AppBar(title: Text(l10n.ordersTitle)),
-        body: StoreErrorView(
+      AsyncError(:final error) => contentPage(
+        StoreErrorView(
           message: error is ApiFailure
               ? error.localize(l10n)
               : l10n.errorUnknown,
           onRetry: () => ref.invalidate(orderDetailProvider(widget.orderId)),
         ),
       ),
-      _ => Scaffold(
-        appBar: AppBar(title: Text(l10n.ordersTitle)),
-        body: const CatalogRowsSkeleton(itemCount: 4),
-      ),
+      _ => contentPage(const CatalogRowsSkeleton(itemCount: 4)),
     };
   }
 
@@ -194,6 +198,7 @@ class _OrderDetailScreenState extends ConsumerState<OrderDetailScreen> {
 class _MapLayout extends StatelessWidget {
   const _MapLayout({
     required this.order,
+    required this.storeType,
     required this.autoPay,
     required this.mutating,
     required this.onCancel,
@@ -203,6 +208,7 @@ class _MapLayout extends StatelessWidget {
   });
 
   final OrderData order;
+  final StoreType storeType;
   final bool autoPay;
   final bool mutating;
   final VoidCallback onCancel;
@@ -293,14 +299,17 @@ class _MapLayout extends StatelessWidget {
                 borderRadius: const BorderRadius.vertical(
                   top: Radius.circular(AppRadius.xl),
                 ),
-                child: OrderTrackingPanel(
-                  order: order,
-                  autoPay: autoPay,
-                  mutating: mutating,
-                  onCancel: onCancel,
-                  onOpenSummary: onOpenSummary,
-                  scrollController: controller,
-                  withHandle: true,
+                child: OfiyatBackground.forStore(
+                  storeType,
+                  child: OrderTrackingPanel(
+                    order: order,
+                    autoPay: autoPay,
+                    mutating: mutating,
+                    onCancel: onCancel,
+                    onOpenSummary: onOpenSummary,
+                    scrollController: controller,
+                    withHandle: true,
+                  ),
                 ),
               ),
             ),

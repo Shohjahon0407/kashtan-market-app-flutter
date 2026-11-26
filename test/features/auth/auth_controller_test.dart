@@ -101,6 +101,32 @@ void main() {
       verify(() => api.sendOtp('+998901234567')).called(1);
     });
 
+    test('taymer muddatlari server javobidan, yo‘q bo‘lsa OtpPolicy', () async {
+      await setUpContainer();
+      when(() => api.sendOtp(any())).thenAnswer(
+        (_) async => const SendOtpResult(
+          smsAppHash: false,
+          resendAfter: Duration(seconds: 15),
+          expiresIn: Duration(seconds: 90),
+        ),
+      );
+      await notifier().sendCode('901234567');
+      var sentAt = state().codeSentAt!;
+      expect(
+        state().resendAvailableAt,
+        sentAt.add(const Duration(seconds: 15)),
+      );
+      expect(state().codeExpiresAt, sentAt.add(const Duration(seconds: 90)));
+
+      when(
+        () => api.sendOtp(any()),
+      ).thenAnswer((_) async => const SendOtpResult(smsAppHash: false));
+      await notifier().resendCode();
+      sentAt = state().codeSentAt!;
+      expect(state().resendAvailableAt, sentAt.add(OtpPolicy.resendCooldown));
+      expect(state().codeExpiresAt, sentAt.add(OtpPolicy.codeLifetime));
+    });
+
     test('yaroqsiz raqam: so‘rov KETMAYDI, failure phone_number', () async {
       await setUpContainer();
       await notifier().sendCode('123456789'); // 12 — operator emas
@@ -151,6 +177,63 @@ void main() {
         (state().failure as AuthCodeFailure?)?.code,
         AuthErrorCode.otpCooldown,
       );
+    });
+
+    test(
+      '429 otp_cooldown + retry_after: xato yo‘q, taymer qayta boshlanadi',
+      () async {
+        await setUpContainer();
+        when(
+          () => api.sendOtp(any()),
+        ).thenAnswer((_) async => const SendOtpResult(smsAppHash: false));
+        await notifier().sendCode('901234567');
+        final first = state();
+
+        when(() => api.sendOtp(any())).thenThrow(
+          const AuthCodeFailure(
+            'kuting',
+            AuthErrorCode.otpCooldown,
+            retryAfter: Duration(seconds: 7),
+          ),
+        );
+        final before = DateTime.now();
+        await notifier().resendCode();
+        final after = DateTime.now();
+
+        expect(state().status, AuthStatus.codeSent);
+        expect(state().failure, isNull);
+        // Eski kod serverda hali amal qiladi — faqat resend taymeri yangilanadi.
+        expect(state().codeSentAt, first.codeSentAt);
+        expect(state().codeExpiresAt, first.codeExpiresAt);
+        final resendAt = state().resendAvailableAt!;
+        const wait = Duration(seconds: 7);
+        expect(resendAt.isBefore(before.add(wait)), isFalse);
+        expect(resendAt.isAfter(after.add(wait)), isFalse);
+      },
+    );
+
+    test('otp_hour_limit retry_after bilan ham xato sifatida qoladi', () async {
+      await setUpContainer();
+      when(
+        () => api.sendOtp(any()),
+      ).thenAnswer((_) async => const SendOtpResult(smsAppHash: false));
+      await notifier().sendCode('901234567');
+      final first = state();
+
+      when(() => api.sendOtp(any())).thenThrow(
+        const AuthCodeFailure(
+          'soatlik chegara',
+          AuthErrorCode.otpHourLimit,
+          retryAfter: Duration(minutes: 40),
+        ),
+      );
+      await notifier().resendCode();
+
+      expect(
+        (state().failure as AuthCodeFailure?)?.code,
+        AuthErrorCode.otpHourLimit,
+      );
+      expect(state().resendAvailableAt, first.resendAvailableAt);
     });
   });
 

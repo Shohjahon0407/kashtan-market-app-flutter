@@ -21,9 +21,28 @@ String storeTabLocation(StoreType storeType, StoreTab tab) => switch (tab) {
 };
 
 void goToStoreTab(BuildContext context, StoreType storeType, StoreTab tab) {
-  AppBackCoordinator.of(
-    GoRouter.of(context),
-  ).go(storeTabLocation(storeType, tab));
+  final router = GoRouter.of(context);
+  final coordinator = AppBackCoordinator.of(router);
+  final target = storeTabLocation(storeType, tab);
+  if (storeType == StoreType.restaurant) {
+    final catalog = Routes.storeCatalog(storeType.wire);
+    final cart = Routes.storeCart(storeType.wire);
+    final current = Uri.parse(coordinator.location);
+    bool isMenu(Uri uri) =>
+        uri.path == catalog || uri.path.startsWith('$catalog/category/');
+    if (tab == StoreTab.cart && isMenu(current)) {
+      // A previously visited cart must not discard the current category.
+      coordinator.remember();
+      router.go(target);
+      return;
+    }
+    if (tab == StoreTab.catalog &&
+        current.path == cart &&
+        coordinator.restorePreviousWhere(isMenu)) {
+      return;
+    }
+  }
+  coordinator.go(target);
 }
 
 /// Product ayni catalog branchida ochilsa oddiy back stack saqlanadi.

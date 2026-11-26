@@ -125,12 +125,16 @@ class ApiClient {
       _sessionOwner == null ||
       options.extra[authOwnerKey] == null ||
       options.extra[authOwnerKey] == _sessionOwner();
-  Options _ownedOptions({Map<String, dynamic>? headers, String? contentType}) =>
-      Options(
-        headers: headers,
-        contentType: contentType,
-        extra: {if (_sessionOwner != null) authOwnerKey: _sessionOwner()},
-      );
+  Options _ownedOptions({
+    Map<String, dynamic>? headers,
+    String? contentType,
+    Duration? receiveTimeout,
+  }) => Options(
+    headers: headers,
+    contentType: contentType,
+    receiveTimeout: receiveTimeout,
+    extra: {if (_sessionOwner != null) authOwnerKey: _sessionOwner()},
+  );
   int _localEvidenceRevision = 0;
 
   /// Til o'zgarganda [LocalizedJsonTransformer.script] shu orqali yangilanadi.
@@ -168,18 +172,21 @@ class ApiClient {
         ),
       );
 
+  /// [receiveTimeout] — og'ir, lekin kalit bilan himoyalangan mutatsiyalar
+  /// (buyurtma yaratish) uchun umumiy taymautdan uzunroq kutish.
   Future<dynamic> post(
     String path, {
     Object? body,
     Map<String, dynamic>? query,
     Map<String, dynamic>? headers,
     CancelToken? cancelToken,
+    Duration? receiveTimeout,
   }) => _send(
     () => _dio.post<dynamic>(
       path,
       data: body,
       queryParameters: query,
-      options: _ownedOptions(headers: headers),
+      options: _ownedOptions(headers: headers, receiveTimeout: receiveTimeout),
       cancelToken: cancelToken,
     ),
   );

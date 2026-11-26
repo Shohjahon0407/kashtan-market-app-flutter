@@ -1,6 +1,7 @@
 import 'package:beshkashtan_customer/core/network/api_failure.dart';
 import 'package:beshkashtan_customer/core/routing/routes.dart';
 import 'package:beshkashtan_customer/core/store_scope/store_type.dart';
+import 'package:beshkashtan_customer/core/ui/formatters/uzs.dart';
 import 'package:beshkashtan_customer/features/auth/domain/auth_controller.dart';
 import 'package:beshkashtan_customer/features/auth/domain/auth_state.dart';
 import 'package:beshkashtan_customer/features/cart/data/cart_models.dart';
@@ -81,6 +82,7 @@ class _Draft extends OrderDraftController {
   Future<bool> prepare({
     bool revalidateQuote = true,
     bool useSavedAddress = false,
+    Duration? maxAge,
   }) async {
     preparations++;
     return true;
@@ -362,6 +364,47 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.textContaining('7\u00a0000'), findsOneWidget);
   });
+
+  for (final size in [const Size(320, 700), const Size(800, 360)]) {
+    testWidgets('Ofiyat compact panel keeps its content at 200% on $size', (
+      tester,
+    ) async {
+      tester.view.devicePixelRatio = 1;
+      tester.view.physicalSize = size;
+      addTearDown(tester.view.reset);
+      await _mount(
+        tester,
+        type: StoreType.restaurant,
+        subtotal: '210000',
+        scale: 2,
+      );
+      final action = find.byKey(const ValueKey('shashlik-go-to-cart'));
+      final panel = tester.getRect(action);
+      final l10n = AppLocalizations.of(tester.element(action));
+      for (final label in [
+        l10n.productGoToCart,
+        l10n.cartItemsCount(1),
+        Uzs.format('210000'),
+      ]) {
+        final text = tester.getRect(find.text(label));
+        expect(text.left, greaterThan(panel.left));
+        expect(text.right, lessThan(panel.right));
+        expect(text.top, greaterThan(panel.top));
+        expect(text.bottom, lessThan(panel.bottom));
+      }
+      expect(panel.height, greaterThan(48));
+      expect(
+        panel.bottom,
+        lessThanOrEqualTo(
+          tester.getTopLeft(find.byKey(const ValueKey('navbar'))).dy,
+        ),
+      );
+      await tester.tap(action);
+      await tester.pumpAndSettle();
+      expect(find.text('Store cart'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    });
+  }
 
   for (final size in [
     const Size(320, 700),

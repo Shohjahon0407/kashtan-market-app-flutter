@@ -136,6 +136,58 @@ class CheckoutController extends Notifier<CheckoutSubmissionState> {
     }
   }
 
+  /// Javobi kelmagan urinishning payload'i hozirgi tanlov bilan bir xilmi.
+  ///
+  /// Farq qilsa ([resolvePending]) eski urinish yuborilmaydi — aks holda
+  /// foydalanuvchi o'zgartirgan manzil/izoh/oluvchi jimgina e'tiborsiz
+  /// qolib, buyurtma ESKI manzilga yaratilardi.
+  bool pendingMatches({
+    required FulfillmentType fulfillmentType,
+    required PaymentMethod paymentMethod,
+    String? addressId,
+    String? pickupBranchId,
+    String note = '',
+    String? recipientName,
+    String? recipientPhone,
+  }) {
+    final entry = ref.read(checkoutIdempotencyStoreProvider).pending(storeType);
+    if (entry == null) return false;
+    final payload = Map<String, dynamic>.from(entry['payload'] as Map);
+    final pickup = fulfillmentType == FulfillmentType.pickup;
+    return payload['fulfillment'] == fulfillmentType.wire &&
+        payload['payment'] == paymentMethod.wireFor(fulfillmentType) &&
+        (pickup
+            ? pickupBranchId == null || payload['branch'] == pickupBranchId
+            : payload['address'] == addressId) &&
+        payload['note'] == note &&
+        payload['recipient_name'] == recipientName &&
+        payload['recipient_phone'] == recipientPhone;
+  }
+
+  /// Kutilayotgan (javobi kelmagan) urinishni hal qiladi: server uni
+  /// yaratgan bo'lsa — o'sha buyurtma, aks holda kalit tashlanadi va `null`
+  /// (keyingi [submit] yangi tanlov va yangi kalit bilan ketadi).
+  ///
+  /// Server eski so'rovni hali ishlayotgan bo'lsa ham takror buyurtma
+  /// bo'lmaydi: yangi urinish `expected_cart_revision` bilan ketadi, eski
+  /// buyurtma esa savatni bo'shatib revision'ni o'zgartiradi (409).
+  Future<OrderData?> resolvePending() async {
+    final keys = ref.read(checkoutIdempotencyStoreProvider);
+    final entry = keys.pending(storeType);
+    if (entry == null) return null;
+    final owner = ref.read(accountScopeProvider);
+    final order = await ref
+        .read(ordersApiProvider)
+        .byCheckoutKey(entry['key'] as String);
+    if (!ref.mounted || ref.read(accountScopeProvider) != owner) return null;
+    if (order != null) {
+      state = CheckoutSubmissionState(lastOrder: order);
+      return order;
+    }
+    await keys.acknowledge(storeType);
+    return null;
+  }
+
   Future<OrderData?> retryPending() {
     final entry = ref.read(checkoutIdempotencyStoreProvider).pending(storeType);
     if (entry == null) return Future.value(null);
@@ -144,7 +196,10 @@ class CheckoutController extends Notifier<CheckoutSubmissionState> {
       fulfillmentType: payload['fulfillment'] == 'pickup'
           ? FulfillmentType.pickup
           : FulfillmentType.delivery,
-      paymentMethod: PaymentMethod.cash,
+      // Payme urinishi tiklanganda ham Payme bo'lib qoladi (avto-to'lov).
+      paymentMethod: payload['payment'] == 'payme'
+          ? PaymentMethod.payme
+          : PaymentMethod.cash,
       addressId: payload['address'] as String?,
       pickupBranchId: payload['branch'] as String?,
       note: payload['note'] as String,
@@ -241,10 +296,15 @@ class CheckoutController extends Notifier<CheckoutSubmissionState> {
       if (!ref.mounted || ref.read(accountScopeProvider) != owner) return null;
       state = CheckoutSubmissionState(lastOrder: order);
       return order;
-    } on ValidationFailure {
-      // Definitive 400: shu payload qayta yuborilganda yangi checkout urinish
-      // hisoblanadi. Network/timeout uchun esa ayni UUID saqlanadi.
-      await keys.acknowledge(storeType);
+    } on ApiFailure catch (failure) {
+      if (_isDefinitive(failure)) {
+        // Yakuniy rad javobi (400/409, 404 — manzil yoki filial yo'q, 403):
+        // shu payload qayta yuborilganda yangi checkout urinish hisoblanadi.
+        // Kalit qolib ketsa, har bosishda AYNAN shu payload yuborilib,
+        // do'kon turi bo'yicha buyurtma berib bo'lmay qolardi.
+        await keys.acknowledge(storeType);
+      }
+      // Network/timeout/5xx uchun esa ayni UUID saqlanadi.
       if (ref.mounted) state = const CheckoutSubmissionState();
       rethrow;
     } on Object {
@@ -253,6 +313,13 @@ class CheckoutController extends Notifier<CheckoutSubmissionState> {
     }
   }
 }
+
+/// Server so'rovni ko'rib chiqib aniq rad etdi — qayta yuborish natijani
+/// o'zgartirmaydi.
+bool _isDefinitive(ApiFailure failure) =>
+    failure is ValidationFailure ||
+    failure is NotFoundFailure ||
+    failure is ForbiddenFailure;
 
 final pendingCheckoutProvider = FutureProvider.autoDispose<StoreType?>((
   ref,

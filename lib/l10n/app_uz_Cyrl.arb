@@ -75,6 +75,7 @@
   "cartEdit": "Саватни таҳрирлаш",
   "cartChoosePickup": "Олиб кетиш филиалини танланг",
   "cartOrderChanged": "Буюртма шартлари ўзгарди. Саватни текширинг.",
+  "cartStockUnavailable": "Танланган миқдор ҳозирча мавжуд эмас. Миқдорни камайтиринг.",
   "cartProductsTitle": "Маҳсулотлар",
   "cartDeliveryNotAvailable": "Бу манзилга етказиб бериб бўлмайди",
   "cartRefreshError": "Саватни янгилаб бўлмади. Қайта уриниб кўринг.",
@@ -184,20 +185,6 @@
   "offlineBanner": "Интернет йўқ",
   "connectionServerUnavailable": "Ҳозир уланиб бўлмади",
   "offlineStaleData": "Сақланган маълумотлар",
-  "offlineMenuSaving": "Меню сақланмоқда: {done}/{total}",
-  "@offlineMenuSaving": {
-    "placeholders": {
-      "done": {
-        "type": "int"
-      },
-      "total": {
-        "type": "int"
-      }
-    }
-  },
-  "offlineMenuReady": "Меню телефонга сақланди · Интернециз кўриш мумкин",
-  "offlineMenuPartial": "Меню ҳали тўлиқ сақланмаган. Интернетга уланганда давом этади.",
-  "offlineMenuWaiting": "Меню интернет борида телефонга сақланади.",
   "errorNetwork": "Интернетга уланиб бўлмади. Уланишни текшириб, қайта уриниб кўринг.",
   "errorNetworkSlow": "Юклаш чўзилиб кетди. Интернетни текшириб, қайта уриниб кўринг.",
   "@errorNetwork": {
@@ -248,7 +235,7 @@
   "authConsentSuffix": "га розилик билдирасиз.",
   "authLogout": "Чиқиш",
   "authErrorOtpCooldown": "Кодни қайта юбориш учун бироз кутинг.",
-  "authErrorOtpHourLimit": "Бир соатда 5 мартадан кўп код сўраб бўлмайди.",
+  "authErrorOtpHourLimit": "Бир соатда 9 мартадан кўп код сўраб бўлмайди.",
   "authErrorOtpInvalid": "Код нотўғри. Қайтадан текширинг.",
   "authErrorOtpExpired": "Код муддати тугади. Янги код олинг.",
   "authErrorOtpAttempts": "Уринишлар тугади. Янги код олинг.",
@@ -423,6 +410,7 @@
   "homeDeliverTitle": "Уйингизга етказиб берамиз",
   "homeAddressNotSelected": "Манзил танланмаган",
   "homeStoresTitle": "Дўконлар",
+  "homeMissingProductAction": "Маҳсулот топилмадими?",
   "homeRequestText": "Матн",
   "homeRequestImage": "Расм",
   "homeRequestVoice": "Овоз",
@@ -474,10 +462,44 @@
   "householdSectionKitchenLiving": "Ошхона ва рўзғор",
   "householdSectionClothingCare": "Кийим ва шахсий парвариш",
   "householdSectionKidsHobbyOther": "Болалар, ҳобби ва бошқа",
-  "restaurantSectionTraditional": "Анъанавий таомлар",
-  "restaurantSectionGrillTandoor": "Грилл ва тандир",
-  "restaurantSectionSaladsTable": "Салатлар ва дастурхон",
-  "restaurantSectionDessertsDrinks": "Ширинлик ва ичимликлар",
+  "restaurantCartDishes": "Таомлар",
+  "restaurantMenuTab": "Меню",
+  "restaurantCategories": "Бошқа овқатлар",
+  "restaurantPullForCategories": "Юқорига тортинг ёки босинг",
+  "restaurantRecommended": "Тавсия этамиз",
+  "restaurantOfiyatSubtitle": "миллий таомлари",
+  "restaurantCategoryOsh": "Ошлар",
+  "restaurantCategorySoup": "Шўрвалар",
+  "restaurantCategoryMains": "Асосий таомлар",
+  "restaurantCategoryGrill": "Шашликлар",
+  "restaurantCategorySalad": "Салатлар",
+  "restaurantCategoryBread": "Нон ва сомса",
+  "restaurantCategoryDrinks": "Ичимликлар",
+  "restaurantCategoryDesserts": "Ширинликлар",
+  "restaurantGroupHalim": "Ҳалим",
+  "restaurantGroupBeshbarmoq": "Бешбармоқ",
+  "restaurantSearchHint": "Таом қидириш",
+  "restaurantBackToMenu": "Менюга қайтиш",
+  "restaurantOtherDishes": "Бошқа таомлар",
+  "restaurantChooseOne": "Биттасини танланг",
+  "restaurantChooseUpTo": "{count} тагача танланг",
+  "@restaurantChooseUpTo": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "restaurantMinimumOrder": "Етказиб бериш учун минимал буюртма: {amount}",
+  "@restaurantMinimumOrder": {
+    "placeholders": {
+      "amount": {
+        "type": "String"
+      }
+    }
+  },
+  "restaurantPaymentCash": "Тўлов нақд пулда",
+  "restaurantLoginToOrder": "Буюртма бериш учун киринг",
   "catalogFeatured": "Тавсия этамиз",
   "catalogDiscounted": "Чегирмалар",
   "catalogPopular": "Оммабоп",
@@ -487,6 +509,9 @@
   "productUnavailable": "Ҳозир харид қилиб бўлмайди",
   "productSoldOut": "Тугади",
   "productSoldOutDetail": "Бу таом ҳозирча тугаган.",
+  "paymeAwaitingPayment": "Тўлов кутилмоқда",
+  "paymePaymentRefundPending": "Буюртма бекор қилинди. Пул қайтарилиши кутилмоқда.",
+  "paymePaymentRefunded": "Пул қайтарилди",
   "paymePayButton": "Пайме орқали тўлаш",
   "paymeCheckPayment": "Тўловни текшириш",
   "paymeUnavailable": "Пайме орқали тўлов хизмати вақтинча мавжуд эмас",
@@ -784,7 +809,8 @@
   "checkoutMapTilesUnavailable": "Харита расмлари юкланмади. Манзил белгилари ишлайди.",
   "checkoutMapCoverageUnavailable": "Филиални харитада кўрсатиб бўлмади. Сақланган манзилни танлашингиз мумкин.",
   "checkoutCoverageRadius": "Етказиш радиуси: {radius} км",
-  "checkoutOutsideRadius": "Манзил {radius} км етказиш радиусидан ташқарида. Бошқа манзил ёки олиб кетишни танланг.",
+  "checkoutOutsideRadius": "Манзил етказиб бериш ҳудудидан ташқарида (радиус {radius} км). Бошқа манзилни танланг.",
+  "checkoutPickupUnavailable": "Бу дўконда олиб кетиш мавжуд эмас. Етказиб беришни танланг.",
   "checkoutTariffUnavailable": "Бу манзил учун етказиш нархи ҳозирча аниқланмади.",
   "checkoutMapPreviewHint": "Бу филиал ҳудуди кўриниши. Буюртма учун етказиш манзилини танланг.",
   "@checkoutCoverageRadius": {
@@ -808,9 +834,6 @@
   "errorValidation": "Маълумотларни текшириб, қайта уриниб кўринг.",
   "checkoutResumePending": "Олдинги буюртма натижасини текшириш керак. Давом этинг.",
   "catalogSwipeProducts": "Ёнга суринг",
-  "paymeAwaitingPayment": "Тўлов кутилмоқда",
-  "paymePaymentRefundPending": "Буюртма бекор қилинди. Пул қайтарилиши кутилмоқда.",
-  "paymePaymentRefunded": "Пул қайтарилди",
   "storeSwitchTitle": "Дўконни алмаштириш",
   "storeSwitchKeepsCart": "Ҳар бир дўкондаги саватингиз ва танловларингиз сақланади."
 }

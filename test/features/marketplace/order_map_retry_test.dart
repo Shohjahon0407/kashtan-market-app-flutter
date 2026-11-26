@@ -1,6 +1,7 @@
 import 'package:beshkashtan_customer/core/network/api_failure.dart';
 import 'package:beshkashtan_customer/core/routing/back_navigation.dart';
 import 'package:beshkashtan_customer/core/store_scope/store_type.dart';
+import 'package:beshkashtan_customer/core/ui/widgets/ofiyat_background.dart';
 import 'package:beshkashtan_customer/features/orders/data/order_models.dart';
 import 'package:beshkashtan_customer/features/orders/domain/orders_controller.dart';
 import 'package:beshkashtan_customer/features/orders/presentation/order_map_screen.dart';
@@ -35,7 +36,7 @@ void main() {
           GoRoute(
             path: '/map',
             builder: (_, _) => const OrderMapScreen(
-              storeType: StoreType.meat,
+              storeType: StoreType.restaurant,
               orderId: 'order',
             ),
           ),
@@ -64,6 +65,7 @@ void main() {
       );
       await tester.pumpAndSettle();
       expect(detailCalls, 1);
+      expect(find.byType(OfiyatBackground), findsNothing);
       await tester.tap(find.text('Qayta urinish'));
       await tester.pumpAndSettle();
       expect(detailCalls, 2);

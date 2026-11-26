@@ -541,6 +541,10 @@ class CartController extends AsyncNotifier<CartState> {
           if (revision != intent.revision || target != intent.desiredQuantity) {
             continue;
           }
+          // Shu GET qo'shilgan qatorni allaqachon tasdiqladi — pastdagi
+          // umumiy GET xuddi shu savatni ikkinchi marta so'rardi.
+          _settleQuantityIntent(intent, success: true);
+          return;
         } else {
           final confirmed = intent.confirmedItem!;
           if (target <= 0) {
@@ -770,8 +774,32 @@ class GuestCartCoordinator {
     if (!_active || owner == 'guest') return;
     final api = ref.read(cartApiProvider);
     final queue = ref.read(offlineCartQueueProvider);
-    final merged = await api.mergeGuestCart();
+    final bool merged;
+    try {
+      merged = await api.mergeGuestCart();
+    } on ApiFailure catch (failure) {
+      if (!_guestTokenRejected(failure)) rethrow;
+      // Server guest savatni tanimadi (muddati o'tgan yoki boshqa akkauntga
+      // birlashtirilgan): token endi foydasiz. Uni saqlab qolsak har
+      // ishga tushishda va har checkout preflight'ida merge qayta yiqilib,
+      // foydalanuvchi buyurtmaga o'ta olmasdi. Oflayn navbatdagi guest
+      // niyatlari esa odatdagidek foydalanuvchi savatiga o'tadi.
+      if (!_active) return;
+      await _finishMerge(api, queue);
+      return;
+    }
     if (!merged || !_active) return;
+    await _finishMerge(api, queue);
+  }
+
+  /// `merge-guest` ning yakuniy rad javobi. Yangi backend bunday tokenga
+  /// 200 `merged: false` (`reason_code`: `guest_cart_invalid` /
+  /// `guest_cart_merged_elsewhere`) qaytaradi va oddiy yo'l tokenni o'chiradi;
+  /// eski backend'da esa 401 (yaroqsiz/eskirgan) yoki 400 (boshqa akkaunt).
+  static bool _guestTokenRejected(ApiFailure failure) =>
+      failure is ValidationFailure || failure is UnauthorizedFailure;
+
+  Future<void> _finishMerge(CartApi api, OfflineCartQueue queue) async {
     await queue.adoptMergedGuestQueue();
     if (!_active) return;
     await api.completeGuestMerge();

@@ -76,6 +76,7 @@ class StoreBanner {
     this.bundle,
     this.backgroundColor,
     this.textColor,
+    this.badge = '',
   });
 
   factory StoreBanner.fromJson(Map<String, dynamic> json) {
@@ -104,6 +105,7 @@ class StoreBanner {
         JsonRead.nullableString(json['background_color']),
       ),
       textColor: HexColor.tryParse(JsonRead.nullableString(json['text_color'])),
+      badge: JsonRead.string(json['badge']),
     );
   }
 
@@ -118,6 +120,9 @@ class StoreBanner {
   final PromoBundle? bundle;
   final Color? backgroundColor;
   final Color? textColor;
+
+  /// Kichik yorliq (masalan "Xit"); bo'sh bo'lishi mumkin.
+  final String badge;
 }
 
 PromoBundle? _promoBundle(Object? value) {
@@ -208,6 +213,7 @@ class StoreLandingData {
     required this.stores,
     required this.banners,
     required this.sections,
+    this.topBanners = const [],
     this.reportButtonEnabled = false,
   });
 
@@ -263,8 +269,9 @@ class StoreLandingData {
       );
     }
 
+    final topBanners = JsonRead.list(json['top_banners'], StoreBanner.fromJson);
     final banners = <StoreBanner>[
-      ...JsonRead.list(json['top_banners'], StoreBanner.fromJson),
+      ...topBanners,
       ...JsonRead.list(json['banners'], StoreBanner.fromJson),
     ];
 
@@ -275,6 +282,7 @@ class StoreLandingData {
       categories: JsonRead.list(json['categories'], ProductCategory.fromJson),
       stores: JsonRead.list(json['stores'], StoreInfo.fromJson),
       banners: banners,
+      topBanners: topBanners,
       sections: sections,
       reportButtonEnabled: JsonRead.boolean(json['report_button_enabled']),
     );
@@ -284,6 +292,10 @@ class StoreLandingData {
   final List<ProductCategory> categories;
   final List<StoreInfo> stores;
   final List<StoreBanner> banners;
+
+  /// Faqat do'kon yuqori bannerlari (`top_banners`, admin tartibida).
+  /// Restoranda — menyu tepasidagi aylanuvchi "Top taomlar".
+  final List<StoreBanner> topBanners;
   final List<ProductSection> sections;
 
   /// Admin yoqqan bo'lsa kartalarda "noto'g'ri mahsulot" tugmasi ko'rinadi

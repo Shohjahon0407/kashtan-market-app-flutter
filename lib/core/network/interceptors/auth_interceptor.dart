@@ -162,11 +162,16 @@ class AuthInterceptor extends QueuedInterceptor {
     try {
       options.extra[_retriedKey] = true;
       options.headers['Authorization'] = 'Bearer $newAccess';
+      // Yakunlangan FormData'ni qayta yuborib bo'lmaydi ("already finalized").
+      final data = options.data;
+      if (data is FormData) options.data = data.clone();
       final response = await _bareDio.fetch<dynamic>(options);
       handler.resolve(response);
     } on DioException catch (e) {
       final retryStatus = e.response?.statusCode;
-      if (retryStatus == 401 && _isCurrent(options)) {
+      if (retryStatus == 401 &&
+          _isCurrent(options) &&
+          _rejectsSession(options, e.response?.data)) {
         // Refresh muvaffaqiyatli bo'lsa ham yangi access token rad etildi:
         // bu endi transient emas, sessiya aniq yaroqsiz.
         await _onSessionExpired();
@@ -174,6 +179,45 @@ class AuthInterceptor extends QueuedInterceptor {
       handler.next(e);
     }
   }
+
+  /// Guest savat tokeni bilan ketgan so'rov (`/cart/merge-guest/`).
+  ///
+  /// Bunday so'rovdagi 401 ko'pincha SESSIYA emas, eskirgan guest token
+  /// haqida: uni sessiya tugashi deb qabul qilish foydalanuvchini OTP'dan
+  /// keyin darhol chiqarib yuborardi.
+  static const guestCartTokenHeader = 'X-Guest-Cart-Token';
+
+  /// Qayta yuborilgan so'rovdagi 401 haqiqatan sessiyani rad etadimi.
+  ///
+  /// Oddiy so'rovda — ha (eski xatti-harakat). Guest token bilan ketgan
+  /// so'rovda faqat JWT rad javobi (`token_not_valid` va h.k.) sessiya
+  /// tugaganini bildiradi; qolgani guest tokenning muammosi.
+  static bool _rejectsSession(RequestOptions options, Object? body) {
+    final carriesGuestToken = options.headers.keys.any(
+      (key) => key.toLowerCase() == guestCartTokenHeader.toLowerCase(),
+    );
+    if (!carriesGuestToken) return true;
+    return isJwtRejection(body);
+  }
+
+  /// simplejwt/DRF ning token yoki foydalanuvchi rad javobi.
+  ///
+  /// Javob JSON obyekt bo'lmasa (proxy, bo'sh tana) — ehtiyotkorlik bilan
+  /// sessiya rad etilgan deb hisoblanadi.
+  static bool isJwtRejection(Object? body) {
+    if (body is! Map) return true;
+    final code = body['code']?.toString();
+    if (code != null && _jwtRejectionCodes.contains(code)) return true;
+    return body['messages'] is List;
+  }
+
+  static const _jwtRejectionCodes = {
+    'token_not_valid',
+    'bad_authorization_header',
+    'user_not_found',
+    'user_inactive',
+    'password_changed',
+  };
 
   static void _rejectTransient(
     ErrorInterceptorHandler handler,

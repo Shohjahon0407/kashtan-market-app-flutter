@@ -16,8 +16,10 @@ import 'core/diagnostics/crash_reporting.dart';
 import 'core/localization/locale_controller.dart';
 import 'core/network/connectivity_controller.dart';
 import 'core/network/network_providers.dart';
+import 'core/network/provider_retry.dart';
 import 'core/platform/android_sms_autofill_service.dart';
 import 'core/platform/sms_autofill_service.dart';
+import 'core/storage/legacy_restaurant_offline_cleanup.dart';
 import 'core/storage/prefs_store.dart';
 import 'features/auth/domain/auth_controller.dart';
 import 'features/auth/domain/auth_state.dart';
@@ -48,6 +50,8 @@ Future<void> main() async {
   final prefs = await PrefsStore.load();
 
   final container = ProviderContainer(
+    // 4xx'ni qayta urmaydi; faqat tarmoq/5xx ga 3 tagacha urinish.
+    retry: appProviderRetry,
     overrides: [
       prefsStoreProvider.overrideWithValue(prefs),
       // Refresh ham o'lganda sessiyani auth holat mashinasi yopadi.
@@ -89,6 +93,10 @@ Future<void> main() async {
   );
 
   _AuthenticatedRuntimeServices(container).start();
+
+  // Eski internetsiz restoran menyusi qoldirgan fayllar (funksiya olib
+  // tashlangan) — fon rejimida o'chiriladi.
+  unawaited(deleteLegacyRestaurantOfflineData());
 
   // Sessiya tiklash — kutmasdan boshlanadi: router `checkingSession` bo'lsa
   // splash ko'rsatadi, natija kelgach redirect o'zi yo'naltiradi.

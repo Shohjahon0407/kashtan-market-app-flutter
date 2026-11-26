@@ -1,6 +1,7 @@
 import 'package:beshkashtan_customer/core/localization/locale_controller.dart';
 import 'package:beshkashtan_customer/core/storage/prefs_store.dart';
 import 'package:beshkashtan_customer/core/store_scope/store_type.dart';
+import 'package:beshkashtan_customer/core/ui/widgets/ofiyat_background.dart';
 import 'package:beshkashtan_customer/features/orders/data/order_models.dart';
 import 'package:beshkashtan_customer/features/orders/data/orders_api.dart';
 import 'package:beshkashtan_customer/features/orders/domain/orders_controller.dart';
@@ -37,6 +38,7 @@ void main() {
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 100));
 
+    expect(find.byType(OfiyatBackground), findsOneWidget);
     expect(find.text('Buyurtma tafsilotlari'), findsOneWidget);
     expect(find.text('Svadebniy plov 0,5'), findsOneWidget);
     expect(find.text('Non yarim'), findsOneWidget);

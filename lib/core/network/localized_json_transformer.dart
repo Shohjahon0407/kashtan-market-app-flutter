@@ -1,5 +1,5 @@
 import 'package:dio/dio.dart';
-import 'package:flutter/foundation.dart' show compute;
+import 'package:flutter/foundation.dart' show compute, visibleForTesting;
 
 import '../localization/localized_keys.dart';
 import '../localization/uzbek_transliterator.dart';
@@ -31,10 +31,39 @@ class LocalizedJsonTransformer extends BackgroundTransformer {
     if (decoded is! Map && decoded is! List) return decoded;
 
     final contentLength = responseBody.contentLength;
-    if (contentLength > 0 && contentLength < isolateThresholdBytes) {
-      return transliterateJsonTree(decoded);
-    }
+    // nginx 1 KB dan katta JSON'ni gzip'laydi → `Content-Length` yo'q (-1).
+    // Ilgari bunday HAR javob izolatga ketardi; endi hajm daraxtning o'zidan
+    // arzon baholanadi.
+    final small = contentLength > 0
+        ? contentLength < isolateThresholdBytes
+        : isSmallJsonTree(decoded);
+    if (small) return transliterateJsonTree(decoded);
     return compute(transliterateJsonTree, decoded);
+  }
+
+  /// Shuncha tugundan (map yozuvi / ro'yxat elementi) kami inline o'giriladi
+  /// — taxminan [isolateThresholdBytes] hajmdagi JSON.
+  static const int isolateThresholdNodes = 400;
+
+  /// Daraxtda [isolateThresholdNodes] dan kam tugun bormi. Chegaraga yetishi
+  /// bilan to'xtaydi, ya'ni katta javobda ham arzon.
+  @visibleForTesting
+  static bool isSmallJsonTree(Object? root) {
+    var budget = isolateThresholdNodes;
+    final stack = <Object?>[root];
+    while (stack.isNotEmpty) {
+      final node = stack.removeLast();
+      if (node is Map) {
+        budget -= node.length;
+        if (budget < 0) return false;
+        stack.addAll(node.values);
+      } else if (node is List) {
+        budget -= node.length;
+        if (budget < 0) return false;
+        stack.addAll(node);
+      }
+    }
+    return true;
   }
 }
 

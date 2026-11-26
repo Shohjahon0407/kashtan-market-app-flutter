@@ -167,6 +167,10 @@ class AppLocalizationsUz extends AppLocalizations {
       'Buyurtma shartlari o‘zgardi. Savatni tekshiring.';
 
   @override
+  String get cartStockUnavailable =>
+      'Tanlangan miqdor hozircha mavjud emas. Miqdorni kamaytiring.';
+
+  @override
   String get cartProductsTitle => 'Mahsulotlar';
 
   @override
@@ -443,22 +447,6 @@ class AppLocalizationsUz extends AppLocalizations {
   String get offlineStaleData => 'Saqlangan ma’lumotlar';
 
   @override
-  String offlineMenuSaving(int done, int total) {
-    return 'Menyu saqlanmoqda: $done/$total';
-  }
-
-  @override
-  String get offlineMenuReady =>
-      'Menyu telefonga saqlandi · Internetsiz ko‘rish mumkin';
-
-  @override
-  String get offlineMenuPartial =>
-      'Menyu hali to‘liq saqlanmagan. Internetga ulanganda davom etadi.';
-
-  @override
-  String get offlineMenuWaiting => 'Menyu internet borida telefonga saqlanadi.';
-
-  @override
   String get errorNetwork =>
       'Internetga ulanib bo‘lmadi. Ulanishni tekshirib, qayta urinib ko‘ring.';
 
@@ -549,7 +537,7 @@ class AppLocalizationsUz extends AppLocalizations {
 
   @override
   String get authErrorOtpHourLimit =>
-      'Bir soatda 5 martadan ko\'p kod so\'rab bo\'lmaydi.';
+      'Bir soatda 9 martadan ko\'p kod so\'rab bo\'lmaydi.';
 
   @override
   String get authErrorOtpInvalid => 'Kod noto\'g\'ri. Qaytadan tekshiring.';
@@ -892,6 +880,9 @@ class AppLocalizationsUz extends AppLocalizations {
   String get homeStoresTitle => 'Do\'konlar';
 
   @override
+  String get homeMissingProductAction => 'Mahsulot topilmadimi?';
+
+  @override
   String get homeRequestText => 'Matn';
 
   @override
@@ -1008,16 +999,80 @@ class AppLocalizationsUz extends AppLocalizations {
   String get householdSectionKidsHobbyOther => 'Bolalar, hobbi va boshqa';
 
   @override
-  String get restaurantSectionTraditional => 'An’anaviy taomlar';
+  String get restaurantCartDishes => 'Taomlar';
 
   @override
-  String get restaurantSectionGrillTandoor => 'Grill va tandir';
+  String get restaurantMenuTab => 'Menyu';
 
   @override
-  String get restaurantSectionSaladsTable => 'Salatlar va dasturxon';
+  String get restaurantCategories => 'Boshqa ovqatlar';
 
   @override
-  String get restaurantSectionDessertsDrinks => 'Shirinlik va ichimliklar';
+  String get restaurantPullForCategories => 'Yuqoriga torting yoki bosing';
+
+  @override
+  String get restaurantRecommended => 'Tavsiya etamiz';
+
+  @override
+  String get restaurantOfiyatSubtitle => 'milliy taomlari';
+
+  @override
+  String get restaurantCategoryOsh => 'Oshlar';
+
+  @override
+  String get restaurantCategorySoup => 'Sho\'rvalar';
+
+  @override
+  String get restaurantCategoryMains => 'Asosiy taomlar';
+
+  @override
+  String get restaurantCategoryGrill => 'Shashliklar';
+
+  @override
+  String get restaurantCategorySalad => 'Salatlar';
+
+  @override
+  String get restaurantCategoryBread => 'Non va somsa';
+
+  @override
+  String get restaurantCategoryDrinks => 'Ichimliklar';
+
+  @override
+  String get restaurantCategoryDesserts => 'Shirinliklar';
+
+  @override
+  String get restaurantGroupHalim => 'Halim';
+
+  @override
+  String get restaurantGroupBeshbarmoq => 'Beshbarmoq';
+
+  @override
+  String get restaurantSearchHint => 'Taom qidirish';
+
+  @override
+  String get restaurantBackToMenu => 'Menyuga qaytish';
+
+  @override
+  String get restaurantOtherDishes => 'Boshqa taomlar';
+
+  @override
+  String get restaurantChooseOne => 'Bittasini tanlang';
+
+  @override
+  String restaurantChooseUpTo(int count) {
+    return '$count tagacha tanlang';
+  }
+
+  @override
+  String restaurantMinimumOrder(String amount) {
+    return 'Yetkazib berish uchun minimal buyurtma: $amount';
+  }
+
+  @override
+  String get restaurantPaymentCash => 'To\'lov naqd pulda';
+
+  @override
+  String get restaurantLoginToOrder => 'Buyurtma berish uchun kiring';
 
   @override
   String get catalogFeatured => 'Tavsiya etamiz';
@@ -1905,8 +1960,12 @@ class AppLocalizationsUz extends AppLocalizations {
 
   @override
   String checkoutOutsideRadius(String radius) {
-    return 'Manzil $radius km yetkazish radiusidan tashqarida. Boshqa manzil yoki olib ketishni tanlang.';
+    return 'Manzil yetkazib berish hududidan tashqarida (radius $radius km). Boshqa manzilni tanlang.';
   }
+
+  @override
+  String get checkoutPickupUnavailable =>
+      'Bu do‘konda olib ketish mavjud emas. Yetkazib berishni tanlang.';
 
   @override
   String get checkoutTariffUnavailable =>
@@ -2110,6 +2169,10 @@ class AppLocalizationsUzCyrl extends AppLocalizationsUz {
 
   @override
   String get cartOrderChanged => 'Буюртма шартлари ўзгарди. Саватни текширинг.';
+
+  @override
+  String get cartStockUnavailable =>
+      'Танланган миқдор ҳозирча мавжуд эмас. Миқдорни камайтиринг.';
 
   @override
   String get cartProductsTitle => 'Маҳсулотлар';
@@ -2387,22 +2450,6 @@ class AppLocalizationsUzCyrl extends AppLocalizationsUz {
   String get offlineStaleData => 'Сақланган маълумотлар';
 
   @override
-  String offlineMenuSaving(int done, int total) {
-    return 'Меню сақланмоқда: $done/$total';
-  }
-
-  @override
-  String get offlineMenuReady =>
-      'Меню телефонга сақланди · Интернециз кўриш мумкин';
-
-  @override
-  String get offlineMenuPartial =>
-      'Меню ҳали тўлиқ сақланмаган. Интернетга уланганда давом этади.';
-
-  @override
-  String get offlineMenuWaiting => 'Меню интернет борида телефонга сақланади.';
-
-  @override
   String get errorNetwork =>
       'Интернетга уланиб бўлмади. Уланишни текшириб, қайта уриниб кўринг.';
 
@@ -2492,7 +2539,7 @@ class AppLocalizationsUzCyrl extends AppLocalizationsUz {
 
   @override
   String get authErrorOtpHourLimit =>
-      'Бир соатда 5 мартадан кўп код сўраб бўлмайди.';
+      'Бир соатда 9 мартадан кўп код сўраб бўлмайди.';
 
   @override
   String get authErrorOtpInvalid => 'Код нотўғри. Қайтадан текширинг.';
@@ -2834,6 +2881,9 @@ class AppLocalizationsUzCyrl extends AppLocalizationsUz {
   String get homeStoresTitle => 'Дўконлар';
 
   @override
+  String get homeMissingProductAction => 'Маҳсулот топилмадими?';
+
+  @override
   String get homeRequestText => 'Матн';
 
   @override
@@ -2950,16 +3000,80 @@ class AppLocalizationsUzCyrl extends AppLocalizationsUz {
   String get householdSectionKidsHobbyOther => 'Болалар, ҳобби ва бошқа';
 
   @override
-  String get restaurantSectionTraditional => 'Анъанавий таомлар';
+  String get restaurantCartDishes => 'Таомлар';
 
   @override
-  String get restaurantSectionGrillTandoor => 'Грилл ва тандир';
+  String get restaurantMenuTab => 'Меню';
 
   @override
-  String get restaurantSectionSaladsTable => 'Салатлар ва дастурхон';
+  String get restaurantCategories => 'Бошқа овқатлар';
 
   @override
-  String get restaurantSectionDessertsDrinks => 'Ширинлик ва ичимликлар';
+  String get restaurantPullForCategories => 'Юқорига тортинг ёки босинг';
+
+  @override
+  String get restaurantRecommended => 'Тавсия этамиз';
+
+  @override
+  String get restaurantOfiyatSubtitle => 'миллий таомлари';
+
+  @override
+  String get restaurantCategoryOsh => 'Ошлар';
+
+  @override
+  String get restaurantCategorySoup => 'Шўрвалар';
+
+  @override
+  String get restaurantCategoryMains => 'Асосий таомлар';
+
+  @override
+  String get restaurantCategoryGrill => 'Шашликлар';
+
+  @override
+  String get restaurantCategorySalad => 'Салатлар';
+
+  @override
+  String get restaurantCategoryBread => 'Нон ва сомса';
+
+  @override
+  String get restaurantCategoryDrinks => 'Ичимликлар';
+
+  @override
+  String get restaurantCategoryDesserts => 'Ширинликлар';
+
+  @override
+  String get restaurantGroupHalim => 'Ҳалим';
+
+  @override
+  String get restaurantGroupBeshbarmoq => 'Бешбармоқ';
+
+  @override
+  String get restaurantSearchHint => 'Таом қидириш';
+
+  @override
+  String get restaurantBackToMenu => 'Менюга қайтиш';
+
+  @override
+  String get restaurantOtherDishes => 'Бошқа таомлар';
+
+  @override
+  String get restaurantChooseOne => 'Биттасини танланг';
+
+  @override
+  String restaurantChooseUpTo(int count) {
+    return '$count тагача танланг';
+  }
+
+  @override
+  String restaurantMinimumOrder(String amount) {
+    return 'Етказиб бериш учун минимал буюртма: $amount';
+  }
+
+  @override
+  String get restaurantPaymentCash => 'Тўлов нақд пулда';
+
+  @override
+  String get restaurantLoginToOrder => 'Буюртма бериш учун киринг';
 
   @override
   String get catalogFeatured => 'Тавсия этамиз';
@@ -3843,8 +3957,12 @@ class AppLocalizationsUzCyrl extends AppLocalizationsUz {
 
   @override
   String checkoutOutsideRadius(String radius) {
-    return 'Манзил $radius км етказиш радиусидан ташқарида. Бошқа манзил ёки олиб кетишни танланг.';
+    return 'Манзил етказиб бериш ҳудудидан ташқарида (радиус $radius км). Бошқа манзилни танланг.';
   }
+
+  @override
+  String get checkoutPickupUnavailable =>
+      'Бу дўконда олиб кетиш мавжуд эмас. Етказиб беришни танланг.';
 
   @override
   String get checkoutTariffUnavailable =>

@@ -4,6 +4,7 @@ import 'package:beshkashtan_customer/core/localization/locale_controller.dart';
 import 'package:beshkashtan_customer/core/network/paginated.dart';
 import 'package:beshkashtan_customer/core/storage/prefs_store.dart';
 import 'package:beshkashtan_customer/core/store_scope/store_type.dart';
+import 'package:beshkashtan_customer/core/ui/widgets/ofiyat_background.dart';
 import 'package:beshkashtan_customer/features/orders/data/order_models.dart';
 import 'package:beshkashtan_customer/features/orders/data/orders_api.dart';
 import 'package:beshkashtan_customer/features/orders/domain/orders_controller.dart';
@@ -127,6 +128,7 @@ void main() {
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 100));
 
+    expect(find.byType(OfiyatBackground), findsNothing);
     expect(find.text('Bugungi'), findsOneWidget);
     expect(find.text('Tarix'), findsOneWidget);
     expect(find.text('Olma × 2'), findsOneWidget);
@@ -147,6 +149,36 @@ void main() {
     expect(
       (delivered.decoration as BoxDecoration).color,
       const Color(0xFFE2F7EB),
+    );
+  });
+
+  testWidgets('Ofiyat orders keep one background across Today and History', (
+    tester,
+  ) async {
+    SharedPreferences.setMockInitialValues({});
+    final prefs = await PrefsStore.load();
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          prefsStoreProvider.overrideWithValue(prefs),
+          ordersApiProvider.overrideWithValue(_RecordingOrdersApi()),
+        ],
+        child: _localizedApp(
+          const OrdersScreen(storeType: StoreType.restaurant),
+        ),
+      ),
+    );
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 100));
+    final background = find.byType(OfiyatBackground);
+    final canvas = tester.element(background);
+    await tester.tap(find.text('Tarix'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
+    expect(tester.element(background), same(canvas));
+    expect(
+      DefaultTabController.of(tester.element(find.byType(TabBarView))).index,
+      1,
     );
   });
 

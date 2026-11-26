@@ -34,26 +34,34 @@ class AuthState {
     this.user,
     this.failure,
     this.codeSentAt,
+    this.resendAvailableAt,
+    this.codeExpiresAt,
   });
 
   const AuthState.unauthenticated({this.failure})
     : status = AuthStatus.unauthenticated,
       phone = null,
       user = null,
-      codeSentAt = null;
+      codeSentAt = null,
+      resendAvailableAt = null,
+      codeExpiresAt = null;
 
   const AuthState.checking()
     : status = AuthStatus.checkingSession,
       phone = null,
       user = null,
       failure = null,
-      codeSentAt = null;
+      codeSentAt = null,
+      resendAvailableAt = null,
+      codeExpiresAt = null;
 
   const AuthState.authenticated(AuthUser this.user)
     : status = AuthStatus.authenticated,
       phone = null,
       failure = null,
-      codeSentAt = null;
+      codeSentAt = null,
+      resendAvailableAt = null,
+      codeExpiresAt = null;
 
   final AuthStatus status;
 
@@ -67,10 +75,22 @@ class AuthState {
   /// Foydalanuvchi yozishni boshlaganda UI o'zi yashiradi.
   final ApiFailure? failure;
 
-  /// Kod muvaffaqiyatli yuborilgan PAYT (wall-clock).
-  /// Resend countdown va 120s amal qilish indikatori shundan hisoblanadi.
+  /// Kod muvaffaqiyatli yuborilgan PAYT (wall-clock). OTP bosqichi shu
+  /// bilan aniqlanadi; taymerlar [resendAvailableAt]/[codeExpiresAt] dan.
   /// MUHIM: muvaffaqiyatsiz yuborishda YANGILANMAYDI (eski app xatosi).
   final DateTime? codeSentAt;
+
+  /// "Qayta yuborish" ochiladigan payt: `send-otp` dagi
+  /// `resend_after_seconds` (yo'q bo'lsa [OtpPolicy.resendCooldown]) yoki
+  /// resend'dagi `429 otp_cooldown` ning `retry_after` qiymati bo'yicha.
+  /// `null` bo'lsa UI [codeSentAt] + [OtpPolicy.resendCooldown] ni oladi.
+  final DateTime? resendAvailableAt;
+
+  /// Kod eskiradigan payt: `send-otp` dagi `expires_in_seconds` (yo'q
+  /// bo'lsa [OtpPolicy.codeLifetime]). Muvaffaqiyatsiz resend'da
+  /// o'zgarmaydi — eski kod serverda hali amal qiladi.
+  /// `null` bo'lsa UI [codeSentAt] + [OtpPolicy.codeLifetime] ni oladi.
+  final DateTime? codeExpiresAt;
 
   bool get isAuthenticated => status == AuthStatus.authenticated;
   bool get isCheckingSession => status == AuthStatus.checkingSession;
@@ -93,5 +113,7 @@ class AuthState {
     user: user,
     failure: failure,
     codeSentAt: codeSentAt ?? this.codeSentAt,
+    resendAvailableAt: resendAvailableAt,
+    codeExpiresAt: codeExpiresAt,
   );
 }

@@ -182,19 +182,6 @@ class CachedEntry {
 
 final jsonDiskCacheProvider = Provider<JsonDiskCache>((ref) => JsonDiskCache());
 
-/// Explicit offline downloads: app support storage, not a temporary cache.
-/// No age-based cleanup. Other application caches keep their existing policy.
-final restaurantOfflineCacheProvider = Provider<JsonDiskCache>(
-  (ref) =>
-      JsonDiskCache(directoryName: 'restaurant_offline_v1', retention: null),
-);
-
-String restaurantMenuKey(String scope) => 'menu_$scope';
-String restaurantLandingKey(String scope) => 'landing_$scope';
-String restaurantDetailKey(String id, String scope) => 'detail_${id}_$scope';
-String restaurantReviewsKey(String id, String scope) => 'reviews_${id}_$scope';
-String restaurantSyncKey(String scope) => 'sync_$scope';
-
 // Kalitlar YOZUVCHI (API klasslari) va O'QUVCHI (controllerlar) tomonlarda
 // aynan bir xil bo'lishi uchun bitta joyda:
 String homeCacheKey(String suffix) => 'home_$suffix';

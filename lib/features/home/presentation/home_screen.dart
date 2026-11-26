@@ -11,6 +11,7 @@ import '../../../core/network/api_failure.dart';
 import '../../../core/routing/auth_gate.dart';
 import '../../../core/routing/routes.dart';
 import '../../../core/ui/theme/app_dimens.dart';
+import '../../../core/ui/widgets/badged_icon_button.dart';
 import '../../../generated/l10n/app_localizations.dart';
 import '../../auth/domain/auth_controller.dart';
 import '../../cart/domain/main_cart_overview_provider.dart';
@@ -229,7 +230,7 @@ class _HomeList extends ConsumerWidget {
       slivers: [
         SliverToBoxAdapter(
           child: Padding(
-            padding: const EdgeInsets.only(top: AppSpacing.sm),
+            padding: const EdgeInsets.only(top: AppSpacing.xs),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
@@ -247,6 +248,7 @@ class _HomeList extends ConsumerWidget {
                   child: switch (home) {
                     AsyncData(:final value) => StoresSection(
                       items: value.storeHub,
+                      homeLayout: true,
                       onMissingProductTap: () => pushAuthenticated(
                         context,
                         ref,
@@ -254,12 +256,13 @@ class _HomeList extends ConsumerWidget {
                       ),
                     ),
                     AsyncError(:final error) => HomeErrorView(
+                      homeLayout: true,
                       message: error is ApiFailure
                           ? error.localize(l10n)
                           : l10n.errorUnknown,
                       onRetry: onRetry,
                     ),
-                    _ => const StoresSkeleton(),
+                    _ => const StoresSkeleton(homeLayout: true),
                   },
                 ),
               ],
@@ -292,116 +295,155 @@ class _HomeHeader extends ConsumerWidget {
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
     final cartQuantity = ref.watch(mainCartOverviewProvider).totalQuantity;
+    final selectAddress = l10n.checkoutSelectAddress;
     final addressTitle = switch (addresses) {
       AsyncData(:final value) =>
-        _defaultAddress(value)?.displayTitle(l10n) ??
-            l10n.homeAddressNotSelected,
+        _defaultAddress(value)?.displayTitle(l10n) ?? selectAddress,
       AsyncLoading() => l10n.commonLoading,
-      _ => l10n.homeAddressNotSelected,
+      _ => selectAddress,
     };
 
-    final identity = Expanded(
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(
-            l10n.appName,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: theme.textTheme.titleMedium?.copyWith(
-              fontSize: 14,
-              fontWeight: FontWeight.w900,
-              letterSpacing: 0,
-            ),
-          ),
-          const SizedBox(height: 3),
-          Semantics(
+    final titleStyle = theme.textTheme.titleMedium?.copyWith(
+      fontSize: 18,
+      fontWeight: FontWeight.w800,
+    );
+    final title = Semantics(
+      header: true,
+      child: Text(l10n.appName, style: titleStyle),
+    );
+    final actions = Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        NotificationBellButton(
+          key: const ValueKey('home-notifications-button'),
+          onPressed: () =>
+              pushAuthenticated(context, ref, Routes.notifications),
+        ),
+        BadgedIconButton(
+          key: const ValueKey('home-main-cart-button'),
+          label: l10n.cartTitle,
+          icon: Icons.shopping_bag_outlined,
+          count: cartQuantity,
+          onPressed: () => context.push(Routes.cart),
+        ),
+        BadgedIconButton(
+          key: const ValueKey('home-profile-button'),
+          label: l10n.profileTitle,
+          icon: Icons.person_outline,
+          onPressed: () => pushAuthenticated(context, ref, Routes.profile),
+        ),
+      ],
+    );
+    final addressRow = Row(
+      children: [
+        Expanded(
+          child: Semantics(
             button: true,
             label: l10n.profileAddresses,
-            child: InkWell(
-              key: const ValueKey('home-address-button'),
-              onTap: () => pushAuthenticated(context, ref, Routes.addresses),
-              borderRadius: BorderRadius.circular(AppRadius.xs),
-              child: Padding(
-                padding: const EdgeInsets.symmetric(vertical: 2),
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Icon(
-                      Icons.location_on_outlined,
-                      size: 14,
-                      color: colors.onSurfaceVariant,
+            child: Material(
+              color: colors.surface,
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(AppRadius.sm),
+                side: BorderSide(color: colors.outline),
+              ),
+              clipBehavior: Clip.antiAlias,
+              child: InkWell(
+                key: const ValueKey('home-address-button'),
+                onTap: () => pushAuthenticated(context, ref, Routes.addresses),
+                focusColor: colors.primary.withValues(alpha: 0.12),
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(
+                    minHeight: AppSizes.touchTarget,
+                  ),
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: AppSpacing.md,
+                      vertical: AppSpacing.xs,
                     ),
-                    const SizedBox(width: 3),
-                    Flexible(
-                      child: Text(
-                        addressTitle,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: theme.textTheme.labelSmall?.copyWith(
+                    child: Row(
+                      children: [
+                        Icon(
+                          Icons.location_on_outlined,
+                          size: 18,
+                          color: colors.primary,
+                        ),
+                        const SizedBox(width: AppSpacing.sm),
+                        Expanded(
+                          child: Text(
+                            addressTitle,
+                            maxLines: 2,
+                            overflow: TextOverflow.ellipsis,
+                            style: theme.textTheme.bodyMedium?.copyWith(
+                              color: colors.onSurface,
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                        ),
+                        const SizedBox(width: AppSpacing.xs),
+                        Icon(
+                          Icons.keyboard_arrow_down,
+                          size: 18,
                           color: colors.onSurfaceVariant,
                         ),
-                      ),
+                      ],
                     ),
-                    const SizedBox(width: 2),
-                    Icon(
-                      Icons.keyboard_arrow_down,
-                      size: 14,
-                      color: colors.onSurfaceVariant,
-                    ),
-                  ],
+                  ),
                 ),
               ),
             ),
           ),
-        ],
-      ),
-    );
-    final actions = Wrap(
-      alignment: WrapAlignment.end,
-      spacing: 0,
-      runSpacing: AppSpacing.sm,
-      children: [
-        NotificationBellButton(
-          onPressed: () =>
-              pushAuthenticated(context, ref, Routes.notifications),
         ),
-        _HeaderIconButton(
+        const SizedBox(width: AppSpacing.xs),
+        BadgedIconButton(
           key: const ValueKey('home-language-button'),
-          tooltip: l10n.profileLanguage,
+          label: l10n.profileLanguage,
           icon: Icons.translate_rounded,
-          onTap: () => showAppLanguagePicker(context, ref),
-        ),
-        _HeaderIconButton(
-          key: const ValueKey('home-main-cart-button'),
-          tooltip: l10n.cartTitle,
-          icon: Icons.shopping_bag_outlined,
-          badgeCount: cartQuantity,
-          onTap: () => context.push(Routes.cart),
-        ),
-        _HeaderIconButton(
-          tooltip: l10n.profileTitle,
-          icon: Icons.person_outline,
-          onTap: () => pushAuthenticated(context, ref, Routes.profile),
+          onPressed: () => showAppLanguagePicker(context, ref),
         ),
       ],
     );
-    return LayoutBuilder(
-      builder: (context, constraints) {
-        // Keep the normal phone header on one compact row. Only large
-        // accessibility text needs a separate row for the actions.
-        if (MediaQuery.textScalerOf(context).scale(14) > 20) {
+    final iconStyle = IconButtonTheme.of(context).style ?? const ButtonStyle();
+    return IconButtonTheme(
+      data: IconButtonThemeData(
+        style: iconStyle.copyWith(
+          iconSize: const WidgetStatePropertyAll<double>(20),
+        ),
+      ),
+      child: LayoutBuilder(
+        builder: (context, constraints) {
+          final titlePainter = TextPainter(
+            text: TextSpan(text: l10n.appName, style: titleStyle),
+            textDirection: Directionality.of(context),
+            textScaler: MediaQuery.textScalerOf(context),
+          )..layout();
+          final fitsInToolbar =
+              titlePainter.width + AppSpacing.sm + AppSizes.touchTarget * 3 <=
+              constraints.maxWidth;
+          titlePainter.dispose();
           return Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              identity.child,
-              const SizedBox(height: AppSpacing.sm),
-              actions,
+              if (fitsInToolbar)
+                Row(
+                  children: [
+                    Expanded(child: title),
+                    const SizedBox(width: AppSpacing.sm),
+                    actions,
+                  ],
+                )
+              else ...[
+                title,
+                Align(
+                  alignment: AlignmentDirectional.centerEnd,
+                  child: actions,
+                ),
+              ],
+              const SizedBox(height: AppSpacing.xs),
+              addressRow,
             ],
           );
-        }
-        return Row(children: [identity, const SizedBox(width: 4), actions]);
-      },
+        },
+      ),
     );
   }
 
@@ -410,56 +452,5 @@ class _HomeHeader extends ConsumerWidget {
       if (address.isDefault) return address;
     }
     return addresses.isEmpty ? null : addresses.first;
-  }
-}
-
-class _HeaderIconButton extends StatelessWidget {
-  const _HeaderIconButton({
-    required this.tooltip,
-    required this.icon,
-    required this.onTap,
-    this.badgeCount = 0,
-    super.key,
-  });
-
-  final String tooltip;
-  final IconData icon;
-  final VoidCallback onTap;
-  final int badgeCount;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final visual = Tooltip(
-      message: tooltip,
-      child: Material(
-        color: theme.colorScheme.surface,
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(AppRadius.xs),
-          side: BorderSide(color: theme.colorScheme.outlineVariant),
-        ),
-        clipBehavior: Clip.antiAlias,
-        child: InkWell(
-          onTap: onTap,
-          child: SizedBox(
-            width: 40,
-            height: 40,
-            child: Center(
-              child: Badge(
-                isLabelVisible: badgeCount > 0,
-                label: Text(badgeCount > 99 ? '99+' : '$badgeCount'),
-                child: Icon(icon, size: 20),
-              ),
-            ),
-          ),
-        ),
-      ),
-    );
-    // Vizual 40 dp, bosish maydoni 48 dp (minimal tap target).
-    return GestureDetector(
-      behavior: HitTestBehavior.opaque,
-      onTap: onTap,
-      child: SizedBox(width: 48, height: 48, child: Center(child: visual)),
-    );
   }
 }

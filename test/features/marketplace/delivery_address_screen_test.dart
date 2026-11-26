@@ -6,6 +6,7 @@ import 'package:beshkashtan_customer/core/network/connectivity_controller.dart';
 import 'package:beshkashtan_customer/core/storage/account_scope.dart';
 import 'package:beshkashtan_customer/core/store_scope/store_type.dart';
 import 'package:beshkashtan_customer/core/ui/theme/app_theme.dart';
+import 'package:beshkashtan_customer/core/ui/widgets/ofiyat_background.dart';
 import 'package:beshkashtan_customer/features/cart/data/cart_models.dart';
 import 'package:beshkashtan_customer/features/cart/domain/cart_controller.dart';
 import 'package:beshkashtan_customer/features/catalog/data/product_models.dart';
@@ -117,6 +118,7 @@ class _Addresses extends AddressesController {
 
 Future<void> _mount(
   WidgetTester tester, {
+  StoreType storeType = StoreType.household,
   List<UserAddress> addresses = const [_work, _home],
   _Api? api,
   String? initial,
@@ -142,12 +144,12 @@ Future<void> _mount(
         'address': 'Toshkent',
         'is_active': true,
         'is_pickup_available': pickupAvailable,
-        'store': {'id': 'store', 'store_type': 'household'},
+        'store': {'id': 'store', 'store_type': storeType.wire},
       }),
     ],
   );
   when(
-    () => api!.fetchCoverage('household'),
+    () => api!.fetchCoverage(storeType.wire),
   ).thenAnswer((_) async => [_branch]);
   when(
     () => api!.estimate(
@@ -216,7 +218,7 @@ Future<void> _mount(
                       await pickCartDeliveryAddress(
                         context,
                         ref,
-                        StoreType.household,
+                        storeType,
                         initialAddressId: initial,
                       ),
                     ),
@@ -226,7 +228,7 @@ Future<void> _mount(
             : onResult == null
             ? Scaffold(
                 body: DeliveryAddressScreen(
-                  storeType: StoreType.household,
+                  storeType: storeType,
                   arguments: args,
                 ),
                 bottomNavigationBar: const SizedBox(height: 80),
@@ -242,7 +244,7 @@ Future<void> _mount(
                         ).push<DeliveryAddressSelection>(
                           MaterialPageRoute(
                             builder: (_) => DeliveryAddressScreen(
-                              storeType: StoreType.household,
+                              storeType: storeType,
                               arguments: args,
                             ),
                           ),
@@ -327,6 +329,7 @@ void main() {
     permission.complete();
     await tester.pumpAndSettle();
     expect(find.byType(DeliveryAddressScreen), findsOneWidget);
+    expect(find.byType(OfiyatBackground), findsNothing);
     expect(fixes, 1);
     expect(_confirm(tester).enabled, isTrue);
     gps.complete(fix());
@@ -339,6 +342,18 @@ void main() {
     await tester.tap(find.byKey(const ValueKey('delivery-address-back')));
     await tester.pumpAndSettle();
   });
+
+  testWidgets(
+    'Ofiyat address selector is themed and keeps the map and actions',
+    (tester) async {
+      await _mount(tester, storeType: StoreType.restaurant);
+      expect(find.byType(OfiyatBackground), findsOneWidget);
+      expect(find.byType(CheckoutDeliveryMap), findsOneWidget);
+      expect(_confirm(tester).enabled, isTrue);
+      await _choose(tester, 'work');
+      expect(_confirm(tester).enabled, isTrue);
+    },
+  );
 
   testWidgets('GPS denied does not block saved addresses or invoke fix', (
     tester,

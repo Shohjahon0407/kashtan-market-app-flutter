@@ -246,7 +246,7 @@ class _ZoomablePhotoState extends State<_ZoomablePhoto> {
         child: ProductImageView(
           imageUrl: widget.url,
           fit: BoxFit.contain,
-          persistent: true,
+          disableFade: true,
           keepPreviousImage: true,
           memCacheWidth: widget.decodeWidth,
         ),

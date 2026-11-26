@@ -39,6 +39,10 @@ import 'package:beshkashtan_customer/features/orders/domain/order_realtime_contr
 import 'package:beshkashtan_customer/features/orders/domain/orders_controller.dart';
 import 'package:beshkashtan_customer/features/orders/presentation/orders_screen.dart';
 import 'package:beshkashtan_customer/features/recommendations/domain/interaction_tracker.dart';
+import 'package:beshkashtan_customer/features/restaurant/presentation/restaurant_cart_screen.dart';
+import 'package:beshkashtan_customer/features/restaurant/presentation/restaurant_dish_sheet.dart';
+import 'package:beshkashtan_customer/features/restaurant/presentation/restaurant_menu_screen.dart';
+import 'package:beshkashtan_customer/features/restaurant/presentation/widgets/ofiyat_navigation_decoration.dart';
 import 'package:beshkashtan_customer/features/store/data/store_api.dart';
 import 'package:beshkashtan_customer/features/store/data/store_models.dart';
 import 'package:beshkashtan_customer/features/store/domain/store_landing_controller.dart';
@@ -194,7 +198,11 @@ void main() {
     await tester.pumpAndSettle();
     final router = container.read(appRouterProvider);
 
-    for (final type in StoreType.values) {
+    // Restoranning o'z sodda ekranlari bor — pastda alohida tekshiriladi.
+    final genericStores = StoreType.values.where(
+      (type) => type != StoreType.restaurant,
+    );
+    for (final type in genericStores) {
       router.go(Routes.home);
       AppBackCoordinator.of(router).clear();
       await tester.pumpAndSettle();
@@ -396,9 +404,23 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.byType(MainCartScreen), findsOneWidget);
 
-    for (final type in StoreType.values) {
+    for (final type in genericStores) {
       router.go(Routes.storeCatalog(type.wire));
       await tester.pumpAndSettle();
+      final navbar = find.byType(NavigationBar);
+      expect(find.byType(OfiyatNavIcon), findsNothing);
+      expect(
+        find.descendant(of: navbar, matching: find.byIcon(Icons.storefront)),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(
+          of: navbar,
+          matching: find.byIcon(Icons.shopping_bag_outlined),
+        ),
+        findsOneWidget,
+      );
+      expect(tester.widget<NavigationBar>(navbar).indicatorShape, isNull);
       expect(
         tester.widget<CatalogScreen>(find.byType(CatalogScreen)).storeType,
         type,
@@ -417,6 +439,185 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.byType(OrdersScreen), findsOneWidget);
     }
+
+    // Restoran: bitta sahifali menyu, sevimlilar yo'q, savat + buyurtma
+    // bitta sahifada; eski havolalar yangi ekranlarga olib boradi.
+    final dish = ProductSummary.fromJson({
+      'id': 'dish',
+      'name': 'Lagmon',
+      'price': '35000',
+      'store_type': 'restaurant',
+      'category': {
+        'id': 'test-category',
+        'name': '1-TAOMLAR',
+        'store_type': 'restaurant',
+      },
+    });
+    when(() => catalogApi.fetchRestaurantMenu()).thenAnswer(
+      (_) async => [
+        dish,
+        for (var index = 0; index < 12; index++)
+          ProductSummary.fromJson({
+            'id': 'soup-$index',
+            'name': "Sho'rva $index",
+            'price': '35000',
+            'store_type': 'restaurant',
+            'category': {
+              'id': 'test-category',
+              'name': '1-TAOMLAR',
+              'store_type': 'restaurant',
+            },
+          }),
+      ],
+    );
+    when(() => catalogApi.fetchDetail('dish')).thenAnswer(
+      (_) async => ProductDetail(
+        product: dish,
+        images: const [],
+        addonGroups: const [],
+        relatedProducts: const [],
+      ),
+    );
+    router.go(Routes.storeCatalog('restaurant'));
+    await tester.pumpAndSettle();
+    expect(find.byType(RestaurantMenuScreen), findsOneWidget);
+    expect(find.byType(CatalogScreen), findsNothing);
+    expect(find.byKey(const ValueKey('store-nav-favorites')), findsNothing);
+    expect(find.byType(NavigationDestination), findsNWidgets(3));
+    expect(find.byType(OfiyatNavIcon), findsNWidgets(2));
+    expect(
+      tester.widget<NavigationBar>(find.byType(NavigationBar)).indicatorShape,
+      isA<OfiyatNavIndicator>(),
+    );
+    expect(
+      tester.widget<NavigationBar>(find.byType(NavigationBar)).selectedIndex,
+      0,
+    );
+    await tester.tap(find.byKey(const ValueKey('store-nav-cart')));
+    await tester.pumpAndSettle();
+    expect(find.byType(RestaurantCartScreen), findsOneWidget);
+    expect(
+      tester.widget<NavigationBar>(find.byType(NavigationBar)).selectedIndex,
+      1,
+    );
+    await tester.tap(find.byKey(const ValueKey('store-nav-orders')));
+    await tester.pumpAndSettle();
+    expect(find.byType(OrdersScreen), findsOneWidget);
+    expect(
+      find.descendant(
+        of: find.byType(NavigationBar),
+        matching: find.byIcon(Icons.receipt_long),
+      ),
+      findsOneWidget,
+    );
+    expect(
+      tester.widget<NavigationBar>(find.byType(NavigationBar)).selectedIndex,
+      2,
+    );
+
+    router.go(Routes.storeFavorites('restaurant'));
+    await tester.pumpAndSettle();
+    expect(find.byType(RestaurantMenuScreen), findsOneWidget);
+    expect(find.byType(FavoritesScreen), findsNothing);
+
+    await tester.tap(
+      find.byKey(const ValueKey('restaurant-category-shorvalar')),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('Lagmon'), findsOneWidget);
+    final categoryList = find.byKey(
+      const PageStorageKey('restaurant-list-shorvalar'),
+    );
+    double categoryOffset() => tester
+        .state<ScrollableState>(
+          find
+              .descendant(of: categoryList, matching: find.byType(Scrollable))
+              .first,
+        )
+        .position
+        .pixels;
+    await tester.drag(categoryList, const Offset(0, -460));
+    await tester.pumpAndSettle();
+    final previousOffset = categoryOffset();
+    expect(previousOffset, greaterThan(0));
+    await tester.tap(find.byKey(const ValueKey('restaurant-open-cart')));
+    await tester.pumpAndSettle();
+    expect(find.byType(RestaurantCartScreen), findsOneWidget);
+    expect(await AppBackCoordinator.of(router).back(), isTrue);
+    await tester.pumpAndSettle();
+    expect(
+      categoryList,
+      findsOneWidget,
+      reason: AppBackCoordinator.of(router).location,
+    );
+    expect(categoryOffset(), closeTo(previousOffset, 1));
+    await tester.tap(find.byKey(const ValueKey('store-nav-cart')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('store-nav-catalog')));
+    await tester.pumpAndSettle();
+    expect(categoryOffset(), closeTo(previousOffset, 1));
+
+    router.go(Routes.storeCategoryProducts('restaurant', 'test-category'));
+    await tester.pumpAndSettle();
+    expect(
+      tester
+          .widget<RestaurantMenuScreen>(find.byType(RestaurantMenuScreen))
+          .initialCategoryId,
+      'test-category',
+    );
+    expect(find.text('Lagmon'), findsOneWidget);
+
+    router.go(Routes.storeCatalog('restaurant', categoryId: 'test-category'));
+    await tester.pumpAndSettle();
+    expect(find.text('Lagmon'), findsOneWidget);
+    expect(
+      AppBackCoordinator.of(router).location,
+      Routes.storeCategoryProducts('restaurant', 'test-category'),
+    );
+
+    router.go(Routes.storeCategoryProducts('restaurant', 'missing-category'));
+    await tester.pumpAndSettle();
+    expect(
+      AppBackCoordinator.of(router).location,
+      Routes.storeCatalog('restaurant'),
+    );
+    expect(
+      find.byKey(const ValueKey('restaurant-category-shorvalar')),
+      findsOneWidget,
+    );
+
+    final searchField = find.byKey(const ValueKey('restaurant-search-field'));
+    await tester.enterText(searchField, 'lag');
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('restaurant-open-cart')));
+    await tester.pumpAndSettle();
+    expect(find.byType(RestaurantCartScreen), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('store-nav-catalog')));
+    await tester.pumpAndSettle();
+    expect(tester.widget<TextField>(searchField).controller!.text, 'lag');
+    expect(find.text('Lagmon'), findsOneWidget);
+
+    router.go(Routes.storeCatalogSearch('restaurant'));
+    await tester.pumpAndSettle();
+    expect(
+      tester
+          .widget<RestaurantMenuScreen>(find.byType(RestaurantMenuScreen))
+          .openSearch,
+      isTrue,
+    );
+
+    router.go(Routes.checkout('restaurant'));
+    await tester.pumpAndSettle();
+    expect(find.byType(RestaurantCartScreen), findsOneWidget);
+    expect(find.byType(CheckoutScreen), findsNothing);
+
+    router.go(Routes.productDetail('restaurant', 'dish'));
+    await tester.pumpAndSettle();
+    expect(find.byType(RestaurantDishPage), findsOneWidget);
+    expect(find.text('Lagmon'), findsOneWidget);
+    router.go(Routes.home);
+    AppBackCoordinator.of(router).clear();
+    await tester.pumpAndSettle();
 
     router.go(Routes.storeCatalog(StoreType.household.wire));
     await tester.pumpAndSettle();

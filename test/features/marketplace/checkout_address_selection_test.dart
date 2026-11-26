@@ -394,33 +394,62 @@ void main() {
     },
   );
 
-  testWidgets('submit revalidates fee and stops when radius changed', (
+  testWidgets('fresh quote (≤30 s) goes straight to submit, no re-estimate', (
     tester,
   ) async {
     final submission = _Submission(_type, () async => null);
-    var quote = _quote;
-    await _mount(tester, submission: submission, estimate: () async => quote);
-    quote = const DeliveryEstimate(
-      available: false,
-      detail: '',
-      reasonCode: 'outside_delivery_radius',
+    var estimates = 0;
+    await _mount(
+      tester,
+      submission: submission,
+      estimate: () async {
+        estimates++;
+        return _quote;
+      },
     );
+    final before = estimates;
     await tester.tap(find.byKey(const ValueKey('checkout-submit')));
     await tester.pumpAndSettle();
-    // Endi savatga qaytmaydi — hudud xatosi shu yerda, manzil kartasida.
-    expect(find.byType(CheckoutScreen), findsOneWidget);
-    expect(
-      find.byKey(const ValueKey('checkout-location-error')),
-      findsOneWidget,
-    );
-    expect(submission.calls, 0);
+    expect(submission.calls, 1);
+    expect(estimates, before, reason: 'server narxni o‘zi qayta hisoblaydi');
   });
+
+  testWidgets(
+    'stale quote is revalidated on submit and stops when radius changed',
+    (tester) async {
+      final submission = _Submission(_type, () async => null);
+      var quote = _quote;
+      final f = await _mount(
+        tester,
+        submission: submission,
+        estimate: () async => quote,
+      );
+      quote = const DeliveryEstimate(
+        available: false,
+        detail: '',
+        reasonCode: 'outside_delivery_radius',
+      );
+      // 30 s'lik oyna o'tdi (yoki ilova fondan qaytdi).
+      f.draft.invalidatePrepared();
+      await tester.tap(find.byKey(const ValueKey('checkout-submit')));
+      await tester.pumpAndSettle();
+      // Endi savatga qaytmaydi — hudud xatosi shu yerda, manzil kartasida.
+      expect(find.byType(CheckoutScreen), findsOneWidget);
+      expect(
+        find.byKey(const ValueKey('checkout-location-error')),
+        findsOneWidget,
+      );
+      expect(submission.calls, 0);
+    },
+  );
 
   testWidgets('two taps during submit preflight create only one intent', (
     tester,
   ) async {
     final submission = _Submission(_type, () async => null);
     final f = await _mount(tester, submission: submission);
+    // Tayyorlov eskirgan — tugma preflight'dan o'tadi.
+    f.draft.invalidatePrepared();
     final pending = Completer<DeliveryEstimate>();
     when(
       () => f.api.estimate(
@@ -790,4 +819,102 @@ void main() {
       );
     },
   );
+
+  StoreBranch branch({bool pickup = true}) => StoreBranch.fromJson({
+    'id': 'branch',
+    'name': 'Pickup filial',
+    'address': 'Real address',
+    'is_active': true,
+    'is_pickup_available': pickup,
+    'store': {'id': 'store', 'store_type': 'household'},
+  });
+
+  Finder pickupSegment() => find.descendant(
+    of: find.byKey(const ValueKey('checkout-fulfillment')),
+    matching: find.text('Olib ketish'),
+  );
+
+  testWidgets(
+    'pickup option is shown only when the store has a pickup branch',
+    (tester) async {
+      await _mount(tester, branches: [branch()]);
+      expect(pickupSegment(), findsOneWidget);
+      await tester.pumpWidget(const SizedBox.shrink());
+      await _mount(tester, branches: [branch(pickup: false)]);
+      expect(pickupSegment(), findsNothing);
+      expect(
+        find.descendant(
+          of: find.byKey(const ValueKey('checkout-fulfillment')),
+          matching: find.text('Kuryer'),
+        ),
+        findsOneWidget,
+      );
+    },
+  );
+
+  testWidgets('chosen pickup in a store without pickup branch falls back', (
+    tester,
+  ) async {
+    final f = await _mount(
+      tester,
+      pickup: true,
+      branches: [branch(pickup: false)],
+    );
+    expect(
+      f.container.read(orderDraftProvider(_type)).fulfillment,
+      FulfillmentType.delivery,
+    );
+    expect(pickupSegment(), findsNothing);
+  });
+
+  testWidgets(
+    'pickup_requires_cashier shows the server message and switches to delivery',
+    (tester) async {
+      const server = 'Bu do\'konda olib ketish mavjud emas.';
+      final submission = _Submission(
+        _type,
+        () async => throw const ValidationFailure(server, {
+          'pickup_branch_id': [server],
+          'reason_code': ['pickup_requires_cashier'],
+        }),
+      );
+      final f = await _mount(
+        tester,
+        confirmed: false,
+        pickup: true,
+        submission: submission,
+        branches: [branch()],
+      );
+      await tester.tap(find.byKey(const ValueKey('checkout-submit')));
+      await tester.pumpAndSettle();
+      expect(submission.calls, 1);
+      expect(find.text(server), findsOneWidget);
+      expect(
+        f.container.read(orderDraftProvider(_type)).fulfillment,
+        FulfillmentType.delivery,
+      );
+      expect(find.byType(CheckoutScreen), findsOneWidget);
+    },
+  );
+
+  testWidgets('outside delivery radius names the branch radius', (
+    tester,
+  ) async {
+    await _mount(
+      tester,
+      quote: const DeliveryEstimate(
+        available: false,
+        detail: 'Manzil yetkazib berish hududidan tashqarida.',
+        reasonCode: 'outside_delivery_radius',
+        coverageRadiusKm: 8,
+      ),
+    );
+    expect(
+      tester
+          .widget<Text>(find.byKey(const ValueKey('checkout-location-error')))
+          .data,
+      'Manzil yetkazib berish hududidan tashqarida (radius 8 km). '
+      'Boshqa manzilni tanlang.',
+    );
+  });
 }

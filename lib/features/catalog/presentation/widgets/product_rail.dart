@@ -23,6 +23,7 @@ class ProductRail extends StatelessWidget {
     this.seeAllKey,
     this.storageKey,
     this.titleStyle,
+    this.wrapHeading = false,
     this.onReachEnd,
     this.loadingMore = false,
     super.key,
@@ -45,6 +46,7 @@ class ProductRail extends StatelessWidget {
   final Key? seeAllKey;
   final PageStorageKey<String>? storageKey;
   final TextStyle? titleStyle;
+  final bool wrapHeading;
 
   /// Oxiriga ~3 karta qolganda chaqiriladi (cheksiz yon scroll).
   final VoidCallback? onReachEnd;
@@ -63,22 +65,25 @@ class ProductRail extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text(
-          title,
-          maxLines: 1,
-          overflow: TextOverflow.ellipsis,
-          style:
-              titleStyle ??
-              theme.textTheme.titleMedium?.copyWith(
-                fontWeight: FontWeight.w800,
-              ),
+        Semantics(
+          header: true,
+          child: Text(
+            title,
+            maxLines: wrapHeading ? null : 1,
+            overflow: wrapHeading ? null : TextOverflow.ellipsis,
+            style:
+                titleStyle ??
+                theme.textTheme.titleMedium?.copyWith(
+                  fontWeight: FontWeight.w800,
+                ),
+          ),
         ),
         if (subtitle != null) ...[
           const SizedBox(height: 2),
           Text(
             subtitle!,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
+            maxLines: wrapHeading ? null : 1,
+            overflow: wrapHeading ? null : TextOverflow.ellipsis,
             style: theme.textTheme.bodySmall?.copyWith(
               color: theme.colorScheme.onSurfaceVariant,
             ),

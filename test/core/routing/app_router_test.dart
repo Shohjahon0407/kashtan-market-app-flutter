@@ -431,8 +431,10 @@ void main() {
 
       // Controller navigatsiya qilmaydi; auth prompt UI muvaffaqiyatni yopadi.
       // Bu controller-level testda faqat sessiya holatini tekshiramiz.
+      // OTP ekrani UI yopguncha "tasdiqlanmoqda" spinnerini ko'rsatadi
+      // (cheksiz animatsiya) — shuning uchun `pumpAndSettle` emas.
       await auth().verifyCode('482913');
-      await tester.pumpAndSettle();
+      await tester.pump();
       expect(container.read(authControllerProvider).isAuthenticated, isTrue);
       container.read(appRouterProvider).go(Routes.home);
       await tester.pumpAndSettle();

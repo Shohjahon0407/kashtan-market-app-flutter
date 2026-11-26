@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:beshkashtan_customer/core/network/network_providers.dart';
 import 'package:beshkashtan_customer/core/storage/secure_token_store.dart';
+import 'package:beshkashtan_customer/features/notifications/domain/notifications_controller.dart';
 import 'package:beshkashtan_customer/features/orders/domain/order_realtime_controller.dart';
 import 'package:beshkashtan_customer/features/orders/domain/order_socket_connector_web.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -12,6 +13,16 @@ import 'package:web_socket_channel/web_socket_channel.dart';
 class _MockChannel extends Mock implements WebSocketChannel {}
 
 class _MockSink extends Mock implements WebSocketSink {}
+
+class _CountingUnread extends NotificationUnreadCountController {
+  int refreshes = 0;
+
+  @override
+  Future<int> build() async => 0;
+
+  @override
+  Future<void> refresh() async => refreshes++;
+}
 
 class _DelayedTokenStore implements TokenStore {
   final access = Completer<String?>();
@@ -113,6 +124,57 @@ void main() {
     expect(after.locationRevision, 1);
     expect(after.lastEventType, 'user.order_courier_location');
   });
+
+  test(
+    'status + notification_created to‘lqini bitta yangilanishga yig‘iladi',
+    () async {
+      final fake = socket();
+      final unread = _CountingUnread();
+      final container = ProviderContainer(
+        overrides: [
+          tokenStoreProvider.overrideWithValue(
+            InMemoryTokenStore(access: 'jwt-access'),
+          ),
+          orderSocketConnectorProvider.overrideWithValue(
+            (_, _) => fake.channel,
+          ),
+          notificationUnreadCountProvider.overrideWith(() => unread),
+        ],
+      );
+      addTearDown(() async {
+        container.dispose();
+        await fake.stream.close();
+      });
+      final subscription = container.listen(orderRealtimeProvider, (_, _) {});
+      addTearDown(subscription.close);
+      await Future<void>.delayed(Duration.zero);
+
+      fake.stream.add('{"type":"connection.ready","user_id":"u-1"}');
+      await Future<void>.delayed(Duration.zero);
+      expect(unread.refreshes, 1, reason: 'connection.ready reconcile');
+
+      fake.stream.add(
+        '{"type":"order_accepted","order_id":"order-1","status":"accepted"}',
+      );
+      fake.stream.add(
+        '{"type":"user.notification_created","notification_id":"n-1",'
+        '"related_order_id":"order-1"}',
+      );
+      await Future<void>.delayed(Duration.zero);
+      expect(unread.refreshes, 1, reason: 'hali yig‘ilmoqda');
+
+      await Future<void>.delayed(
+        OrderRealtimeController.coalesceWindow +
+            const Duration(milliseconds: 100),
+      );
+      expect(unread.refreshes, 2, reason: 'bitta yig‘ma yangilanish');
+
+      final state = container.read(orderRealtimeProvider);
+      expect(state.revision, 1, reason: 'notification revision oshirmaydi');
+      expect(state.lastOrderId, 'order-1');
+      expect(state.lastEventType, 'user.notification_created');
+    },
+  );
 
   test('socket uzilganda backoff bilan qayta ulanadi', () async {
     final first = socket();

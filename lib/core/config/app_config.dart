@@ -125,6 +125,12 @@ abstract final class AppConfig {
   // Fayl yuklash (murojaat rasmi/ovozi) uzunroq bo'lishi mumkin.
   static const Duration sendTimeout = Duration(seconds: 30);
 
+  /// `POST /orders/` javobini kutish. Server buyurtmani bitta tranzaksiyada
+  /// yaratadi; taymautdan keyin avtomatik qayta yuborilmaydi (server hali
+  /// ishlayotgan bo'lishi mumkin), shuning uchun bir marta uzunroq kutamiz.
+  /// Natija baribir `by-checkout-key` orqali tiklanadi.
+  static const Duration orderCreateReceiveTimeout = Duration(seconds: 30);
+
   // ── Xarita (OpenStreetMap) ─────────────────────────────────────────────────
 
   /// Nominatim ishlatish shartlari identifikatsiyalovchi User-Agent talab qiladi.

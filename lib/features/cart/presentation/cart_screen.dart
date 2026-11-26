@@ -29,6 +29,7 @@ import '../../checkout/domain/checkout_rules.dart';
 import '../../checkout/domain/order_draft_controller.dart';
 import '../../checkout/presentation/address_display.dart';
 import '../../checkout/presentation/delivery_address_navigation.dart';
+import '../../checkout/presentation/delivery_estimate_message.dart';
 import '../../checkout/presentation/widgets/delivery_minimum_progress.dart';
 import '../../favorites/domain/favorites_controller.dart';
 import '../../home/data/home_models.dart';
@@ -261,9 +262,14 @@ class _CartScreenState extends ConsumerState<CartScreen>
     if (!await requireAuthentication(context, ref) || !mounted) return;
     setState(() => _working = true);
     try {
+      // Savat ochilganda (yoki manzil tanlanganda) hozirgina tekshirilgan
+      // bo'lsa va hech narsa o'zgarmagan bo'lsa — tarmoqsiz davom etadi.
       final prepared = await ref
           .read(orderDraftProvider(widget.storeType).notifier)
-          .prepare(useSavedAddress: true);
+          .prepare(
+            useSavedAddress: true,
+            maxAge: OrderDraftController.preparedReuseWindow,
+          );
       if (!prepared || !mounted || !isRouteStackCurrent(context)) return;
       final latest = ref.read(cartControllerProvider(widget.storeType)).value;
       if (latest == null || !_canContinue(latest)) return;
@@ -392,7 +398,8 @@ class _CartItemRow extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final theme = Theme.of(context);
     final l10n = AppLocalizations.of(context);
-    ref.watch(cartControllerProvider(storeType));
+    // Qator o'z [item]'ini ota'dan oladi — butun savatni kuzatish har bir
+    // o'zgarishda HAMMA qatorlarni qayta qurardi.
     final controller = ref.read(cartControllerProvider(storeType).notifier);
     final quantityText = storeType == StoreType.shashlik
         ? _shashlikCartQuantityLabel(l10n, item.product, item.quantity)

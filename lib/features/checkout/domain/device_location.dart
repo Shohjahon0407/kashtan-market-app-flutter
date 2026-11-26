@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:geolocator/geolocator.dart';
 
@@ -44,7 +45,15 @@ class DeviceLocationService {
     Future<LocationPermission> Function()? requestPermission,
     Future<bool> Function()? serviceEnabled,
     Future<Position> Function()? currentPosition,
-  }) : _checkPermission = checkPermission ?? Geolocator.checkPermission,
+    Future<LocationAccuracyStatus> Function()? locationAccuracy,
+    Future<void> Function()? requestFullAccuracy,
+    bool? android,
+    DateTime Function()? now,
+  }) : _locationAccuracy = locationAccuracy ?? Geolocator.getLocationAccuracy,
+       _requestFullAccuracy = requestFullAccuracy,
+       _android = android ?? defaultTargetPlatform == TargetPlatform.android,
+       _now = now ?? DateTime.now,
+       _checkPermission = checkPermission ?? Geolocator.checkPermission,
        _requestPermission = requestPermission ?? Geolocator.requestPermission,
        _serviceEnabled = serviceEnabled ?? Geolocator.isLocationServiceEnabled,
        _currentPosition =
@@ -60,6 +69,11 @@ class DeviceLocationService {
   final Future<LocationPermission> Function() _requestPermission;
   final Future<bool> Function() _serviceEnabled;
   final Future<Position> Function() _currentPosition;
+  final Future<LocationAccuracyStatus> Function() _locationAccuracy;
+  final Future<void> Function()? _requestFullAccuracy;
+  final bool _android;
+  final DateTime Function() _now;
+  DateTime? _preciseAskedAt;
   Future<void>? _access;
   Future<Position>? _request;
 
@@ -80,10 +94,45 @@ class DeviceLocationService {
         permission != LocationPermission.whileInUse) {
       throw const DeviceLocationException(DeviceLocationFailure.denied);
     }
+    if (requestPermission) await _askPrecise();
     if (!await _serviceEnabled()) {
-      throw const DeviceLocationException(
-        DeviceLocationFailure.serviceDisabled,
-      );
+      // Android: joylashuv o'chiq bo'lsa ham davom etamiz — joylashuvni
+      // so'rash tizimning "Joylashuvni yoqish" oynasini o'zi chiqaradi
+      // (Google Play xizmatlari). Rad etilsa `serviceDisabled` bo'ladi.
+      // Faqat jim tekshiruvda (ilovaga qaytganda) oyna ochilmaydi.
+      if (!(_android && requestPermission)) {
+        throw const DeviceLocationException(
+          DeviceLocationFailure.serviceDisabled,
+        );
+      }
+    }
+  }
+
+  /// Faqat "Taxminiy joylashuv" ruxsati berilgan bo'lsa — aniq joylashuvni
+  /// so'raydi (Android: tizimning "Aniq joylashuvga o'tish" oynasi; iOS:
+  /// vaqtinchalik to'liq aniqlik). Ketma-ket ikki marta so'ramaslik uchun
+  /// 30 soniyada bir martadan ko'p emas. Xato bo'lsa — taxminiy bilan davom.
+  Future<void> _askPrecise() async {
+    final askedAt = _preciseAskedAt;
+    if (askedAt != null &&
+        _now().difference(askedAt) < const Duration(seconds: 30)) {
+      return;
+    }
+    try {
+      if (await _locationAccuracy() != LocationAccuracyStatus.reduced) return;
+      _preciseAskedAt = _now();
+      final request = _requestFullAccuracy;
+      if (request != null) {
+        await request();
+      } else if (_android) {
+        await _requestPermission();
+      } else {
+        await Geolocator.requestTemporaryFullAccuracy(
+          purposeKey: 'DeliveryAddress',
+        );
+      }
+    } on Object {
+      // Aniqlikni so'rab bo'lmadi — taxminiy joylashuv bilan davom etiladi.
     }
   }
 

@@ -7,6 +7,7 @@ import '../../../core/store_scope/store_type.dart';
 import '../../../core/ui/formatters/uzs.dart';
 import '../../../core/ui/theme/app_colors.dart';
 import '../../../core/ui/theme/app_dimens.dart';
+import '../../../core/ui/widgets/ofiyat_background.dart';
 import '../../../generated/l10n/app_localizations.dart';
 import '../../catalog/presentation/widgets/catalog_loading_skeleton.dart';
 import '../../catalog/presentation/widgets/product_image.dart';
@@ -42,7 +43,9 @@ class OrderSummaryScreen extends ConsumerWidget {
             .firstOrNull ??
         '';
     return Scaffold(
+      backgroundColor: OfiyatBackground.colorFor(storeType),
       appBar: AppBar(
+        backgroundColor: OfiyatBackground.colorFor(storeType),
         title: Column(
           crossAxisAlignment: CrossAxisAlignment.center,
           children: [
@@ -58,16 +61,19 @@ class OrderSummaryScreen extends ConsumerWidget {
         ),
         centerTitle: true,
       ),
-      body: switch (detail) {
-        AsyncData(:final value) => _SummaryBody(order: value),
-        AsyncError(:final error) => StoreErrorView(
-          message: error is ApiFailure
-              ? error.localize(l10n)
-              : l10n.errorUnknown,
-          onRetry: () => ref.invalidate(orderDetailProvider(orderId)),
-        ),
-        _ => const CatalogRowsSkeleton(itemCount: 4),
-      },
+      body: OfiyatBackground.forStore(
+        storeType,
+        child: switch (detail) {
+          AsyncData(:final value) => _SummaryBody(order: value),
+          AsyncError(:final error) => StoreErrorView(
+            message: error is ApiFailure
+                ? error.localize(l10n)
+                : l10n.errorUnknown,
+            onRetry: () => ref.invalidate(orderDetailProvider(orderId)),
+          ),
+          _ => const CatalogRowsSkeleton(itemCount: 4),
+        },
+      ),
     );
   }
 }

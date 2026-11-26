@@ -138,10 +138,6 @@ void main() {
           'name': 'Taomlar',
           'store_type': 'restaurant',
           'product_count': 4,
-          'preview_images': [
-            '/media/products/thumbnails/osh.webp',
-            '/media/products/images/shorva.webp',
-          ],
         },
       ],
       'stores': [
@@ -163,24 +159,10 @@ void main() {
 
     expect(landing.header.storeTypeWire, 'restaurant');
     expect(landing.categories.single.productCount, 4);
-    expect(landing.categories.single.previewImageUrls, hasLength(2));
-    expect(
-      landing.categories.single.previewImageUrls.first,
-      contains('/media/products/thumbnails/osh.webp'),
-    );
+    expect(landing.stores.single.name, 'Restoran');
     expect(landing.banners.single.targetProductId, 'product-1');
     expect(landing.sections.single.id, 'featured');
     expect(landing.sections.single.products.single.id, 'product-1');
-  });
-
-  test('eski category payloadida preview rasmlar bo‘sh ro‘yxat bo‘ladi', () {
-    final category = ProductCategory.fromJson({
-      'id': 'category-1',
-      'name': 'Taomlar',
-      'store_type': 'restaurant',
-    });
-
-    expect(category.previewImageUrls, isEmpty);
   });
 
   test(

@@ -10,6 +10,7 @@ import '../../../generated/l10n/app_localizations.dart';
 import '../../auth/domain/auth_controller.dart';
 import '../../cart/domain/cart_controller.dart';
 import '../../orders/domain/order_realtime_controller.dart';
+import '../../restaurant/presentation/widgets/ofiyat_navigation_decoration.dart';
 
 class StoreShell extends ConsumerWidget {
   const StoreShell({
@@ -31,6 +32,10 @@ class StoreShell extends ConsumerWidget {
       ref.listen(orderRealtimeProvider, (_, _) {});
     }
     final l10n = AppLocalizations.of(context);
+    final isOfiyat = storeType == StoreType.restaurant;
+    final selectedIconColor = isOfiyat
+        ? Theme.of(context).colorScheme.primary
+        : null;
     final cartQuantity =
         ref
             .watch(cartControllerProvider(storeType))
@@ -38,52 +43,70 @@ class StoreShell extends ConsumerWidget {
             ?.cart
             .totalQuantity ??
         0;
+    // Restoranda sevimlilar yo'q: branch saqlangan (indekslar barqaror),
+    // lekin pastki menyuda ko'rsatilmaydi.
+    final tabs = isOfiyat
+        ? const [StoreTab.catalog, StoreTab.cart, StoreTab.orders]
+        : StoreTab.values;
+    final current = tabs.indexOf(StoreTab.values[navigationShell.currentIndex]);
+    Widget cartBadge({required bool selected}) => Badge(
+      isLabelVisible: cartQuantity > 0,
+      label: Text(cartQuantity > 99 ? '99+' : '$cartQuantity'),
+      child: isOfiyat
+          ? OfiyatNavIcon.basket(color: selected ? selectedIconColor : null)
+          : Icon(selected ? Icons.shopping_bag : Icons.shopping_bag_outlined),
+    );
     return BackNavigationGuard(
       child: Scaffold(
         body: navigationShell,
         bottomNavigationBar: NavigationBar(
-          selectedIndex: navigationShell.currentIndex,
+          indicatorShape: isOfiyat ? const OfiyatNavIndicator() : null,
+          selectedIndex: current < 0 ? 0 : current,
           onDestinationSelected: (index) async {
-            final protected = index == 1 || index == 3;
+            final tab = tabs[index];
+            final protected =
+                tab == StoreTab.favorites || tab == StoreTab.orders;
             if (protected && !await requireAuthentication(context, ref)) {
               return;
             }
             if (!context.mounted) return;
-            goToStoreTab(context, storeType, StoreTab.values[index]);
+            goToStoreTab(context, storeType, tab);
           },
           destinations: [
-            NavigationDestination(
-              key: const ValueKey('store-nav-catalog'),
-              icon: const Icon(Icons.storefront_outlined),
-              selectedIcon: const Icon(Icons.storefront),
-              label: l10n.navProducts,
-            ),
-            NavigationDestination(
-              key: const ValueKey('store-nav-favorites'),
-              icon: const Icon(Icons.favorite_border),
-              selectedIcon: const Icon(Icons.favorite),
-              label: l10n.navFavorites,
-            ),
-            NavigationDestination(
-              key: const ValueKey('store-nav-cart'),
-              icon: Badge(
-                isLabelVisible: cartQuantity > 0,
-                label: Text(cartQuantity > 99 ? '99+' : '$cartQuantity'),
-                child: const Icon(Icons.shopping_bag_outlined),
-              ),
-              selectedIcon: Badge(
-                isLabelVisible: cartQuantity > 0,
-                label: Text(cartQuantity > 99 ? '99+' : '$cartQuantity'),
-                child: const Icon(Icons.shopping_bag),
-              ),
-              label: l10n.navCart,
-            ),
-            NavigationDestination(
-              key: const ValueKey('store-nav-orders'),
-              icon: const Icon(Icons.receipt_long_outlined),
-              selectedIcon: const Icon(Icons.receipt_long),
-              label: l10n.navOrders,
-            ),
+            for (final tab in tabs)
+              switch (tab) {
+                StoreTab.catalog => NavigationDestination(
+                  key: const ValueKey('store-nav-catalog'),
+                  icon: isOfiyat
+                      ? const OfiyatNavIcon.lagan()
+                      : const Icon(Icons.storefront_outlined),
+                  selectedIcon: isOfiyat
+                      ? OfiyatNavIcon.lagan(color: selectedIconColor)
+                      : const Icon(Icons.storefront),
+                  label: isOfiyat ? l10n.restaurantMenuTab : l10n.navProducts,
+                ),
+                StoreTab.favorites => NavigationDestination(
+                  key: const ValueKey('store-nav-favorites'),
+                  icon: const Icon(Icons.favorite_border),
+                  selectedIcon: const Icon(Icons.favorite),
+                  label: l10n.navFavorites,
+                ),
+                StoreTab.cart => NavigationDestination(
+                  key: const ValueKey('store-nav-cart'),
+                  icon: cartBadge(selected: false),
+                  selectedIcon: cartBadge(selected: true),
+                  label: l10n.navCart,
+                ),
+                StoreTab.orders => NavigationDestination(
+                  key: const ValueKey('store-nav-orders'),
+                  icon: const Icon(Icons.receipt_long_outlined),
+                  selectedIcon: Icon(
+                    Icons.receipt_long,
+                    color: selectedIconColor,
+                  ),
+                  label: l10n.navOrders,
+                ),
+              },
           ],
         ),
       ),
