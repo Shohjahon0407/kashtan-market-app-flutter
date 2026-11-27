@@ -9,6 +9,7 @@ import '../../../core/routing/routes.dart';
 import '../../../core/store_scope/store_type.dart';
 import '../../../core/ui/formatters/uzs.dart';
 import '../../../core/ui/theme/app_dimens.dart';
+import '../../../core/ui/widgets/marketplace_background.dart';
 import '../../../core/utils/debouncer.dart';
 import '../../../generated/l10n/app_localizations.dart';
 import '../../catalog/data/product_models.dart';
@@ -71,6 +72,7 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
     final state = ref.watch(searchControllerProvider);
 
     return Scaffold(
+      backgroundColor: MarketplaceSurface.canvas,
       body: SafeArea(
         child: Align(
           alignment: Alignment.topCenter,
@@ -151,7 +153,7 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
             ),
           ),
         ),
-      ),
+      ).withMarketplaceBackground(),
     );
   }
 }
@@ -254,7 +256,7 @@ class _SearchBody extends ConsumerWidget {
               itemCount: products.length,
               itemBuilder: (context, index) =>
                   _SearchProductTile(product: products[index]),
-              separatorBuilder: (_, _) => const SizedBox(height: 2),
+              separatorBuilder: (_, _) => const SizedBox(height: AppSpacing.sm),
             ),
           ),
         if (state.paginationFailure != null)
@@ -312,23 +314,35 @@ class _SearchProductTile extends StatelessWidget {
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
     return Material(
-      color: colors.surface,
-      shape: Border(bottom: BorderSide(color: colors.outlineVariant)),
+      color: MarketplaceSurface.browseTint,
+      elevation: MarketplaceSurface.elevation,
+      shadowColor: MarketplaceSurface.shadow,
+      shape: MarketplaceSurface.cardShape(),
+      clipBehavior: Clip.antiAlias,
       child: InkWell(
         onTap: () =>
             context.push(Routes.productDetail(storeType.wire, product.id)),
         child: Padding(
-          padding: const EdgeInsets.symmetric(vertical: AppSpacing.sm),
+          padding: const EdgeInsets.all(AppSpacing.sm),
           child: Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               SizedBox.square(
                 dimension: 62,
-                child: ProductImageView(imageUrl: product.imageUrl),
+                child: ClipRRect(
+                  borderRadius: BorderRadius.circular(AppRadius.sm),
+                  child: ProductImageView(
+                    imageUrl: product.imageUrl,
+                    fit: storeType == StoreType.household
+                        ? BoxFit.contain
+                        : BoxFit.cover,
+                  ),
+                ),
               ),
               const SizedBox(width: AppSpacing.sm),
               Expanded(
                 child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
                     Text(
                       product.name,
@@ -340,43 +354,36 @@ class _SearchProductTile extends StatelessWidget {
                     ),
                     const SizedBox(height: 3),
                     Text(
-                      _storeLabel(
-                        AppLocalizations.of(context),
-                        storeType,
-                      ).toUpperCase(),
+                      _storeLabel(AppLocalizations.of(context), storeType),
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: theme.textTheme.labelSmall?.copyWith(
                         color: colors.primary,
-                        fontSize: 8,
-                        fontWeight: FontWeight.w800,
-                        letterSpacing: 0.4,
+                        fontWeight: FontWeight.w600,
                       ),
                     ),
-                  ],
-                ),
-              ),
-              const SizedBox(width: AppSpacing.sm),
-              SizedBox(
-                width: 104,
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.end,
-                  children: [
-                    Text(
-                      Uzs.format(product.price),
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: theme.textTheme.labelMedium?.copyWith(
-                        fontWeight: FontWeight.w900,
+                    const SizedBox(height: AppSpacing.xs),
+                    Align(
+                      alignment: AlignmentDirectional.centerStart,
+                      child: FittedBox(
+                        fit: BoxFit.scaleDown,
+                        child: Text(
+                          Uzs.format(product.price),
+                          maxLines: 1,
+                          style: theme.textTheme.labelMedium?.copyWith(
+                            fontWeight: FontWeight.w800,
+                          ),
+                        ),
                       ),
                     ),
                     const SizedBox(height: AppSpacing.xs),
                     ProductCartControl(
                       product: product,
                       storeType: storeType,
-                      compact: true,
+                      large: true,
                       inReview: product.inReview,
                       iconOnlyWhenEmpty: true,
+                      cornerWhenEmpty: true,
                     ),
                   ],
                 ),

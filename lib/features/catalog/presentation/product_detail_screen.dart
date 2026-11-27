@@ -10,6 +10,7 @@ import '../../../core/routing/store_navigation.dart';
 import '../../../core/store_scope/store_type.dart';
 import '../../../core/ui/formatters/uzs.dart';
 import '../../../core/ui/theme/app_dimens.dart';
+import '../../../core/ui/widgets/marketplace_background.dart';
 import '../../../core/ui/widgets/smooth_press.dart';
 import '../../../generated/l10n/app_localizations.dart';
 import '../../cart/data/cart_models.dart';
@@ -138,23 +139,17 @@ class _ProductDetailScreenState extends ConsumerState<ProductDetailScreen>
     return ScaffoldMessenger(
       child: Scaffold(
         key: _detailScaffoldKey,
-        backgroundColor: widget.storeType == StoreType.meat
-            ? Colors.white
-            : null,
+        backgroundColor: MarketplaceSurface.canvas,
         appBar: AppBar(
-          backgroundColor: widget.storeType == StoreType.meat
-              ? Colors.white
-              : null,
-          surfaceTintColor: widget.storeType == StoreType.meat
-              ? Colors.transparent
-              : null,
+          backgroundColor: MarketplaceSurface.canvas,
+          surfaceTintColor: Colors.transparent,
           title: Text(
             widget.storeType == StoreType.meat
                 ? l10n.storeMeat
                 : l10n.catalogTitle,
           ),
         ),
-        body: switch (detail) {
+        body: (switch (detail) {
           AsyncData(:final value)
               when value.product.storeType != null &&
                   value.product.storeType != widget.storeType =>
@@ -171,7 +166,7 @@ class _ProductDetailScreenState extends ConsumerState<ProductDetailScreen>
                 ref.invalidate(productDetailProvider(widget.productId)),
           ),
           _ => const ProductDetailLoadingSkeleton(),
-        },
+        }).withMarketplaceBackground(storeType: widget.storeType),
         bottomNavigationBar:
             detail.value == null ||
                 (detail.value!.product.storeType != null &&

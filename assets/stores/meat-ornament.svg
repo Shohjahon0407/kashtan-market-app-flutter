@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="-180 -180 360 360">
+  <defs>
+    <g id="rosette">
+      <path d="M-45-108L-32-129L-13-132L0-151L13-132L32-129L45-108L30-89L13-91L0-74L-13-91L-30-89Z"/>
+      <path d="M-22-110L0-135L22-110L0-86ZM-8-110L0-119L8-110L0-101ZM-31-103L-22-111M31-103L22-111"/>
+      <circle cy="-158" r="3"/>
+    </g>
+  </defs>
+  <g fill="none" stroke="#EDDFE3" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M0-150L75-130L130-75L150 0L130 75L75 130L0 150L-75 130L-130 75L-150 0L-130-75L-75-130Z"/>
+    <use href="#rosette"/><use href="#rosette" transform="rotate(45)"/><use href="#rosette" transform="rotate(90)"/><use href="#rosette" transform="rotate(135)"/>
+    <use href="#rosette" transform="rotate(180)"/><use href="#rosette" transform="rotate(225)"/><use href="#rosette" transform="rotate(270)"/><use href="#rosette" transform="rotate(315)"/>
+    <path d="M0-59L20-48L42-42L48-20L59 0L48 20L42 42L20 48L0 59L-20 48L-42 42L-48 20L-59 0L-48-20L-42-42L-20-48Z"/>
+    <circle r="35"/><circle r="29"/>
+  </g>
+</svg>

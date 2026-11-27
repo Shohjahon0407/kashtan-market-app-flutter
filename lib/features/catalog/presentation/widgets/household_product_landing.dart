@@ -10,6 +10,7 @@ import '../../../../core/routing/store_navigation.dart';
 import '../../../../core/store_scope/store_type.dart';
 import '../../../../core/ui/formatters/uzs.dart';
 import '../../../../core/ui/theme/app_colors.dart';
+import '../../../../core/ui/widgets/marketplace_background.dart';
 import '../../../../generated/l10n/app_localizations.dart';
 import '../../../favorites/domain/favorites_controller.dart';
 import '../../data/product_models.dart';
@@ -244,11 +245,10 @@ class _MiniProductCard extends ConsumerWidget {
       productReportControllerProvider.select((s) => s.isReported(product.id)),
     );
     return Material(
-      color: Colors.white,
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(12),
-        side: const BorderSide(color: Color(0xFFE0E3E7)),
-      ),
+      color: MarketplaceSurface.browseTint,
+      elevation: MarketplaceSurface.elevation,
+      shadowColor: MarketplaceSurface.shadow,
+      shape: MarketplaceSurface.cardShape(),
       clipBehavior: Clip.antiAlias,
       child: InkWell(
         key: ValueKey('household-preview-${product.id}'),

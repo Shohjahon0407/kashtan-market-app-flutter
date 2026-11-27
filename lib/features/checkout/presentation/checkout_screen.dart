@@ -11,6 +11,7 @@ import '../../../core/store_scope/store_type.dart';
 import '../../../core/ui/formatters/uzs.dart';
 import '../../../core/ui/theme/app_colors.dart';
 import '../../../core/ui/theme/app_dimens.dart';
+import '../../../core/ui/widgets/marketplace_background.dart';
 import '../../../generated/l10n/app_localizations.dart';
 import '../../auth/domain/uzbek_phone.dart';
 import '../../cart/data/cart_models.dart';
@@ -110,165 +111,194 @@ class _CheckoutScreenState extends ConsumerState<CheckoutScreen>
     return ScaffoldMessenger(
       key: checkoutMessengerKey,
       child: Scaffold(
+        backgroundColor: MarketplaceSurface.canvas,
         appBar: _checkoutAppBar(l10n, cart: cart),
-        body: pending && cart == null
-            ? const Center(child: CircularProgressIndicator())
-            : ListView(
-                key: const ValueKey('checkout-content'),
-                padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
-                children: [
-                  if (pending) ...[
-                    const LinearProgressIndicator(
-                      key: ValueKey('checkout-revalidating'),
-                    ),
-                    const SizedBox(height: 14),
-                  ],
-                  if (failure != null ||
-                      addressesAsync.hasError ||
-                      (pickup && branches.hasError)) ...[
-                    _CheckoutPanel(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
+        body:
+            (pending && cart == null
+                    ? const Center(child: CircularProgressIndicator())
+                    : ListView(
+                        key: const ValueKey('checkout-content'),
+                        padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
                         children: [
-                          Text(failure?.localize(l10n) ?? l10n.errorUnknown),
-                          const SizedBox(height: 8),
-                          TextButton.icon(
-                            key: const ValueKey('checkout-retry'),
-                            onPressed: pending
+                          if (pending) ...[
+                            const LinearProgressIndicator(
+                              key: ValueKey('checkout-revalidating'),
+                            ),
+                            const SizedBox(height: 14),
+                          ],
+                          if (failure != null ||
+                              addressesAsync.hasError ||
+                              (pickup && branches.hasError)) ...[
+                            _CheckoutPanel(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(
+                                    failure?.localize(l10n) ??
+                                        l10n.errorUnknown,
+                                  ),
+                                  const SizedBox(height: 8),
+                                  TextButton.icon(
+                                    key: const ValueKey('checkout-retry'),
+                                    onPressed: pending
+                                        ? null
+                                        : () {
+                                            if (pickup &&
+                                                storeIds.length == 1) {
+                                              ref.invalidate(
+                                                storeBranchesProvider(
+                                                  storeIds.single,
+                                                ),
+                                              );
+                                            }
+                                            unawaited(prepareCheckout());
+                                          },
+                                    icon: const Icon(Icons.refresh),
+                                    label: Text(l10n.commonRetry),
+                                  ),
+                                ],
+                              ),
+                            ),
+                            const SizedBox(height: 14),
+                          ],
+                          _ReceiveMethodPanel(
+                            fulfillment: draft.fulfillment,
+                            pickupAllowed:
+                                cart != null &&
+                                CheckoutRules.pickupAllowed(cart),
+                            pickupVisible: showPickup,
+                            deliveryFee: quote?.deliveryPrice,
+                            enabled: !checkout.isSubmitting,
+                            onChanged: (value) {
+                              ref
+                                  .read(
+                                    orderDraftProvider(
+                                      widget.storeType,
+                                    ).notifier,
+                                  )
+                                  .setFulfillment(value);
+                              if (value == FulfillmentType.delivery) {
+                                unawaited(prepareCheckout());
+                              }
+                            },
+                            location: pickup
+                                ? _LocationRow(
+                                    key: const ValueKey('checkout-location'),
+                                    icon: Icons.storefront_rounded,
+                                    caption: l10n.checkoutPickupStoreLabel,
+                                    title:
+                                        branch?.name ??
+                                        l10n.checkoutSelectBranch,
+                                    subtitle: branch?.address,
+                                    status: branches.isLoading
+                                        ? l10n.checkoutQuoteCalculating
+                                        : null,
+                                  )
+                                : _LocationRow(
+                                    key: const ValueKey('checkout-location'),
+                                    icon: Icons.local_shipping_rounded,
+                                    caption: l10n.checkoutDeliveryAddressLabel,
+                                    title:
+                                        selected?.formattedAddress
+                                                .trim()
+                                                .isNotEmpty ==
+                                            true
+                                        ? selected!.formattedAddress
+                                        : selected?.displayTitle(l10n) ??
+                                              l10n.checkoutSelectAddress,
+                                    subtitle:
+                                        selected != null &&
+                                            selected.formattedAddress
+                                                .trim()
+                                                .isNotEmpty
+                                        ? selected.displayTitle(l10n)
+                                        : null,
+                                    status: draft.estimating
+                                        ? l10n.checkoutQuoteCalculating
+                                        : null,
+                                    error:
+                                        selected != null &&
+                                            !draft.estimating &&
+                                            !pending &&
+                                            quote == null
+                                        ? quoteError(draft.estimate, l10n)
+                                        : null,
+                                  ),
+                            actionLabel: pickup || selected != null
+                                ? l10n.checkoutChangeOther
+                                : l10n.checkoutChooseAddressAction,
+                            onAction: checkout.isSubmitting
                                 ? null
-                                : () {
-                                    if (pickup && storeIds.length == 1) {
-                                      ref.invalidate(
-                                        storeBranchesProvider(storeIds.single),
-                                      );
-                                    }
-                                    unawaited(prepareCheckout());
-                                  },
-                            icon: const Icon(Icons.refresh),
-                            label: Text(l10n.commonRetry),
+                                : pickup
+                                ? () => choosePickupBranch(
+                                    eligible,
+                                    branches.hasError,
+                                  )
+                                : () => unawaited(chooseAddress()),
+                            mixedStoreHint:
+                                cart != null &&
+                                    !CheckoutRules.pickupAllowed(cart)
+                                ? l10n.checkoutMixedStorePickup
+                                : null,
                           ),
+                          const SizedBox(height: 14),
+                          _RecipientPanel(
+                            name: draft.recipientName ?? profileName(),
+                            phone: draft.recipientPhone ?? profilePhone(),
+                            onTap: checkout.isSubmitting ? null : editRecipient,
+                          ),
+                          const SizedBox(height: 14),
+                          if (cart != null && cart.items.isNotEmpty) ...[
+                            _DeliveryTimePanel(
+                              cart: cart,
+                              pickup: pickup,
+                              onOpen: () => _showReceipt(cart),
+                            ),
+                            const SizedBox(height: 14),
+                          ],
+                          _CheckoutPanel(
+                            key: const ValueKey('checkout-payment-panel'),
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                _SectionTitle(text: l10n.checkoutPaymentType),
+                                const SizedBox(height: 12),
+                                _PaymentMethodSelector(
+                                  storeType: widget.storeType,
+                                  selected: draft.paymentMethod,
+                                  fulfillment: draft.fulfillment,
+                                  onChanged: (method) => ref
+                                      .read(
+                                        orderDraftProvider(
+                                          widget.storeType,
+                                        ).notifier,
+                                      )
+                                      .setPaymentMethod(method),
+                                ),
+                              ],
+                            ),
+                          ),
+                          const SizedBox(height: 14),
+                          _CheckoutNoteCard(
+                            controller: checkoutNoteController,
+                            maxLength: CheckoutFlow.noteMaxLength,
+                            storeType: widget.storeType,
+                          ),
+                          if (cart != null) ...[
+                            const SizedBox(height: 14),
+                            _SummaryCard(
+                              cart: cart,
+                              estimate: quote,
+                              fulfillment: draft.fulfillment,
+                              total: total,
+                            ),
+                          ],
                         ],
-                      ),
-                    ),
-                    const SizedBox(height: 14),
-                  ],
-                  _ReceiveMethodPanel(
-                    fulfillment: draft.fulfillment,
-                    pickupAllowed:
-                        cart != null && CheckoutRules.pickupAllowed(cart),
-                    pickupVisible: showPickup,
-                    deliveryFee: quote?.deliveryPrice,
-                    enabled: !checkout.isSubmitting,
-                    onChanged: (value) {
-                      ref
-                          .read(orderDraftProvider(widget.storeType).notifier)
-                          .setFulfillment(value);
-                      if (value == FulfillmentType.delivery) {
-                        unawaited(prepareCheckout());
-                      }
-                    },
-                    location: pickup
-                        ? _LocationRow(
-                            key: const ValueKey('checkout-location'),
-                            icon: Icons.storefront_rounded,
-                            caption: l10n.checkoutPickupStoreLabel,
-                            title: branch?.name ?? l10n.checkoutSelectBranch,
-                            subtitle: branch?.address,
-                            status: branches.isLoading
-                                ? l10n.checkoutQuoteCalculating
-                                : null,
-                          )
-                        : _LocationRow(
-                            key: const ValueKey('checkout-location'),
-                            icon: Icons.local_shipping_rounded,
-                            caption: l10n.checkoutDeliveryAddressLabel,
-                            title:
-                                selected?.formattedAddress.trim().isNotEmpty ==
-                                    true
-                                ? selected!.formattedAddress
-                                : selected?.displayTitle(l10n) ??
-                                      l10n.checkoutSelectAddress,
-                            subtitle:
-                                selected != null &&
-                                    selected.formattedAddress.trim().isNotEmpty
-                                ? selected.displayTitle(l10n)
-                                : null,
-                            status: draft.estimating
-                                ? l10n.checkoutQuoteCalculating
-                                : null,
-                            error:
-                                selected != null &&
-                                    !draft.estimating &&
-                                    !pending &&
-                                    quote == null
-                                ? quoteError(draft.estimate, l10n)
-                                : null,
-                          ),
-                    actionLabel: pickup || selected != null
-                        ? l10n.checkoutChangeOther
-                        : l10n.checkoutChooseAddressAction,
-                    onAction: checkout.isSubmitting
-                        ? null
-                        : pickup
-                        ? () => choosePickupBranch(eligible, branches.hasError)
-                        : () => unawaited(chooseAddress()),
-                    mixedStoreHint:
-                        cart != null && !CheckoutRules.pickupAllowed(cart)
-                        ? l10n.checkoutMixedStorePickup
-                        : null,
-                  ),
-                  const SizedBox(height: 14),
-                  _RecipientPanel(
-                    name: draft.recipientName ?? profileName(),
-                    phone: draft.recipientPhone ?? profilePhone(),
-                    onTap: checkout.isSubmitting ? null : editRecipient,
-                  ),
-                  const SizedBox(height: 14),
-                  if (cart != null && cart.items.isNotEmpty) ...[
-                    _DeliveryTimePanel(
-                      cart: cart,
-                      pickup: pickup,
-                      onOpen: () => _showReceipt(cart),
-                    ),
-                    const SizedBox(height: 14),
-                  ],
-                  _CheckoutPanel(
-                    key: const ValueKey('checkout-payment-panel'),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        _SectionTitle(text: l10n.checkoutPaymentType),
-                        const SizedBox(height: 12),
-                        _PaymentMethodSelector(
-                          storeType: widget.storeType,
-                          selected: draft.paymentMethod,
-                          fulfillment: draft.fulfillment,
-                          onChanged: (method) => ref
-                              .read(
-                                orderDraftProvider(widget.storeType).notifier,
-                              )
-                              .setPaymentMethod(method),
-                        ),
-                      ],
-                    ),
-                  ),
-                  const SizedBox(height: 14),
-                  _CheckoutNoteCard(
-                    controller: checkoutNoteController,
-                    maxLength: CheckoutFlow.noteMaxLength,
-                    storeType: widget.storeType,
-                  ),
-                  if (cart != null) ...[
-                    const SizedBox(height: 14),
-                    _SummaryCard(
-                      cart: cart,
-                      estimate: quote,
-                      fulfillment: draft.fulfillment,
-                      total: total,
-                    ),
-                  ],
-                ],
-              ),
+                      ))
+                .withMarketplaceBackground(
+                  storeType: widget.storeType,
+                  quiet: true,
+                ),
         bottomNavigationBar: _CheckoutBottomBar(
           minimum: cart == null || pickup
               ? null
@@ -325,6 +355,7 @@ class _CheckoutScreenState extends ConsumerState<CheckoutScreen>
     return ScaffoldMessenger(
       key: checkoutMessengerKey,
       child: Scaffold(
+        backgroundColor: MarketplaceSurface.canvas,
         appBar: _checkoutAppBar(l10n, cart: cart),
         body: ListView(
           key: ValueKey('${widget.storeType.wire}-checkout-content'),
@@ -467,7 +498,7 @@ class _CheckoutScreenState extends ConsumerState<CheckoutScreen>
               ),
             ],
           ],
-        ),
+        ).withMarketplaceBackground(storeType: widget.storeType, quiet: true),
         bottomNavigationBar: _CheckoutBottomBar(
           minimum: cart == null || pickup
               ? null
@@ -553,6 +584,7 @@ class _CheckoutScreenState extends ConsumerState<CheckoutScreen>
             .clamp(68.0, 220.0);
     painter.dispose();
     return AppBar(
+      backgroundColor: MarketplaceSurface.canvas,
       toolbarHeight: height,
       centerTitle: true,
       leading: IconButton(

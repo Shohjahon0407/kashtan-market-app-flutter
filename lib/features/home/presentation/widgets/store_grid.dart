@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import '../../../../core/store_scope/store_type.dart';
 import '../../../../core/ui/theme/app_dimens.dart';
 import '../../../../core/ui/theme/contrast.dart';
+import '../../../../core/ui/widgets/marketplace_background.dart';
 import '../../data/home_models.dart';
 
 /// Backend tartibidagi ixcham, ikki ustunli do'kon kartalari.
@@ -157,10 +158,10 @@ class _HomeStoreCard extends StatelessWidget {
       button: true,
       child: Material(
         color: colors.surface,
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(AppRadius.md),
-          side: BorderSide(color: colors.outlineVariant),
-        ),
+        elevation: MarketplaceSurface.elevation,
+        shadowColor: MarketplaceSurface.shadow,
+        surfaceTintColor: Colors.transparent,
+        shape: MarketplaceSurface.cardShape(),
         clipBehavior: Clip.antiAlias,
         child: InkWell(
           onTap: onTap,

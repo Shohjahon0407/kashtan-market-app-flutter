@@ -8,6 +8,7 @@ import '../../../../core/store_scope/store_type.dart';
 import '../../../../core/ui/formatters/uzs.dart';
 import '../../../../core/ui/theme/app_buttons.dart';
 import '../../../../core/ui/theme/app_dimens.dart';
+import '../../../../core/ui/widgets/marketplace_background.dart';
 import '../../../../core/ui/widgets/smooth_press.dart';
 import '../../../../generated/l10n/app_localizations.dart';
 import '../../../cart/data/cart_models.dart';
@@ -24,6 +25,7 @@ class ProductCard extends ConsumerWidget {
     required this.storeType,
     this.compact = false,
     this.catalogStyle = false,
+    this.browsingLayout = false,
     this.onTap,
     super.key,
   });
@@ -32,7 +34,29 @@ class ProductCard extends ConsumerWidget {
   final StoreType storeType;
   final bool compact;
   final bool catalogStyle;
+  final bool browsingLayout;
   final VoidCallback? onTap;
+
+  /// Leaves a stable 48dp action row without taking height from the photo
+  /// when two scaled title lines or a fallback category heading are needed.
+  static SliverGridDelegateWithFixedCrossAxisCount browsingGrid(
+    BuildContext context, {
+    required double width,
+    required double spacing,
+    bool hasCategoryHeading = false,
+  }) {
+    final scale = MediaQuery.textScalerOf(context);
+    final columns = (width - spacing) / 2 >= 120 ? 2 : 1;
+    final tileWidth = (width - spacing * (columns - 1)) / columns;
+    final caption = scale.scale(15) * 2.4 + scale.scale(13) * 1.2 + 49 + 16 + 8;
+    final heading = hasCategoryHeading ? scale.scale(12) * 2.5 + 5 : 0.0;
+    return SliverGridDelegateWithFixedCrossAxisCount(
+      crossAxisCount: columns,
+      crossAxisSpacing: spacing,
+      mainAxisSpacing: spacing,
+      mainAxisExtent: (tileWidth * .84 + caption + heading).ceilToDouble(),
+    );
+  }
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -74,6 +98,7 @@ class ProductCard extends ConsumerWidget {
         product.storeType != StoreType.restaurant;
 
     return Card(
+      color: browsingLayout ? MarketplaceSurface.browseTint : null,
       clipBehavior: Clip.antiAlias,
       margin: EdgeInsets.zero,
       child: InkWell(
@@ -266,7 +291,9 @@ class ProductCard extends ConsumerWidget {
             ),
             Padding(
               padding: EdgeInsets.all(
-                compact || catalogStyle ? AppSpacing.sm : AppSpacing.md,
+                compact || catalogStyle || browsingLayout
+                    ? AppSpacing.sm
+                    : AppSpacing.md,
               ),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
@@ -276,13 +303,38 @@ class ProductCard extends ConsumerWidget {
                     maxLines: 2,
                     overflow: TextOverflow.ellipsis,
                     style:
-                        (compact || catalogStyle
+                        (compact || catalogStyle || browsingLayout
                                 ? theme.textTheme.labelLarge
                                 : theme.textTheme.bodyMedium)
                             ?.copyWith(fontWeight: FontWeight.w700),
                   ),
                   SizedBox(height: compact || catalogStyle ? 3 : AppSpacing.xs),
-                  if (catalogStyle)
+                  if (browsingLayout) ...[
+                    Align(
+                      alignment: AlignmentDirectional.centerStart,
+                      child: FittedBox(
+                        fit: BoxFit.scaleDown,
+                        child: Text(
+                          Uzs.format(product.price),
+                          key: ValueKey('browse-price-${product.id}'),
+                          maxLines: 1,
+                          style: theme.textTheme.labelMedium?.copyWith(
+                            color: theme.colorScheme.primary,
+                            fontWeight: FontWeight.w800,
+                          ),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(height: AppSpacing.xs),
+                    ProductCartControl(
+                      product: product,
+                      storeType: storeType,
+                      inReview: inReview,
+                      iconOnlyWhenEmpty: true,
+                      large: true,
+                      cornerWhenEmpty: true,
+                    ),
+                  ] else if (catalogStyle)
                     Row(
                       crossAxisAlignment: CrossAxisAlignment.end,
                       children: [
@@ -702,6 +754,9 @@ class _SmallStepButton extends StatelessWidget {
     enabled: onPressed != null,
     child: IconButton(
       onPressed: onPressed,
+      tooltip: icon == Icons.add
+          ? AppLocalizations.of(context).cartIncreaseQuantity
+          : AppLocalizations.of(context).cartDecreaseQuantity,
       icon: Icon(icon, size: 18),
       visualDensity: VisualDensity.compact,
       constraints: const BoxConstraints.expand(),

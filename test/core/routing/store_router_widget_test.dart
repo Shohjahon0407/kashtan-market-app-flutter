@@ -10,6 +10,7 @@ import 'package:beshkashtan_customer/core/routing/routes.dart';
 import 'package:beshkashtan_customer/core/storage/prefs_store.dart';
 import 'package:beshkashtan_customer/core/storage/secure_token_store.dart';
 import 'package:beshkashtan_customer/core/store_scope/store_type.dart';
+import 'package:beshkashtan_customer/core/ui/widgets/marketplace_background.dart';
 import 'package:beshkashtan_customer/features/app_update/presentation/update_navigation_gate.dart';
 import 'package:beshkashtan_customer/features/auth/data/auth_api.dart';
 import 'package:beshkashtan_customer/features/auth/data/auth_models.dart';
@@ -47,6 +48,7 @@ import 'package:beshkashtan_customer/features/store/data/store_api.dart';
 import 'package:beshkashtan_customer/features/store/data/store_models.dart';
 import 'package:beshkashtan_customer/features/store/domain/store_landing_controller.dart';
 import 'package:beshkashtan_customer/features/store/presentation/unsupported_store_screen.dart';
+import 'package:beshkashtan_customer/features/store/presentation/widgets/marketplace_store_icon.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -408,19 +410,23 @@ void main() {
       router.go(Routes.storeCatalog(type.wire));
       await tester.pumpAndSettle();
       final navbar = find.byType(NavigationBar);
-      expect(find.byType(OfiyatNavIcon), findsNothing);
+      expect(find.byType(OfiyatNavIcon), findsOneWidget);
       expect(
-        find.descendant(of: navbar, matching: find.byIcon(Icons.storefront)),
-        findsOneWidget,
+        tester
+            .widget<MarketplaceStoreIcon>(find.byType(MarketplaceStoreIcon))
+            .storeType,
+        type,
       );
       expect(
-        find.descendant(
-          of: navbar,
-          matching: find.byIcon(Icons.shopping_bag_outlined),
-        ),
-        findsOneWidget,
+        tester.widget<NavigationBar>(navbar).indicatorShape,
+        isA<OfiyatNavIndicator>(),
       );
-      expect(tester.widget<NavigationBar>(navbar).indicatorShape, isNull);
+      expect(
+        tester
+            .widget<MarketplaceBackground>(find.byType(MarketplaceBackground))
+            .storeType,
+        type,
+      );
       expect(
         tester.widget<CatalogScreen>(find.byType(CatalogScreen)).storeType,
         type,

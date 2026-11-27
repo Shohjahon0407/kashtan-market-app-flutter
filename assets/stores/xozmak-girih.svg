@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="-180 -180 360 360">
+  <defs>
+    <path id="star" d="M0-151L41-99L107-107L99-41L151 0L99 41L107 107L41 99L0 151L-41 99L-107 107L-99 41L-151 0L-99-41L-107-107L-41-99Z"/>
+    <g id="link">
+      <path d="M-41-99L0-76L41-99M-45-108L0-84L45-108M0-151V-76M-24-123H24M0-54L15-37L0-20L-15-37Z"/>
+      <path d="M-20-138L0-163L20-138"/>
+    </g>
+  </defs>
+  <g fill="none" stroke="#DDE5EF" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+    <use href="#star"/><use href="#star" transform="scale(.92)"/><use href="#star" transform="scale(.51)"/>
+    <use href="#link"/><use href="#link" transform="rotate(45)"/><use href="#link" transform="rotate(90)"/><use href="#link" transform="rotate(135)"/>
+    <use href="#link" transform="rotate(180)"/><use href="#link" transform="rotate(225)"/><use href="#link" transform="rotate(270)"/><use href="#link" transform="rotate(315)"/>
+    <path d="M-22-22H22V22H-22ZM0-31L31 0L0 31L-31 0Z"/>
+  </g>
+</svg>

@@ -8,6 +8,7 @@ import '../../../core/routing/routes.dart';
 import '../../../generated/l10n/app_localizations.dart';
 import '../../checkout/domain/checkout_controller.dart';
 import '../../orders/domain/orders_controller.dart';
+import '../../restaurant/presentation/widgets/ofiyat_navigation_decoration.dart';
 import '../domain/home_tab_controller.dart';
 
 /// Bosh sahifa qobig'i: Asosiy | Videolar | Do'konlar | Buyurtmalar.
@@ -69,6 +70,7 @@ class _HomeShellState extends ConsumerState<HomeShell> {
           ],
         ),
         bottomNavigationBar: NavigationBar(
+          indicatorShape: const OfiyatNavIndicator(),
           selectedIndex: index,
           onDestinationSelected: (target) async {
             if (target == HomeTab.orders.index &&

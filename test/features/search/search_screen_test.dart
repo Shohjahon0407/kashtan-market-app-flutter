@@ -92,7 +92,7 @@ void main() {
 
       expect(find.text('NATIJALAR 1'), findsOneWidget);
       expect(find.text('Mol go‘shti marinovka, 1 kg'), findsOneWidget);
-      expect(find.text('SHASHLIK'), findsOneWidget);
+      expect(find.text('Shashlik'), findsOneWidget);
       expect(find.text("89\u00a0000 so'm"), findsOneWidget);
       expect(
         find.byKey(const ValueKey('product-card-buy-product-1')),

@@ -11,6 +11,7 @@ import '../../auth/domain/auth_controller.dart';
 import '../../cart/domain/cart_controller.dart';
 import '../../orders/domain/order_realtime_controller.dart';
 import '../../restaurant/presentation/widgets/ofiyat_navigation_decoration.dart';
+import 'widgets/marketplace_store_icon.dart';
 
 class StoreShell extends ConsumerWidget {
   const StoreShell({
@@ -33,9 +34,7 @@ class StoreShell extends ConsumerWidget {
     }
     final l10n = AppLocalizations.of(context);
     final isOfiyat = storeType == StoreType.restaurant;
-    final selectedIconColor = isOfiyat
-        ? Theme.of(context).colorScheme.primary
-        : null;
+    final selectedIconColor = Theme.of(context).colorScheme.primary;
     final cartQuantity =
         ref
             .watch(cartControllerProvider(storeType))
@@ -52,15 +51,13 @@ class StoreShell extends ConsumerWidget {
     Widget cartBadge({required bool selected}) => Badge(
       isLabelVisible: cartQuantity > 0,
       label: Text(cartQuantity > 99 ? '99+' : '$cartQuantity'),
-      child: isOfiyat
-          ? OfiyatNavIcon.basket(color: selected ? selectedIconColor : null)
-          : Icon(selected ? Icons.shopping_bag : Icons.shopping_bag_outlined),
+      child: OfiyatNavIcon.basket(color: selected ? selectedIconColor : null),
     );
     return BackNavigationGuard(
       child: Scaffold(
         body: navigationShell,
         bottomNavigationBar: NavigationBar(
-          indicatorShape: isOfiyat ? const OfiyatNavIndicator() : null,
+          indicatorShape: const OfiyatNavIndicator(),
           selectedIndex: current < 0 ? 0 : current,
           onDestinationSelected: (index) async {
             final tab = tabs[index];
@@ -79,10 +76,13 @@ class StoreShell extends ConsumerWidget {
                   key: const ValueKey('store-nav-catalog'),
                   icon: isOfiyat
                       ? const OfiyatNavIcon.lagan()
-                      : const Icon(Icons.storefront_outlined),
+                      : MarketplaceStoreIcon(storeType: storeType),
                   selectedIcon: isOfiyat
                       ? OfiyatNavIcon.lagan(color: selectedIconColor)
-                      : const Icon(Icons.storefront),
+                      : MarketplaceStoreIcon(
+                          storeType: storeType,
+                          color: selectedIconColor,
+                        ),
                   label: isOfiyat ? l10n.restaurantMenuTab : l10n.navProducts,
                 ),
                 StoreTab.favorites => NavigationDestination(

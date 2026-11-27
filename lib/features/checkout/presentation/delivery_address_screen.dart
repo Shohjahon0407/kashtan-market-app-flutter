@@ -11,7 +11,7 @@ import '../../../core/routing/back_navigation.dart';
 import '../../../core/routing/routes.dart';
 import '../../../core/store_scope/store_type.dart';
 import '../../../core/ui/formatters/uzs.dart';
-import '../../../core/ui/widgets/ofiyat_background.dart';
+import '../../../core/ui/widgets/marketplace_background.dart';
 import '../../../generated/l10n/app_localizations.dart';
 import '../../cart/domain/cart_controller.dart';
 import '../../store/presentation/widgets/store_state_views.dart';
@@ -356,9 +356,9 @@ class _DeliveryAddressScreenState extends ConsumerState<DeliveryAddressScreen>
         : selectCoveragePreview(coverage.value ?? const [], deliveryPoint);
 
     return Scaffold(
-      backgroundColor: OfiyatBackground.colorFor(widget.storeType),
+      backgroundColor: MarketplaceSurface.canvas,
       appBar: AppBar(
-        backgroundColor: OfiyatBackground.colorFor(widget.storeType),
+        backgroundColor: MarketplaceSurface.canvas,
         toolbarHeight:
             MediaQuery.sizeOf(context).width < 500 &&
                 MediaQuery.textScalerOf(context).scale(20) > 26
@@ -579,7 +579,10 @@ class _DeliveryAddressScreenState extends ConsumerState<DeliveryAddressScreen>
                 ),
             ],
           );
-          return OfiyatBackground.forStore(widget.storeType, child: content);
+          return content.withMarketplaceBackground(
+            storeType: widget.storeType,
+            quiet: true,
+          );
         },
       ),
     );
@@ -644,22 +647,17 @@ class _DeliveryAddressScreenState extends ConsumerState<DeliveryAddressScreen>
     bool selected,
     AppLocalizations l10n,
   ) {
-    final isOfiyat = widget.storeType == StoreType.restaurant;
     return Semantics(
       selected: selected,
       inMutuallyExclusiveGroup: true,
       child: Material(
         color: Colors.white,
-        elevation: isOfiyat ? OfiyatBackground.cardElevation : 0,
-        shadowColor: isOfiyat ? OfiyatBackground.cardShadow : null,
+        elevation: MarketplaceSurface.elevation,
+        shadowColor: MarketplaceSurface.shadow,
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(18),
           side: BorderSide(
-            color: selected
-                ? _green
-                : isOfiyat
-                ? OfiyatBackground.cardOutline
-                : const Color(0xFFE1E7ED),
+            color: selected ? _green : MarketplaceSurface.outline,
             width: selected ? 1.6 : 1,
           ),
         ),

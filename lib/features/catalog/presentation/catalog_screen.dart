@@ -12,6 +12,7 @@ import '../../../core/routing/store_navigation.dart';
 import '../../../core/store_scope/store_type.dart';
 import '../../../core/ui/theme/app_dimens.dart';
 import '../../../core/ui/theme/contrast.dart';
+import '../../../core/ui/widgets/marketplace_background.dart';
 import '../../../core/utils/debouncer.dart';
 import '../../../generated/l10n/app_localizations.dart';
 import '../../cart/data/cart_models.dart';
@@ -154,55 +155,63 @@ class _CatalogScreenState extends ConsumerState<CatalogScreen> {
         AppSpacing.screenH,
         0,
       ),
-      sliver: SliverGrid(
-        gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-          crossAxisCount: _gridColumns,
-          crossAxisSpacing: AppSpacing.sm,
-          mainAxisSpacing: AppSpacing.sm,
-          childAspectRatio: 0.70,
-        ),
-        delegate: SliverChildBuilderDelegate((context, index) {
-          final product = items[start + index];
-          final otherCategory =
-              _isHouseholdCategory &&
-              ref
-                      .read(catalogControllerProvider(widget.storeType))
-                      .value
-                      ?.searchFallback ==
-                  true &&
-              product.category != null &&
-              product.category!.id != widget.initialCategoryId;
-          final card = ProductCard(
-            product: product,
-            storeType: widget.storeType,
-            catalogStyle: true,
-            onTap: otherCategory
-                ? () => context.push(
-                    Routes.storeCategoryProducts(
-                      widget.storeType.wire,
-                      product.category!.id,
-                      query: _searchController.text.trim(),
-                    ),
-                  )
-                : null,
-          );
-          if (!otherCategory) return card;
-          return Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Padding(
-                padding: const EdgeInsets.only(bottom: 5),
-                child: Text(
-                  product.category!.name,
-                  maxLines: 2,
-                  overflow: TextOverflow.ellipsis,
-                  style: Theme.of(context).textTheme.labelSmall,
+      sliver: SliverLayoutBuilder(
+        builder: (context, constraints) => SliverGrid(
+          gridDelegate: ProductCard.browsingGrid(
+            context,
+            width: constraints.crossAxisExtent,
+            spacing: AppSpacing.sm,
+            hasCategoryHeading:
+                _isHouseholdCategory &&
+                ref
+                        .read(catalogControllerProvider(widget.storeType))
+                        .value
+                        ?.searchFallback ==
+                    true,
+          ),
+          delegate: SliverChildBuilderDelegate((context, index) {
+            final product = items[start + index];
+            final otherCategory =
+                _isHouseholdCategory &&
+                ref
+                        .read(catalogControllerProvider(widget.storeType))
+                        .value
+                        ?.searchFallback ==
+                    true &&
+                product.category != null &&
+                product.category!.id != widget.initialCategoryId;
+            final card = ProductCard(
+              product: product,
+              storeType: widget.storeType,
+              browsingLayout: true,
+              onTap: otherCategory
+                  ? () => context.push(
+                      Routes.storeCategoryProducts(
+                        widget.storeType.wire,
+                        product.category!.id,
+                        query: _searchController.text.trim(),
+                      ),
+                    )
+                  : null,
+            );
+            if (!otherCategory) return card;
+            return Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 5),
+                  child: Text(
+                    product.category!.name,
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    style: Theme.of(context).textTheme.labelSmall,
+                  ),
                 ),
-              ),
-              Expanded(child: card),
-            ],
-          );
-        }, childCount: end - start),
+                Expanded(child: card),
+              ],
+            );
+          }, childCount: end - start),
+        ),
       ),
     );
   }
@@ -494,6 +503,7 @@ class _CatalogScreenState extends ConsumerState<CatalogScreen> {
     // "SAVAT" panelini to'sib qo'yardi.
     return ScaffoldMessenger(
       child: Scaffold(
+        backgroundColor: MarketplaceSurface.canvas,
         body: _revealBoundary(
           catalog.value,
           RefreshIndicator(
@@ -518,6 +528,8 @@ class _CatalogScreenState extends ConsumerState<CatalogScreen> {
               slivers: [
                 SliverAppBar(
                   pinned: true,
+                  backgroundColor: MarketplaceSurface.canvas,
+                  surfaceTintColor: Colors.transparent,
                   leading: IconButton(
                     tooltip: MaterialLocalizations.of(
                       context,
@@ -677,7 +689,7 @@ class _CatalogScreenState extends ConsumerState<CatalogScreen> {
               ],
             ),
           ),
-        ),
+        ).withMarketplaceBackground(storeType: widget.storeType),
         bottomNavigationBar: cartQuantity == 0
             ? null
             : ShashlikCartBar(
@@ -794,7 +806,7 @@ class _CatalogScreenState extends ConsumerState<CatalogScreen> {
             _ => const MeatCatalogSkeleton(),
           },
         ),
-      ),
+      ).withMarketplaceBackground(storeType: widget.storeType),
       bottomNavigationBar: ShashlikCartBar(
         storeType: widget.storeType,
         quantity: cartQuantity,
@@ -912,7 +924,7 @@ class _CatalogScreenState extends ConsumerState<CatalogScreen> {
             ),
           ),
         ],
-      ),
+      ).withMarketplaceBackground(storeType: widget.storeType),
       bottomNavigationBar: ShashlikCartBar(
         storeType: widget.storeType,
         quantity: cartQuantity,
@@ -1029,7 +1041,7 @@ class _CatalogScreenState extends ConsumerState<CatalogScreen> {
               },
             ],
           ),
-        ),
+        ).withMarketplaceBackground(storeType: widget.storeType),
         bottomNavigationBar: ShashlikCartBar(
           key: ValueKey('${widget.storeType.wire}-cart-bar'),
           storeType: widget.storeType,

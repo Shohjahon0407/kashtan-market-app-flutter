@@ -7,6 +7,7 @@ import '../../../core/network/api_failure.dart';
 import '../../../core/routing/back_navigation.dart';
 import '../../../core/routing/routes.dart';
 import '../../../core/store_scope/store_type.dart';
+import '../../../core/ui/widgets/marketplace_background.dart';
 import '../../../generated/l10n/app_localizations.dart';
 import '../../store/domain/store_landing_controller.dart';
 import '../../store/presentation/widgets/store_state_views.dart';
@@ -156,12 +157,9 @@ class _HouseholdCategoriesScreenState
                                 padding: const EdgeInsets.only(bottom: 6),
                                 child: Material(
                                   color: Colors.white,
-                                  shape: RoundedRectangleBorder(
-                                    borderRadius: BorderRadius.circular(12),
-                                    side: const BorderSide(
-                                      color: Color(0xFFDDE1E5),
-                                    ),
-                                  ),
+                                  elevation: MarketplaceSurface.elevation,
+                                  shadowColor: MarketplaceSurface.shadow,
+                                  shape: MarketplaceSurface.cardShape(),
                                   clipBehavior: Clip.antiAlias,
                                   child: ListTile(
                                     key: ValueKey(
@@ -192,7 +190,7 @@ class _HouseholdCategoriesScreenState
                   ),
           ),
         ],
-      ),
+      ).withMarketplaceBackground(storeType: StoreType.household),
     );
   }
 }

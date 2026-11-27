@@ -10,7 +10,7 @@ import '../../../core/routing/routes.dart';
 import '../../../core/store_scope/store_type.dart';
 import '../../../core/ui/theme/app_buttons.dart';
 import '../../../core/ui/theme/app_dimens.dart';
-import '../../../core/ui/widgets/ofiyat_background.dart';
+import '../../../core/ui/widgets/marketplace_background.dart';
 import '../../../generated/l10n/app_localizations.dart';
 import '../../catalog/presentation/widgets/catalog_loading_skeleton.dart';
 import '../../store/presentation/widgets/store_state_views.dart';
@@ -51,13 +51,13 @@ class _OrderDetailScreenState extends ConsumerState<OrderDetailScreen> {
     final l10n = AppLocalizations.of(context);
     final store = widget.storeType;
     Widget contentPage(Widget body, {List<Widget>? actions}) => Scaffold(
-      backgroundColor: OfiyatBackground.colorFor(store),
+      backgroundColor: MarketplaceSurface.canvas,
       appBar: AppBar(
-        backgroundColor: OfiyatBackground.colorFor(store),
+        backgroundColor: MarketplaceSurface.canvas,
         title: Text(l10n.ordersTitle),
         actions: actions,
       ),
-      body: OfiyatBackground.forStore(store, child: body),
+      body: body.withMarketplaceBackground(storeType: store, quiet: true),
     );
 
     // REST detail yangilanganda WS yamog'i tozalanadi (REST — haqiqat
@@ -299,18 +299,15 @@ class _MapLayout extends StatelessWidget {
                 borderRadius: const BorderRadius.vertical(
                   top: Radius.circular(AppRadius.xl),
                 ),
-                child: OfiyatBackground.forStore(
-                  storeType,
-                  child: OrderTrackingPanel(
-                    order: order,
-                    autoPay: autoPay,
-                    mutating: mutating,
-                    onCancel: onCancel,
-                    onOpenSummary: onOpenSummary,
-                    scrollController: controller,
-                    withHandle: true,
-                  ),
-                ),
+                child: OrderTrackingPanel(
+                  order: order,
+                  autoPay: autoPay,
+                  mutating: mutating,
+                  onCancel: onCancel,
+                  onOpenSummary: onOpenSummary,
+                  scrollController: controller,
+                  withHandle: true,
+                ).withMarketplaceBackground(storeType: storeType, quiet: true),
               ),
             ),
           ),

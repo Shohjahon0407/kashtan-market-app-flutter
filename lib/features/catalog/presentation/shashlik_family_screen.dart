@@ -10,6 +10,7 @@ import '../../../core/routing/store_navigation.dart';
 import '../../../core/store_scope/store_type.dart';
 import '../../../core/ui/formatters/uzs.dart';
 import '../../../core/ui/theme/app_colors.dart';
+import '../../../core/ui/widgets/marketplace_background.dart';
 import '../../../generated/l10n/app_localizations.dart';
 import '../../cart/domain/cart_controller.dart';
 import '../../checkout/presentation/widgets/store_minimum_panel.dart';
@@ -57,7 +58,7 @@ class ShashlikFamilyScreen extends ConsumerWidget {
         title: Text(l10n.storeShashlik),
         backgroundColor: Colors.white,
       ),
-      body: switch (catalog) {
+      body: (switch (catalog) {
         AsyncError(:final error) => StoreErrorView(
           message: error is ApiFailure
               ? error.localize(l10n)
@@ -71,7 +72,7 @@ class ShashlikFamilyScreen extends ConsumerWidget {
           title: l10n.catalogEmpty,
         ),
         _ => const CatalogRowsSkeleton(itemCount: 3),
-      },
+      }).withMarketplaceBackground(storeType: StoreType.shashlik),
     );
   }
 }
@@ -471,7 +472,7 @@ class _FamilyPageState extends ConsumerState<_FamilyPage> {
                 ),
               ],
             ),
-          ),
+          ).withMarketplaceBackground(storeType: StoreType.shashlik),
           bottomNavigationBar: StoreMinimumPanel(
             storeType: StoreType.shashlik,
             child: SafeArea(

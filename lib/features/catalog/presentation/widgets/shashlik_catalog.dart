@@ -12,6 +12,7 @@ import '../../../../core/store_scope/store_type.dart';
 import '../../../../core/ui/formatters/uzs.dart';
 import '../../../../core/ui/theme/app_colors.dart';
 import '../../../../core/ui/theme/app_dimens.dart';
+import '../../../../core/ui/widgets/marketplace_background.dart';
 import '../../../../generated/l10n/app_localizations.dart';
 import '../../../cart/data/cart_models.dart';
 import '../../../cart/domain/cart_controller.dart';
@@ -670,12 +671,11 @@ class _ShashlikRowCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Material(
-      color: Colors.white,
+      color: MarketplaceSurface.browseTint,
       surfaceTintColor: Colors.transparent,
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(16),
-        side: const BorderSide(color: AppColors.lightBorder),
-      ),
+      elevation: MarketplaceSurface.elevation,
+      shadowColor: MarketplaceSurface.shadow,
+      shape: MarketplaceSurface.cardShape(),
       clipBehavior: Clip.antiAlias,
       child: InkWell(
         key: cardKey,

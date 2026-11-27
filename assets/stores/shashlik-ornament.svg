@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="-180 -180 360 360">
+  <defs>
+    <g id="tier">
+      <path d="M-115-38L-87-66H-61V-91L-35-117H-13L0-136L13-117H35L61-91V-66H87L115-38"/>
+      <path d="M-101-34L-82-54H-50V-85L-30-106H-9L0-119L9-106H30L50-85V-54H82L101-34"/>
+      <path d="M-72-31L-48-7L-24-31L-48-55ZM24-31L48-7L72-31L48-55ZM-17-77L0-60L17-77L0-94Z"/>
+      <path d="M-58-31L-48-21L-38-31L-48-41ZM38-31L48-21L58-31L48-41Z"/>
+      <path d="M-120-45L-95-73H-70V-99L-41-128H-19L0-151L19-128H41L70-99V-73H95L120-45"/>
+    </g>
+  </defs>
+  <g fill="none" stroke="#EEDFD8" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+    <use href="#tier"/><use href="#tier" transform="rotate(90)"/>
+    <use href="#tier" transform="rotate(180)"/><use href="#tier" transform="rotate(270)"/>
+    <path d="M0-34L34 0L0 34L-34 0ZM0-20L20 0L0 20L-20 0Z"/>
+  </g>
+</svg>

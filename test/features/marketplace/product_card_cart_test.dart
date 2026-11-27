@@ -2,6 +2,7 @@ import 'package:beshkashtan_customer/core/localization/locale_controller.dart';
 import 'package:beshkashtan_customer/core/network/api_failure.dart';
 import 'package:beshkashtan_customer/core/storage/prefs_store.dart';
 import 'package:beshkashtan_customer/core/store_scope/store_type.dart';
+import 'package:beshkashtan_customer/core/ui/theme/app_theme.dart';
 import 'package:beshkashtan_customer/features/cart/data/cart_api.dart';
 import 'package:beshkashtan_customer/features/cart/data/cart_models.dart';
 import 'package:beshkashtan_customer/features/cart/domain/cart_controller.dart';
@@ -83,7 +84,13 @@ void main() {
     );
   });
 
-  Future<void> pumpCard(WidgetTester tester, {required CartApi cartApi}) async {
+  Future<void> pumpCard(
+    WidgetTester tester, {
+    required CartApi cartApi,
+    bool browsing = false,
+    double scale = 1,
+    Locale locale = const Locale('uz'),
+  }) async {
     final favoritesApi = _MockFavoritesApi();
     when(() => favoritesApi.fetch()).thenAnswer((_) async => <FavoriteEntry>[]);
     await tester.pumpWidget(
@@ -95,8 +102,15 @@ void main() {
           favoritesApiProvider.overrideWithValue(favoritesApi),
         ],
         child: MaterialApp(
-          locale: const Locale('uz'),
-          supportedLocales: const [Locale('uz')],
+          theme: browsing ? AppTheme.light() : null,
+          builder: (context, child) => MediaQuery(
+            data: MediaQuery.of(
+              context,
+            ).copyWith(textScaler: TextScaler.linear(scale)),
+            child: child!,
+          ),
+          locale: locale,
+          supportedLocales: AppLocalizations.supportedLocales,
           localizationsDelegates: const [
             AppLocalizations.delegate,
             GlobalMaterialLocalizations.delegate,
@@ -104,21 +118,101 @@ void main() {
             GlobalWidgetsLocalizations.delegate,
           ],
           home: Scaffold(
-            body: Center(
-              child: SizedBox(
-                width: 180,
-                height: 310,
-                child: ProductCard(
-                  product: _product,
-                  storeType: StoreType.household,
-                ),
-              ),
-            ),
+            body: browsing
+                ? LayoutBuilder(
+                    builder: (context, constraints) => GridView(
+                      padding: const EdgeInsets.all(16),
+                      gridDelegate: ProductCard.browsingGrid(
+                        context,
+                        width: constraints.maxWidth - 32,
+                        spacing: 8,
+                      ),
+                      children: [
+                        ProductCard(
+                          key: const ValueKey('browse-card'),
+                          product: _product,
+                          storeType: StoreType.household,
+                          browsingLayout: true,
+                        ),
+                      ],
+                    ),
+                  )
+                : Center(
+                    child: SizedBox(
+                      width: 180,
+                      height: 310,
+                      child: ProductCard(
+                        product: _product,
+                        storeType: StoreType.household,
+                      ),
+                    ),
+                  ),
           ),
         ),
       ),
     );
     await tester.pumpAndSettle();
+  }
+
+  for (final (size, locale) in [
+    (const Size(320, 640), const Locale('uz')),
+    (
+      const Size(430, 800),
+      const Locale.fromSubtags(languageCode: 'uz', scriptCode: 'Cyrl'),
+    ),
+    (const Size(800, 360), const Locale('ru')),
+  ]) {
+    testWidgets(
+      'browsing card keeps price and an accessible action at 200% on $size / $locale',
+      (tester) async {
+        tester.view.physicalSize = size;
+        tester.view.devicePixelRatio = 1;
+        addTearDown(tester.view.reset);
+        final cartApi = _MockCartApi();
+        var quantity = 0;
+        when(
+          () => cartApi.fetch('household'),
+        ).thenAnswer((_) async => _cart(quantity));
+        when(
+          () => cartApi.addItem(
+            storeType: 'household',
+            configuration: any(named: 'configuration'),
+            quantity: 1,
+            idempotencyKey: any(named: 'idempotencyKey'),
+          ),
+        ).thenAnswer((_) async => quantity = 1);
+        await pumpCard(
+          tester,
+          cartApi: cartApi,
+          browsing: true,
+          scale: 2,
+          locale: locale,
+        );
+        final card = find.byKey(const ValueKey('browse-card'));
+        final plus = find.byKey(const ValueKey('product-card-buy-product-1'));
+        final price = find.byKey(const ValueKey('browse-price-product-1'));
+        await tester.ensureVisible(plus);
+        await tester.pumpAndSettle();
+        final bounds = tester.getRect(card);
+        expect(tester.getSize(plus), const Size.square(48));
+        expect(
+          tester.getTopLeft(plus).dy,
+          greaterThan(tester.getBottomLeft(price).dy),
+        );
+        expect(
+          tester.widget<ProductImageView>(find.byType(ProductImageView)).fit,
+          BoxFit.contain,
+        );
+        await tester.tap(plus);
+        await tester.pumpAndSettle();
+        final stepper = find.byKey(
+          const ValueKey('product-card-stepper-product-1'),
+        );
+        expect(tester.getSize(stepper).height, 48);
+        expect(tester.getRect(card), bounds);
+        expect(tester.takeException(), isNull);
+      },
+    );
   }
 
   testWidgets('oddiy restoran taomida plus bevosita savatga qo‘shadi', (

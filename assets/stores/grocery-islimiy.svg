@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="-180 -180 360 360">
+  <defs>
+    <g id="vine">
+      <path d="M0-30C-38-60 19-74 9-103C4-118-21-123-22-140C-23-152-11-161 0-153C9-146 1-135-8-139"/>
+      <path d="M5-57C27-52 43-71 41-89C26-88 19-77 19-65M2-114C21-118 33-131 31-147C16-145 7-136 8-122M-16-55C-40-56-50-74-45-94C-27-88-22-78-26-65M-6-100C-20-100-32-114-28-129C-17-126-13-117-13-111"/>
+      <path d="M-49-107C-44-132-29-149-8-167C12-155 22-163 41-156"/>
+      <path d="M-53-102C-62-104-65-113-61-119C-54-115-52-110-53-102Z"/>
+    </g>
+  </defs>
+  <g fill="none" stroke="#DCEADD" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+    <use href="#vine"/><use href="#vine" transform="rotate(72)"/>
+    <use href="#vine" transform="rotate(144)"/><use href="#vine" transform="rotate(216)"/>
+    <use href="#vine" transform="rotate(288)"/>
+    <circle r="21"/><path d="M0-14C4-8 12-9 13-4C11 4 4 6 0 14C-4 6-11 4-13-4C-12-9-4-8 0-14Z"/>
+  </g>
+</svg>

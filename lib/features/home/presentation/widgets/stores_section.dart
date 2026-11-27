@@ -9,18 +9,20 @@ import '../../../../generated/l10n/app_localizations.dart';
 import '../../data/home_models.dart';
 import 'store_grid.dart';
 
-/// Home and the Stores tab share order and routes, but not their presentation.
+/// Home and the Stores tab share the same store directory.
 class StoresSection extends StatelessWidget {
   const StoresSection({
     super.key,
     required this.items,
     required this.onMissingProductTap,
     this.homeLayout = false,
+    this.showHeading = true,
   });
 
   final List<StoreHubItem> items;
   final VoidCallback onMissingProductTap;
   final bool homeLayout;
+  final bool showHeading;
 
   @override
   Widget build(BuildContext context) {
@@ -34,17 +36,19 @@ class StoresSection extends StatelessWidget {
       return Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Semantics(
-            header: true,
-            child: Text(
-              l10n.homeStoresTitle,
-              style: theme.textTheme.titleLarge?.copyWith(
-                fontSize: 20,
-                fontWeight: FontWeight.w800,
+          if (showHeading) ...[
+            Semantics(
+              header: true,
+              child: Text(
+                l10n.homeStoresTitle,
+                style: theme.textTheme.titleLarge?.copyWith(
+                  fontSize: 20,
+                  fontWeight: FontWeight.w800,
+                ),
               ),
             ),
-          ),
-          const SizedBox(height: AppSpacing.md),
+            const SizedBox(height: AppSpacing.md),
+          ],
           if (orderedItems.isNotEmpty) ...[
             StoreGrid(items: orderedItems, homeLayout: true, onTap: openStore),
             const SizedBox(height: AppSpacing.md),

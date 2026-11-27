@@ -16,6 +16,7 @@ import '../../../core/ui/formatters/uzs.dart';
 import '../../../core/ui/theme/app_buttons.dart';
 import '../../../core/ui/theme/app_colors.dart';
 import '../../../core/ui/theme/app_dimens.dart';
+import '../../../core/ui/widgets/marketplace_background.dart';
 import '../../../core/ui/widgets/smooth_press.dart';
 import '../../../generated/l10n/app_localizations.dart';
 import '../../auth/domain/auth_controller.dart';
@@ -56,7 +57,9 @@ class MainCartScreen extends ConsumerWidget {
     );
     final overview = ref.watch(mainCartOverviewProvider);
     return Scaffold(
+      backgroundColor: MarketplaceSurface.canvas,
       appBar: AppBar(
+        backgroundColor: MarketplaceSurface.canvas,
         leading: IconButton(
           tooltip: MaterialLocalizations.of(context).backButtonTooltip,
           onPressed: () => appBack(context),
@@ -103,7 +106,7 @@ class MainCartScreen extends ConsumerWidget {
             ),
           ),
         ),
-      ),
+      ).withMarketplaceBackground(quiet: true),
     );
   }
 }
@@ -119,10 +122,9 @@ class _StoreCartOverview extends ConsumerWidget {
     final l10n = AppLocalizations.of(context);
     return Material(
       color: Colors.white,
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(20),
-        side: BorderSide(color: Theme.of(context).colorScheme.outlineVariant),
-      ),
+      elevation: MarketplaceSurface.elevation,
+      shadowColor: MarketplaceSurface.shadow,
+      shape: MarketplaceSurface.cardShape(),
       clipBehavior: Clip.antiAlias,
       child: InkWell(
         key: ValueKey('open-store-cart-${store.type.wire}'),
@@ -354,7 +356,9 @@ class _CartCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Material(
     color: Theme.of(context).colorScheme.surface,
-    borderRadius: BorderRadius.circular(12),
+    elevation: MarketplaceSurface.elevation,
+    shadowColor: MarketplaceSurface.shadow,
+    shape: MarketplaceSurface.cardShape(),
     clipBehavior: Clip.antiAlias,
     child: child,
   );

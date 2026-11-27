@@ -12,6 +12,7 @@ import '../../../core/routing/auth_gate.dart';
 import '../../../core/routing/routes.dart';
 import '../../../core/ui/theme/app_dimens.dart';
 import '../../../core/ui/widgets/badged_icon_button.dart';
+import '../../../core/ui/widgets/marketplace_background.dart';
 import '../../../generated/l10n/app_localizations.dart';
 import '../../auth/domain/auth_controller.dart';
 import '../../cart/domain/main_cart_overview_provider.dart';
@@ -77,6 +78,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
     );
 
     return Scaffold(
+      backgroundColor: MarketplaceSurface.canvas,
       body: SafeArea(
         bottom: false,
         child: LayoutBuilder(
@@ -128,7 +130,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
             );
           },
         ),
-      ),
+      ).withMarketplaceBackground(),
     );
   }
 

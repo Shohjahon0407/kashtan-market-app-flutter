@@ -374,7 +374,9 @@ class _ShashlikCartFlowState extends ConsumerState<_ShashlikCartFlow> {
             ),
           );
     return Scaffold(
+      backgroundColor: MarketplaceSurface.canvas,
       appBar: AppBar(
+        backgroundColor: MarketplaceSurface.canvas,
         leading: IconButton(
           onPressed: () => appBack(context),
           icon: const Icon(Icons.arrow_back),
@@ -404,204 +406,249 @@ class _ShashlikCartFlowState extends ConsumerState<_ShashlikCartFlow> {
             ),
         ],
       ),
-      body: cart == null
-          ? value.hasError
-                ? _CartError(
-                    label: _orderedStores(
-                      ref.watch(homeControllerProvider).value,
-                      l10n,
-                    ).firstWhere((store) => store.type == _type).label,
-                    number: null,
-                    message: value.error is ApiFailure
-                        ? (value.error as ApiFailure).localize(l10n)
-                        : l10n.errorUnknown,
-                    onRetry: () => unawaited(widget.onRefresh()),
-                  )
-                : const Center(child: CircularProgressIndicator())
-          : LayoutBuilder(
-              builder: (context, constraints) {
-                final wide =
-                    constraints.maxWidth >= 600 && constraints.maxHeight < 400;
-                final content = RefreshIndicator(
-                  onRefresh: widget.onRefresh,
-                  child: SingleChildScrollView(
-                    key: PageStorageKey('cart-${_type.wire}'),
-                    controller: widget.scroll,
-                    physics: const AlwaysScrollableScrollPhysics(),
-                    padding: const EdgeInsets.all(16),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [
-                        if (cart.items.isEmpty)
-                          EmptyCartView(
-                            storeLabel: _orderedStores(
+      body:
+          (cart == null
+                  ? value.hasError
+                        ? _CartError(
+                            label: _orderedStores(
                               ref.watch(homeControllerProvider).value,
                               l10n,
                             ).firstWhere((store) => store.type == _type).label,
-                            onBrowse: () =>
-                                goToStoreTab(context, _type, StoreTab.catalog),
+                            number: null,
+                            message: value.error is ApiFailure
+                                ? (value.error as ApiFailure).localize(l10n)
+                                : l10n.errorUnknown,
+                            onRetry: () => unawaited(widget.onRefresh()),
                           )
-                        else ...[
-                          if (draft.notice != null &&
-                              draft.notice != 'minimum_not_met')
-                            _Notice(
-                              text: draft.notice == 'stock_unavailable'
-                                  ? l10n.cartStockUnavailable
-                                  : l10n.cartOrderChanged,
-                              onClose: () => ref
-                                  .read(orderDraftProvider(_type).notifier)
-                                  .setNotice(null),
-                            ),
-                          Column(
-                            key: _locationKey,
-                            crossAxisAlignment: CrossAxisAlignment.stretch,
-                            children: [
-                              Row(
-                                children: [
-                                  for (final mode in FulfillmentType.values)
-                                    if (mode != FulfillmentType.pickup ||
-                                        showPickup)
-                                      Expanded(
-                                        child: Padding(
-                                          padding: const EdgeInsets.all(3),
-                                          child: FilledButton(
-                                            key: ValueKey(
-                                              '${_type.wire}-cart-${mode.name}',
-                                            ),
-                                            style: FilledButton.styleFrom(
-                                              backgroundColor:
-                                                  draft.fulfillment == mode
-                                                  ? AppColors.primary
-                                                  : Colors.white,
-                                              foregroundColor:
-                                                  draft.fulfillment == mode
-                                                  ? Colors.white
-                                                  : AppColors.lightTextPrimary,
-                                              minimumSize: const Size(48, 48),
-                                              side: const BorderSide(
-                                                color:
-                                                    AppColors.lightBorderStrong,
+                        : const Center(child: CircularProgressIndicator())
+                  : LayoutBuilder(
+                      builder: (context, constraints) {
+                        final wide =
+                            constraints.maxWidth >= 600 &&
+                            constraints.maxHeight < 400;
+                        final content = RefreshIndicator(
+                          onRefresh: widget.onRefresh,
+                          child: SingleChildScrollView(
+                            key: PageStorageKey('cart-${_type.wire}'),
+                            controller: widget.scroll,
+                            physics: const AlwaysScrollableScrollPhysics(),
+                            padding: const EdgeInsets.all(16),
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.stretch,
+                              children: [
+                                if (cart.items.isEmpty)
+                                  EmptyCartView(
+                                    storeLabel:
+                                        _orderedStores(
+                                              ref
+                                                  .watch(homeControllerProvider)
+                                                  .value,
+                                              l10n,
+                                            )
+                                            .firstWhere(
+                                              (store) => store.type == _type,
+                                            )
+                                            .label,
+                                    onBrowse: () => goToStoreTab(
+                                      context,
+                                      _type,
+                                      StoreTab.catalog,
+                                    ),
+                                  )
+                                else ...[
+                                  if (draft.notice != null &&
+                                      draft.notice != 'minimum_not_met')
+                                    _Notice(
+                                      text: draft.notice == 'stock_unavailable'
+                                          ? l10n.cartStockUnavailable
+                                          : l10n.cartOrderChanged,
+                                      onClose: () => ref
+                                          .read(
+                                            orderDraftProvider(_type).notifier,
+                                          )
+                                          .setNotice(null),
+                                    ),
+                                  Column(
+                                    key: _locationKey,
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.stretch,
+                                    children: [
+                                      Row(
+                                        children: [
+                                          for (final mode
+                                              in FulfillmentType.values)
+                                            if (mode !=
+                                                    FulfillmentType.pickup ||
+                                                showPickup)
+                                              Expanded(
+                                                child: Padding(
+                                                  padding: const EdgeInsets.all(
+                                                    3,
+                                                  ),
+                                                  child: FilledButton(
+                                                    key: ValueKey(
+                                                      '${_type.wire}-cart-${mode.name}',
+                                                    ),
+                                                    style: FilledButton.styleFrom(
+                                                      backgroundColor:
+                                                          draft.fulfillment ==
+                                                              mode
+                                                          ? AppColors.primary
+                                                          : Colors.white,
+                                                      foregroundColor:
+                                                          draft.fulfillment ==
+                                                              mode
+                                                          ? Colors.white
+                                                          : AppColors
+                                                                .lightTextPrimary,
+                                                      minimumSize: const Size(
+                                                        48,
+                                                        48,
+                                                      ),
+                                                      side: const BorderSide(
+                                                        color: AppColors
+                                                            .lightBorderStrong,
+                                                      ),
+                                                    ),
+                                                    onPressed:
+                                                        busy ||
+                                                            (mode ==
+                                                                    FulfillmentType
+                                                                        .pickup &&
+                                                                !CheckoutRules.pickupAllowed(
+                                                                  cart,
+                                                                ))
+                                                        ? null
+                                                        : () =>
+                                                              changeMode(mode),
+                                                    child: Text(
+                                                      mode ==
+                                                              FulfillmentType
+                                                                  .delivery
+                                                          ? l10n.checkoutDelivery
+                                                          : l10n.checkoutPickup,
+                                                      textAlign:
+                                                          TextAlign.center,
+                                                    ),
+                                                  ),
+                                                ),
                                               ),
-                                            ),
-                                            onPressed:
-                                                busy ||
-                                                    (mode ==
-                                                            FulfillmentType
-                                                                .pickup &&
-                                                        !CheckoutRules.pickupAllowed(
-                                                          cart,
-                                                        ))
-                                                ? null
-                                                : () => changeMode(mode),
-                                            child: Text(
-                                              mode == FulfillmentType.delivery
-                                                  ? l10n.checkoutDelivery
-                                                  : l10n.checkoutPickup,
-                                              textAlign: TextAlign.center,
-                                            ),
+                                        ],
+                                      ),
+                                      const SizedBox(height: 12),
+                                      _CartCard(
+                                        child: ListTile(
+                                          key: ValueKey(
+                                            '${_type.wire}-cart-location',
+                                          ),
+                                          onTap: busy ? null : locate,
+                                          leading: Icon(
+                                            pickup
+                                                ? Icons.storefront_outlined
+                                                : Icons.location_on_outlined,
+                                            color: AppColors.primary,
+                                          ),
+                                          title: Text(
+                                            pickup
+                                                ? branch?.name ??
+                                                      l10n.checkoutSelectBranch
+                                                : address?.displayTitle(l10n) ??
+                                                      l10n.checkoutChooseAddressAction,
+                                          ),
+                                          subtitle: Text(
+                                            pickup
+                                                ? branch?.address ??
+                                                      l10n.checkoutPickupFree
+                                                : address == null
+                                                ? l10n.cartDeliveryUnknown
+                                                : [
+                                                        address
+                                                            .formattedAddress,
+                                                        if (quote
+                                                                ?.deliveryPrice !=
+                                                            null)
+                                                          Uzs.format(
+                                                            quote!
+                                                                .deliveryPrice,
+                                                          ),
+                                                      ]
+                                                      .where(
+                                                        (s) => s.isNotEmpty,
+                                                      )
+                                                      .join(' · '),
+                                          ),
+                                          trailing: const Icon(
+                                            Icons.chevron_right,
                                           ),
                                         ),
                                       ),
-                                ],
-                              ),
-                              const SizedBox(height: 12),
-                              _CartCard(
-                                child: ListTile(
-                                  key: ValueKey('${_type.wire}-cart-location'),
-                                  onTap: busy ? null : locate,
-                                  leading: Icon(
-                                    pickup
-                                        ? Icons.storefront_outlined
-                                        : Icons.location_on_outlined,
-                                    color: AppColors.primary,
+                                      if (failure != null || unavailable)
+                                        Align(
+                                          alignment: Alignment.centerLeft,
+                                          child: TextButton(
+                                            onPressed: busy ? null : locate,
+                                            child: Text(
+                                              pickup
+                                                  ? l10n.checkoutSelectBranch
+                                                  : l10n.checkoutChangeOther,
+                                            ),
+                                          ),
+                                        ),
+                                    ],
                                   ),
-                                  title: Text(
-                                    pickup
-                                        ? branch?.name ??
-                                              l10n.checkoutSelectBranch
-                                        : address?.displayTitle(l10n) ??
-                                              l10n.checkoutChooseAddressAction,
-                                  ),
-                                  subtitle: Text(
-                                    pickup
-                                        ? branch?.address ??
-                                              l10n.checkoutPickupFree
-                                        : address == null
-                                        ? l10n.cartDeliveryUnknown
-                                        : [
-                                                address.formattedAddress,
-                                                if (quote?.deliveryPrice !=
-                                                    null)
-                                                  Uzs.format(
-                                                    quote!.deliveryPrice,
-                                                  ),
-                                              ]
-                                              .where((s) => s.isNotEmpty)
-                                              .join(' · '),
-                                  ),
-                                  trailing: const Icon(Icons.chevron_right),
-                                ),
-                              ),
-                              if (failure != null || unavailable)
-                                Align(
-                                  alignment: Alignment.centerLeft,
-                                  child: TextButton(
-                                    onPressed: busy ? null : locate,
-                                    child: Text(
-                                      pickup
-                                          ? l10n.checkoutSelectBranch
-                                          : l10n.checkoutChangeOther,
+                                  const SizedBox(height: 16),
+                                  _CartCard(
+                                    key: widget.productsKey,
+                                    child: Column(
+                                      children: [
+                                        for (final item in cart.items)
+                                          _CartItemRow(
+                                            item: item,
+                                            storeType: _type,
+                                          ),
+                                      ],
                                     ),
                                   ),
+                                  const SizedBox(height: 12),
+                                ],
+                                CartRecommendations(
+                                  key: widget.recommendationsKey,
+                                  storeType: _type,
+                                  minimumMode: missing,
+                                  showFallback: true,
+                                  grid: true,
+                                  onBrowse: () => goToStoreTab(
+                                    context,
+                                    _type,
+                                    StoreTab.catalog,
+                                  ),
                                 ),
-                            ],
-                          ),
-                          const SizedBox(height: 16),
-                          _CartCard(
-                            key: widget.productsKey,
-                            child: Column(
-                              children: [
-                                for (final item in cart.items)
-                                  _CartItemRow(item: item, storeType: _type),
                               ],
                             ),
                           ),
-                          const SizedBox(height: 12),
-                        ],
-                        CartRecommendations(
-                          key: widget.recommendationsKey,
-                          storeType: _type,
-                          minimumMode: missing,
-                          showFallback: true,
-                          grid: true,
-                          onBrowse: () =>
-                              goToStoreTab(context, _type, StoreTab.catalog),
-                        ),
-                      ],
-                    ),
-                  ),
-                );
-                return Flex(
-                  direction: wide ? Axis.horizontal : Axis.vertical,
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    Expanded(child: content),
-                    if (footer != null)
-                      wide
-                          ? SizedBox(
-                              width: constraints.maxWidth * .45,
-                              child: footer,
-                            )
-                          : ConstrainedBox(
-                              constraints: BoxConstraints(
-                                maxHeight: constraints.maxHeight * .55,
-                              ),
-                              child: footer,
-                            ),
-                  ],
-                );
-              },
-            ),
+                        );
+                        return Flex(
+                          direction: wide ? Axis.horizontal : Axis.vertical,
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            Expanded(child: content),
+                            if (footer != null)
+                              wide
+                                  ? SizedBox(
+                                      width: constraints.maxWidth * .45,
+                                      child: footer,
+                                    )
+                                  : ConstrainedBox(
+                                      constraints: BoxConstraints(
+                                        maxHeight: constraints.maxHeight * .55,
+                                      ),
+                                      child: footer,
+                                    ),
+                          ],
+                        );
+                      },
+                    ))
+              .withMarketplaceBackground(storeType: _type, quiet: true),
     );
   }
 }

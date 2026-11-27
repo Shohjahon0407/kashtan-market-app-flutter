@@ -9,6 +9,7 @@ import '../../../../core/routing/route_visibility.dart';
 import '../../../../core/routing/routes.dart';
 import '../../../../core/ui/formatters/uzs.dart';
 import '../../../../core/ui/theme/app_colors.dart';
+import '../../../../core/ui/widgets/marketplace_background.dart';
 import '../../../../generated/l10n/app_localizations.dart';
 import '../../data/product_models.dart';
 import 'product_image.dart';
@@ -225,8 +226,8 @@ class _ShashlikVariantRibbonState extends State<ShashlikVariantRibbon>
             widget.heightFor?.call(context, width) ??
             width / imageAspectRatio +
                 math.max(
-                  100.0,
-                  MediaQuery.textScalerOf(context).scale(16) * 6.5,
+                  124.0,
+                  MediaQuery.textScalerOf(context).scale(16) * 4.8 + 68,
                 );
         return VisibilityDetector(
           key: ValueKey(
@@ -287,7 +288,11 @@ class _ShashlikVariantRibbonState extends State<ShashlikVariantRibbon>
                         child:
                             widget.cardFor?.call(product) ??
                             Material(
-                              color: Colors.white,
+                              color: MarketplaceSurface.browseTint,
+                              elevation: MarketplaceSurface.elevation,
+                              shadowColor: MarketplaceSurface.shadow,
+                              shape: MarketplaceSurface.cardShape(),
+                              clipBehavior: Clip.antiAlias,
                               child: InkWell(
                                 key: ValueKey(
                                   '${widget.productKeyPrefix}-preview-${product.id}',
@@ -315,11 +320,15 @@ class _ShashlikVariantRibbonState extends State<ShashlikVariantRibbon>
                                     ),
                                     const SizedBox(height: 10),
                                     widget.metadataFor?.call(product) ??
-                                        Row(
+                                        Column(
                                           crossAxisAlignment:
-                                              CrossAxisAlignment.start,
+                                              CrossAxisAlignment.stretch,
                                           children: [
-                                            Expanded(
+                                            Padding(
+                                              padding:
+                                                  const EdgeInsets.symmetric(
+                                                    horizontal: 10,
+                                                  ),
                                               child: Column(
                                                 crossAxisAlignment:
                                                     CrossAxisAlignment.start,
@@ -363,59 +372,64 @@ class _ShashlikVariantRibbonState extends State<ShashlikVariantRibbon>
                                                 ],
                                               ),
                                             ),
-                                            const SizedBox(width: 4),
-                                            SizedBox.square(
-                                              dimension: 48,
-                                              child: IconButton.outlined(
-                                                key: ValueKey(
-                                                  widget.family == null
-                                                      ? 'meat-add-${product.id}'
-                                                      : index == 0
-                                                      ? 'shashlik-family-add-${widget.family!.key.wire}'
-                                                      : 'shashlik-variant-add-${product.id}',
-                                                ),
-                                                tooltip: l10n.shashlikAddToCart,
-                                                style: IconButton.styleFrom(
-                                                  foregroundColor:
-                                                      AppColors.primary,
-                                                  side: const BorderSide(
-                                                    color: AppColors.primary,
+                                            const SizedBox(height: 4),
+                                            Align(
+                                              alignment: AlignmentDirectional
+                                                  .centerEnd,
+                                              child: SizedBox.square(
+                                                dimension: 48,
+                                                child: IconButton.outlined(
+                                                  key: ValueKey(
+                                                    widget.family == null
+                                                        ? 'meat-add-${product.id}'
+                                                        : index == 0
+                                                        ? 'shashlik-family-add-${widget.family!.key.wire}'
+                                                        : 'shashlik-variant-add-${product.id}',
                                                   ),
-                                                ),
-                                                onPressed:
-                                                    !product.isPurchasable ||
-                                                        product.inReview
-                                                    ? null
-                                                    : () async {
-                                                        if (widget.onAdd !=
-                                                            null) {
-                                                          await widget.onAdd!(
-                                                            product,
-                                                          );
-                                                          return;
-                                                        }
-                                                        if (product
-                                                            .requiresConfiguration) {
-                                                          widget.onOpen(
-                                                            product,
-                                                          );
-                                                          return;
-                                                        }
-                                                        final added =
-                                                            await showShashlikFamilySelector(
-                                                              context,
-                                                              widget.family!,
-                                                              initialProductId:
-                                                                  product.id,
+                                                  tooltip:
+                                                      l10n.shashlikAddToCart,
+                                                  style: IconButton.styleFrom(
+                                                    foregroundColor:
+                                                        AppColors.primary,
+                                                    side: const BorderSide(
+                                                      color: AppColors.primary,
+                                                    ),
+                                                  ),
+                                                  onPressed:
+                                                      !product.isPurchasable ||
+                                                          product.inReview
+                                                      ? null
+                                                      : () async {
+                                                          if (widget.onAdd !=
+                                                              null) {
+                                                            await widget.onAdd!(
+                                                              product,
                                                             );
-                                                        if (added == true &&
-                                                            context.mounted) {
-                                                          showShashlikSaved(
-                                                            context,
-                                                          );
-                                                        }
-                                                      },
-                                                icon: const Icon(Icons.add),
+                                                            return;
+                                                          }
+                                                          if (product
+                                                              .requiresConfiguration) {
+                                                            widget.onOpen(
+                                                              product,
+                                                            );
+                                                            return;
+                                                          }
+                                                          final added =
+                                                              await showShashlikFamilySelector(
+                                                                context,
+                                                                widget.family!,
+                                                                initialProductId:
+                                                                    product.id,
+                                                              );
+                                                          if (added == true &&
+                                                              context.mounted) {
+                                                            showShashlikSaved(
+                                                              context,
+                                                            );
+                                                          }
+                                                        },
+                                                  icon: const Icon(Icons.add),
+                                                ),
                                               ),
                                             ),
                                           ],

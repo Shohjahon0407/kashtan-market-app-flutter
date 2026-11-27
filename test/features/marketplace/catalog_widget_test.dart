@@ -469,7 +469,7 @@ void main() {
     for (final card in tester.widgetList<ProductCard>(
       find.byType(ProductCard),
     )) {
-      expect(card.catalogStyle, isTrue);
+      expect(card.browsingLayout, isTrue);
     }
   });
 

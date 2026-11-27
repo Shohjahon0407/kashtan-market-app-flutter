@@ -12,7 +12,7 @@ import '../../../core/routing/routes.dart';
 import '../../../core/store_scope/store_type.dart';
 import '../../../core/ui/formatters/uzs.dart';
 import '../../../core/ui/theme/app_dimens.dart';
-import '../../../core/ui/widgets/ofiyat_background.dart';
+import '../../../core/ui/widgets/marketplace_background.dart';
 import '../../../generated/l10n/app_localizations.dart';
 import '../../catalog/data/product_models.dart';
 import '../../catalog/presentation/widgets/catalog_loading_skeleton.dart';
@@ -40,9 +40,9 @@ class OrdersScreen extends StatelessWidget {
     return DefaultTabController(
       length: OrdersPeriod.values.length,
       child: Scaffold(
-        backgroundColor: OfiyatBackground.colorFor(storeType),
+        backgroundColor: MarketplaceSurface.canvas,
         appBar: AppBar(
-          backgroundColor: OfiyatBackground.colorFor(storeType),
+          backgroundColor: MarketplaceSurface.canvas,
           leading: const AppBackButton(),
           title: Text(l10n.ordersTitle),
           actions: [
@@ -55,21 +55,15 @@ class OrdersScreen extends StatelessWidget {
             ],
           ),
         ),
-        body: OfiyatBackground.forStore(
-          storeType,
-          child: TabBarView(
-            children: [
-              _OrdersPeriodView(
-                storeType: storeType,
-                period: OrdersPeriod.today,
-              ),
-              _OrdersPeriodView(
-                storeType: storeType,
-                period: OrdersPeriod.history,
-              ),
-            ],
-          ),
-        ),
+        body: TabBarView(
+          children: [
+            _OrdersPeriodView(storeType: storeType, period: OrdersPeriod.today),
+            _OrdersPeriodView(
+              storeType: storeType,
+              period: OrdersPeriod.history,
+            ),
+          ],
+        ).withMarketplaceBackground(storeType: storeType, quiet: true),
       ),
     );
   }

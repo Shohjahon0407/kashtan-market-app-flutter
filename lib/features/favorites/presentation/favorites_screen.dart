@@ -6,6 +6,7 @@ import '../../../core/network/api_failure.dart';
 import '../../../core/routing/back_navigation.dart';
 import '../../../core/store_scope/store_type.dart';
 import '../../../core/ui/theme/app_dimens.dart';
+import '../../../core/ui/widgets/marketplace_background.dart';
 import '../../../generated/l10n/app_localizations.dart';
 import '../../catalog/presentation/widgets/catalog_loading_skeleton.dart';
 import '../../catalog/presentation/widgets/product_card.dart';
@@ -23,7 +24,9 @@ class FavoritesScreen extends ConsumerWidget {
     final l10n = AppLocalizations.of(context);
     final favorites = ref.watch(favoritesControllerProvider);
     return Scaffold(
+      backgroundColor: MarketplaceSurface.canvas,
       appBar: AppBar(
+        backgroundColor: MarketplaceSurface.canvas,
         leading: const AppBackButton(),
         title: Text(l10n.favoritesTitle),
         actions: [StoreSwitchButton(storeType: storeType)],
@@ -37,20 +40,22 @@ class FavoritesScreen extends ConsumerWidget {
               icon: Icons.favorite_border,
               title: l10n.favoritesEmpty,
             ),
-          AsyncData(:final value) => GridView.builder(
-            key: PageStorageKey('favorites-${storeType.wire}'),
-            physics: const AlwaysScrollableScrollPhysics(),
-            padding: const EdgeInsets.all(AppSpacing.screenH),
-            gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-              crossAxisCount: 2,
-              crossAxisSpacing: AppSpacing.md,
-              mainAxisSpacing: AppSpacing.md,
-              childAspectRatio: 0.58,
-            ),
-            itemCount: value.forStore(storeType).length,
-            itemBuilder: (context, index) => ProductCard(
-              product: value.forStore(storeType)[index].product,
-              storeType: storeType,
+          AsyncData(:final value) => LayoutBuilder(
+            builder: (context, constraints) => GridView.builder(
+              key: PageStorageKey('favorites-${storeType.wire}'),
+              physics: const AlwaysScrollableScrollPhysics(),
+              padding: const EdgeInsets.all(AppSpacing.screenH),
+              gridDelegate: ProductCard.browsingGrid(
+                context,
+                width: constraints.maxWidth - 2 * AppSpacing.screenH,
+                spacing: AppSpacing.md,
+              ),
+              itemCount: value.forStore(storeType).length,
+              itemBuilder: (context, index) => ProductCard(
+                product: value.forStore(storeType)[index].product,
+                storeType: storeType,
+                browsingLayout: true,
+              ),
             ),
           ),
           AsyncError(:final error) => StoreErrorView(
@@ -65,7 +70,7 @@ class FavoritesScreen extends ConsumerWidget {
             slivers: [CatalogGridSkeletonSliver()],
           ),
         },
-      ),
+      ).withMarketplaceBackground(storeType: storeType),
     );
   }
 }
