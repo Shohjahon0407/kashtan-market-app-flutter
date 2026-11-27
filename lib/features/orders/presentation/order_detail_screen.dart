@@ -57,7 +57,7 @@ class _OrderDetailScreenState extends ConsumerState<OrderDetailScreen> {
         title: Text(l10n.ordersTitle),
         actions: actions,
       ),
-      body: body.withMarketplaceBackground(storeType: store, quiet: true),
+      body: body.withMarketplaceBackground(storeType: store),
     );
 
     // REST detail yangilanganda WS yamog'i tozalanadi (REST — haqiqat
@@ -307,7 +307,7 @@ class _MapLayout extends StatelessWidget {
                   onOpenSummary: onOpenSummary,
                   scrollController: controller,
                   withHandle: true,
-                ).withMarketplaceBackground(storeType: storeType, quiet: true),
+                ).withMarketplaceBackground(storeType: storeType),
               ),
             ),
           ),

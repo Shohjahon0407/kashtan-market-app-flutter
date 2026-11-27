@@ -70,7 +70,7 @@ class OrderSummaryScreen extends ConsumerWidget {
           onRetry: () => ref.invalidate(orderDetailProvider(orderId)),
         ),
         _ => const CatalogRowsSkeleton(itemCount: 4),
-      }).withMarketplaceBackground(storeType: storeType, quiet: true),
+      }).withMarketplaceBackground(storeType: storeType),
     );
   }
 }

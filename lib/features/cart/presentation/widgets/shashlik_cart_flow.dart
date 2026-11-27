@@ -648,7 +648,7 @@ class _ShashlikCartFlowState extends ConsumerState<_ShashlikCartFlow> {
                         );
                       },
                     ))
-              .withMarketplaceBackground(storeType: _type, quiet: true),
+              .withMarketplaceBackground(storeType: _type),
     );
   }
 }

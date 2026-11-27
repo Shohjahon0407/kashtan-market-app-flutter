@@ -579,10 +579,7 @@ class _DeliveryAddressScreenState extends ConsumerState<DeliveryAddressScreen>
                 ),
             ],
           );
-          return content.withMarketplaceBackground(
-            storeType: widget.storeType,
-            quiet: true,
-          );
+          return content.withMarketplaceBackground(storeType: widget.storeType);
         },
       ),
     );

@@ -9,7 +9,7 @@ class OfiyatBackground extends StatelessWidget {
   const OfiyatBackground({required this.child, super.key});
 
   static const canvas = Colors.white;
-  static const ornamentAsset = 'assets/stores/ofiyat-ornament.svg';
+  static const ornamentAsset = OrnamentCanvas.assetPath;
   static const cardElevation = 2.0;
   static const cardShadow = Color(0x220F172A);
   static const cardOutline = Color(0xFFF0F1F3);
@@ -31,7 +31,6 @@ class OfiyatBackground extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => OrnamentCanvas(
-    asset: ornamentAsset,
     child: CardTheme(
       data: CardTheme.of(context).copyWith(
         color: Colors.white,

@@ -22,25 +22,10 @@ abstract final class MarketplaceSurface {
 /// Only decorates the screen body: maps, sticky actions and external
 /// payment pages keep their own surfaces.
 class MarketplaceBackground extends StatelessWidget {
-  const MarketplaceBackground({
-    this.storeType,
-    this.quiet = false,
-    required this.child,
-    super.key,
-  });
+  const MarketplaceBackground({this.storeType, required this.child, super.key});
 
   final StoreType? storeType;
   final Widget child;
-  final bool quiet;
-
-  static String ornamentFor(StoreType? storeType) => switch (storeType) {
-    StoreType.household => 'assets/stores/xozmak-girih.svg',
-    StoreType.grocery => 'assets/stores/grocery-islimiy.svg',
-    StoreType.shashlik => 'assets/stores/shashlik-ornament.svg',
-    StoreType.meat => 'assets/stores/meat-ornament.svg',
-    StoreType.restaurant => OfiyatBackground.ornamentAsset,
-    null => 'assets/stores/besh-kashtan-ornament.svg',
-  };
 
   @override
   Widget build(BuildContext context) {
@@ -48,8 +33,6 @@ class MarketplaceBackground extends StatelessWidget {
       return OfiyatBackground(child: child);
     }
     return OrnamentCanvas(
-      asset: ornamentFor(storeType),
-      opacity: quiet ? .55 : 1,
       child: CardTheme(
         data: CardTheme.of(context).copyWith(
           color: MarketplaceSurface.canvas,
@@ -65,8 +48,6 @@ class MarketplaceBackground extends StatelessWidget {
 }
 
 extension MarketplaceScreenBody on Widget {
-  Widget withMarketplaceBackground({
-    StoreType? storeType,
-    bool quiet = false,
-  }) => MarketplaceBackground(storeType: storeType, quiet: quiet, child: this);
+  Widget withMarketplaceBackground({StoreType? storeType}) =>
+      MarketplaceBackground(storeType: storeType, child: this);
 }

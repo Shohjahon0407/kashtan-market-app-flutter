@@ -295,10 +295,7 @@ class _CheckoutScreenState extends ConsumerState<CheckoutScreen>
                           ],
                         ],
                       ))
-                .withMarketplaceBackground(
-                  storeType: widget.storeType,
-                  quiet: true,
-                ),
+                .withMarketplaceBackground(storeType: widget.storeType),
         bottomNavigationBar: _CheckoutBottomBar(
           minimum: cart == null || pickup
               ? null
@@ -498,7 +495,7 @@ class _CheckoutScreenState extends ConsumerState<CheckoutScreen>
               ),
             ],
           ],
-        ).withMarketplaceBackground(storeType: widget.storeType, quiet: true),
+        ).withMarketplaceBackground(storeType: widget.storeType),
         bottomNavigationBar: _CheckoutBottomBar(
           minimum: cart == null || pickup
               ? null

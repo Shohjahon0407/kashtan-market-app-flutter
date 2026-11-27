@@ -106,7 +106,7 @@ class MainCartScreen extends ConsumerWidget {
             ),
           ),
         ),
-      ).withMarketplaceBackground(quiet: true),
+      ).withMarketplaceBackground(),
     );
   }
 }

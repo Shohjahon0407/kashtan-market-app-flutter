@@ -3,18 +3,12 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 
-/// An inert, viewport-relative ornament underneath the interactive content.
+/// The shared Ofiyat ornament behind interactive marketplace screens.
 class OrnamentCanvas extends StatelessWidget {
-  const OrnamentCanvas({
-    required this.asset,
-    required this.child,
-    this.opacity = 1,
-    super.key,
-  });
+  const OrnamentCanvas({required this.child, super.key});
 
-  final String asset;
+  static const assetPath = 'assets/stores/ofiyat-ornament.svg';
   final Widget child;
-  final double opacity;
 
   @override
   Widget build(BuildContext context) => ColoredBox(
@@ -36,7 +30,6 @@ class OrnamentCanvas extends StatelessWidget {
                       ),
                     );
                     if (diameter <= 0) return const SizedBox.shrink();
-                    final ornament = SvgPicture.asset(asset);
                     return Stack(
                       children: [
                         Positioned(
@@ -44,9 +37,7 @@ class OrnamentCanvas extends StatelessWidget {
                           right: -diameter * .43,
                           width: diameter,
                           height: diameter,
-                          child: opacity == 1
-                              ? ornament
-                              : Opacity(opacity: opacity, child: ornament),
+                          child: SvgPicture.asset(assetPath),
                         ),
                       ],
                     );

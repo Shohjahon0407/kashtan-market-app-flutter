@@ -63,7 +63,7 @@ class OrdersScreen extends StatelessWidget {
               period: OrdersPeriod.history,
             ),
           ],
-        ).withMarketplaceBackground(storeType: storeType, quiet: true),
+        ).withMarketplaceBackground(storeType: storeType),
       ),
     );
   }
