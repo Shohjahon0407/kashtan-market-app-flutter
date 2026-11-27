@@ -153,7 +153,6 @@ platform :ios do
         app_identifier: BUNDLE_ID,
         platform: "ios",
         app_version: version,
-        build_number: build_number,
         ipa: ipa,
         # Bo'sh papka: App Store'dagi tavsif, rasmlar va boshqa matnlar tegilmaydi,
         # faqat quyidagi "What's New" va copyright yangilanadi.
