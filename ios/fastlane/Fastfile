@@ -1,0 +1,177 @@
+# frozen_string_literal: true
+
+# Besh Kashtan — App Store'ga chiqarish.
+#
+# GitHub Actions (.github/workflows/ios-release.yml) shu lane'ni chaqiradi:
+#   Flutter build → Distribution sertifikati bilan imzolash → App Store Connect'ga
+#   yuklash → Apple tekshiruviga yuborish (tasdiqlansa o'zi chiqadi).
+#
+# Kerakli muhit o'zgaruvchilari (CI'da GitHub Secrets'dan keladi):
+#   APP_VERSION            1.1.8 ko'rinishidagi versiya
+#   ASC_KEY_ID, ASC_ISSUER_ID, ASC_KEY_PATH          App Store Connect API kaliti
+#   IOS_DIST_P12_PATH, IOS_DIST_P12_PASSWORD         Distribution sertifikati
+#   IOS_PROFILE_PATH                                 App Store provisioning profili
+# Ixtiyoriy:
+#   BUILD_NUMBER   berilmasa: App Store Connect'dagi oxirgi build + 1
+#   RELEASE_NOTES  "What's New" matni (bo'sh bo'lsa standart matn)
+#   DART_DEFINES   har qatorda bitta KEY=VALUE (flutter --dart-define)
+#   UPLOAD         "false" bo'lsa faqat ipa yig'iladi, App Store'ga yuborilmaydi
+
+require "securerandom"
+require "tmpdir"
+
+default_platform(:ios)
+
+TEAM_ID      = "BWGMNHC5FG"
+BUNDLE_ID    = "uz.beshkashtan.customer"
+PROFILE_NAME = "Besh Kashtan CI AppStore"
+IOS_DIR      = File.expand_path("..", __dir__)
+ROOT_DIR     = File.expand_path("../..", __dir__)
+KEYCHAIN     = "besh-kashtan-ci.keychain-db"
+PODFILE        = File.join(IOS_DIR, "Podfile")
+PODFILE_PARKED = File.join(IOS_DIR, "Podfile.ci-parked")
+
+def env!(name)
+  value = ENV[name].to_s.strip
+  UI.user_error!("#{name} berilmagan (GitHub Secrets'ni tekshiring)") if value.empty?
+  value
+end
+
+platform :ios do
+  desc "Build, imzolash, App Store Connect'ga yuklash va tekshiruvga yuborish"
+  lane :release do
+    version = env!("APP_VERSION")
+    unless version.match?(/\A\d+\.\d+\.\d+\z/)
+      UI.user_error!("Versiya X.Y.Z ko'rinishida bo'lishi kerak, berilgan: #{version}")
+    end
+    upload = ENV.fetch("UPLOAD", "true").strip != "false"
+
+    api_key = app_store_connect_api_key(
+      key_id: env!("ASC_KEY_ID"),
+      issuer_id: env!("ASC_ISSUER_ID"),
+      key_filepath: env!("ASC_KEY_PATH"),
+      in_house: false
+    )
+
+    build_number = ENV["BUILD_NUMBER"].to_s.strip
+    if build_number.empty?
+      latest = latest_testflight_build_number(
+        api_key: api_key,
+        app_identifier: BUNDLE_ID,
+        initial_build_number: 0
+      )
+      build_number = (latest.to_i + 1).to_s
+    end
+    UI.header("Besh Kashtan #{version} (build #{build_number})")
+
+    begin
+      # ── Imzolash: vaqtinchalik keychain + sertifikat + profil ──────────────
+      keychain_password = SecureRandom.hex(24)
+      delete_keychain(name: KEYCHAIN) if File.exist?(File.expand_path("~/Library/Keychains/#{KEYCHAIN}"))
+      create_keychain(
+        name: KEYCHAIN,
+        password: keychain_password,
+        default_keychain: ENV["CI"] == "true",
+        unlock: true,
+        timeout: 7200,
+        lock_when_sleeps: false,
+        add_to_search_list: true
+      )
+      import_certificate(
+        certificate_path: env!("IOS_DIST_P12_PATH"),
+        certificate_password: env!("IOS_DIST_P12_PASSWORD"),
+        keychain_name: KEYCHAIN,
+        keychain_password: keychain_password
+      )
+      install_provisioning_profile(path: env!("IOS_PROFILE_PATH"))
+
+      # Barcha plaginlar Swift Package; Xcode loyihasida Pods yo'q. Eski
+      # ios/Podfile qolgan bo'lsa Flutter `pod install` qilib loyihani buzadi,
+      # shuning uchun build vaqtida uni chetga olib turamiz (oxirida qaytariladi).
+      pbxproj = File.read(File.join(IOS_DIR, "Runner.xcodeproj", "project.pbxproj"))
+      if File.exist?(PODFILE) && !pbxproj.include?("Pods")
+        File.rename(PODFILE, PODFILE_PARKED)
+        UI.message("ios/Podfile ishlatilmaydi — build vaqtida chetga olindi")
+      end
+
+      # ── Flutter konfiguratsiyasi (versiya, build raqami, dart-define) ──────
+      defines = ENV["DART_DEFINES"].to_s.split(/\r?\n/).map(&:strip)
+                                   .reject { |line| line.empty? || line.start_with?("#") }
+      Dir.chdir(ROOT_DIR) do
+        sh("flutter", "pub", "get")
+        sh(
+          "flutter", "build", "ios", "--config-only", "--release", "--no-codesign",
+          "--build-name=#{version}", "--build-number=#{build_number}",
+          *defines.map { |define| "--dart-define=#{define}" },
+          log: defines.empty?
+        )
+      end
+
+      # Faqat Runner target'ining Release konfiguratsiyasi qo'lda imzolanadi.
+      # Buyruq qatori orqali berilmaydi — aks holda Swift Package'larga ham tushib,
+      # build buziladi.
+      update_code_signing_settings(
+        path: File.join(IOS_DIR, "Runner.xcodeproj"),
+        use_automatic_signing: false,
+        targets: ["Runner"],
+        build_configurations: ["Release"],
+        team_id: TEAM_ID,
+        bundle_identifier: BUNDLE_ID,
+        code_sign_identity: "Apple Distribution",
+        profile_name: PROFILE_NAME,
+        sdk: "iphoneos*"
+      )
+
+      ipa = build_app(
+        workspace: File.join(IOS_DIR, "Runner.xcworkspace"),
+        scheme: "Runner",
+        configuration: "Release",
+        export_method: "app-store",
+        export_team_id: TEAM_ID,
+        export_options: {
+          signingStyle: "manual",
+          provisioningProfiles: { BUNDLE_ID => PROFILE_NAME },
+          uploadSymbols: true
+        },
+        output_directory: File.join(ROOT_DIR, "build", "ios", "ci"),
+        output_name: "BeshKashtan.ipa",
+        skip_profile_detection: true,
+        clean: false
+      )
+
+      unless upload
+        UI.important("UPLOAD=false — App Store'ga yuborilmadi. IPA: #{ipa}")
+        next
+      end
+
+      # ── App Store Connect: yuklash + tekshiruvga yuborish ──────────────────
+      notes = ENV["RELEASE_NOTES"].to_s.strip
+      notes = "Bug fixes and performance improvements." if notes.empty?
+
+      upload_to_app_store(
+        api_key: api_key,
+        app_identifier: BUNDLE_ID,
+        platform: "ios",
+        app_version: version,
+        build_number: build_number,
+        ipa: ipa,
+        # Bo'sh papka: App Store'dagi tavsif, rasmlar va boshqa matnlar tegilmaydi,
+        # faqat quyidagi "What's New" va copyright yangilanadi.
+        metadata_path: Dir.mktmpdir("deliver-metadata"),
+        screenshots_path: Dir.mktmpdir("deliver-screenshots"),
+        skip_screenshots: true,
+        release_notes: { "en-US" => notes },
+        copyright: "#{Time.now.year} Besh Kashtan",
+        submit_for_review: true,
+        automatic_release: true,
+        force: true,
+        run_precheck_before_submit: false,
+        submission_information: { add_id_info_uses_idfa: false }
+      )
+      UI.success("#{version} (#{build_number}) Apple tekshiruviga yuborildi")
+    ensure
+      File.rename(PODFILE_PARKED, PODFILE) if File.exist?(PODFILE_PARKED) && !File.exist?(PODFILE)
+      delete_keychain(name: KEYCHAIN) if File.exist?(File.expand_path("~/Library/Keychains/#{KEYCHAIN}"))
+    end
+  end
+end

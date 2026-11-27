@@ -1,0 +1,145 @@
+name: iOS App Store release
+
+# Yangi versiyani chiqarish:
+#   git tag -a v1.1.8 -m "Yangi: ..."     # -m matni App Store'dagi "What's New" bo'ladi
+#   git push origin v1.1.8
+# Qo'lda ishga tushirish ham mumkin: Actions → iOS App Store release → Run workflow.
+
+on:
+  push:
+    tags:
+      - "v*.*.*"
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Versiya, masalan 1.1.8"
+        required: true
+      upload:
+        description: "App Store'ga yuklab, Apple tekshiruviga yuborilsinmi? (o'chirilsa faqat build tekshiriladi)"
+        type: boolean
+        default: true
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ios-app-store-release
+  cancel-in-progress: false
+
+jobs:
+  release:
+    name: Build, sign, upload, submit
+    runs-on: macos-26
+    timeout-minutes: 90
+    env:
+      LC_ALL: en_US.UTF-8
+      LANG: en_US.UTF-8
+      FASTLANE_SKIP_UPDATE_CHECK: "1"
+      FASTLANE_HIDE_CHANGELOG: "1"
+      FASTLANE_XCODEBUILD_SETTINGS_TIMEOUT: "180"
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Versiya va "What's New"
+        env:
+          INPUT_VERSION: ${{ inputs.version }}
+          INPUT_UPLOAD: ${{ inputs.upload }}
+        run: |
+          set -euo pipefail
+          NOTES=""
+          if [ "$GITHUB_EVENT_NAME" = "push" ]; then
+            TAG="$GITHUB_REF_NAME"
+            VERSION="${TAG#v}"
+            UPLOAD=true
+            git fetch --depth=1 --force origin "+refs/tags/$TAG:refs/tags/$TAG"
+            if [ "$(git cat-file -t "$TAG")" = "tag" ]; then
+              NOTES="$(git tag -l --format='%(contents)' "$TAG" | sed '/-----BEGIN PGP SIGNATURE-----/,$d')"
+            fi
+          else
+            VERSION="${INPUT_VERSION#v}"
+            UPLOAD="$INPUT_UPLOAD"
+          fi
+          if ! [[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "::error::Versiya X.Y.Z ko'rinishida bo'lishi kerak (teg: v1.1.8). Berilgan: $VERSION"
+            exit 1
+          fi
+          echo "APP_VERSION=$VERSION" >> "$GITHUB_ENV"
+          echo "UPLOAD=$UPLOAD" >> "$GITHUB_ENV"
+          {
+            echo "RELEASE_NOTES<<__RELEASE_NOTES_EOF__"
+            printf '%s\n' "$NOTES"
+            echo "__RELEASE_NOTES_EOF__"
+          } >> "$GITHUB_ENV"
+          echo "Versiya: $VERSION | App Store'ga yuborish: $UPLOAD"
+
+      - name: Install Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          flutter-version: "3.44.9"   # MSI dagi `flutter --version` bilan bir xil bo'lsin
+          channel: stable
+          cache: true
+
+      - name: Install Ruby
+        uses: ruby/setup-ruby@v1
+        with:
+          ruby-version: "3.4"
+
+      - name: Install fastlane
+        run: gem install fastlane -v 2.232.2 --no-document
+
+      - name: Verify toolchain
+        run: |
+          flutter --version
+          xcodebuild -version
+          fastlane --version | tail -1
+
+      - name: Secrets'dan imzolash fayllarini tiklash
+        env:
+          ASC_KEY_P8_BASE64: ${{ secrets.ASC_KEY_P8_BASE64 }}
+          IOS_DIST_P12_BASE64: ${{ secrets.IOS_DIST_P12_BASE64 }}
+          IOS_PROFILE_BASE64: ${{ secrets.IOS_PROFILE_BASE64 }}
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+          IOS_DIST_P12_PASSWORD: ${{ secrets.IOS_DIST_P12_PASSWORD }}
+        run: |
+          set -euo pipefail
+          missing=0
+          for name in ASC_KEY_ID ASC_ISSUER_ID ASC_KEY_P8_BASE64 IOS_DIST_P12_BASE64 IOS_DIST_P12_PASSWORD IOS_PROFILE_BASE64; do
+            if [ -z "${!name}" ]; then echo "::error::GitHub Secret yo'q: $name"; missing=1; fi
+          done
+          [ "$missing" = 0 ] || exit 1
+          DIR="$RUNNER_TEMP/signing"
+          mkdir -p "$DIR" && chmod 700 "$DIR"
+          printf '%s' "$ASC_KEY_P8_BASE64"   | base64 --decode > "$DIR/AuthKey.p8"
+          printf '%s' "$IOS_DIST_P12_BASE64" | base64 --decode > "$DIR/dist.p12"
+          printf '%s' "$IOS_PROFILE_BASE64"  | base64 --decode > "$DIR/appstore.mobileprovision"
+          {
+            echo "ASC_KEY_PATH=$DIR/AuthKey.p8"
+            echo "IOS_DIST_P12_PATH=$DIR/dist.p12"
+            echo "IOS_PROFILE_PATH=$DIR/appstore.mobileprovision"
+          } >> "$GITHUB_ENV"
+
+      - name: Build va App Store'ga yuborish
+        working-directory: ios
+        env:
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+          IOS_DIST_P12_PASSWORD: ${{ secrets.IOS_DIST_P12_PASSWORD }}
+          DART_DEFINES: ${{ secrets.IOS_DART_DEFINES }}
+        run: fastlane ios release
+
+      # Faqat sinov rejimida (upload o'chirilgan) IPA artifact sifatida saqlanadi.
+      - name: IPA'ni saqlash
+        if: success() && env.UPLOAD == 'false'
+        uses: actions/upload-artifact@v4
+        with:
+          name: besh-kashtan-${{ env.APP_VERSION }}-ipa
+          path: build/ios/ci/BeshKashtan.ipa
+          if-no-files-found: warn
+          retention-days: 7
+
+      - name: Imzolash fayllarini o'chirish
+        if: always()
+        run: rm -rf "$RUNNER_TEMP/signing"
