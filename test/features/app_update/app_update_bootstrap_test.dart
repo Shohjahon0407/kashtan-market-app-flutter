@@ -61,7 +61,7 @@ void main() {
           appRootNavigatorKeyProvider.overrideWithValue(key),
           updateNavigationGateProvider.overrideWithValue(gate),
           appUpdateServiceProvider.overrideWithValue(
-            AppUpdateService(
+            AppUpdateService.android(
               enabled: true,
               readBuild: () async => '3',
               fetchRelease: () =>

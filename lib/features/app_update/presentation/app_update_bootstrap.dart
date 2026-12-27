@@ -34,7 +34,7 @@ class _AppUpdateBootstrapState extends ConsumerState<AppUpdateBootstrap>
     with WidgetsBindingObserver {
   late final GoRouter _router;
   late final UpdateNavigationGate _gate;
-  AndroidAppRelease? _pending;
+  AppRelease? _pending;
   bool _introFinished = false;
   bool _handled = false;
   Timer? _settleTimer;

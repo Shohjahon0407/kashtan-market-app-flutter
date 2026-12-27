@@ -28,7 +28,7 @@ void main() {
   });
   test('checks once per process/service and fails open', () async {
     var requests = 0;
-    final service = AppUpdateService(
+    final service = AppUpdateService.android(
       enabled: true,
       readBuild: () async => '3',
       fetchRelease: () async {
@@ -37,35 +37,35 @@ void main() {
       },
     );
     final results = await Future.wait([service.check(), service.check()]);
-    expect(results.every((value) => value?.buildNumber == 4), isTrue);
+    expect(results.every((value) => value?.version == '1.2.0'), isTrue);
     expect(requests, 1);
     await service.check();
     expect(requests, 1);
-    final failed = AppUpdateService(
+    final failed = AppUpdateService.android(
       enabled: true,
       readBuild: () async => '3',
       fetchRelease: () async => throw Exception('offline/404/timeout'),
     );
     expect(await failed.check(), isNull);
-    final disabled = AppUpdateService(
+    final disabled = AppUpdateService.android(
       enabled: false,
       readBuild: () async => throw StateError('must not read'),
       fetchRelease: () async => throw StateError('must not fetch'),
     );
     expect(await disabled.check(), isNull);
   });
-  test('only native Android release is enabled', () {
+  test('only native store releases are enabled', () {
     for (final platform in TargetPlatform.values) {
       expect(
-        supportsAndroidUpdate(release: true, web: false, platform: platform),
-        platform == TargetPlatform.android,
+        supportsStoreUpdate(release: true, web: false, platform: platform),
+        platform == TargetPlatform.android || platform == TargetPlatform.iOS,
       );
       expect(
-        supportsAndroidUpdate(release: true, web: true, platform: platform),
+        supportsStoreUpdate(release: true, web: true, platform: platform),
         false,
       );
       expect(
-        supportsAndroidUpdate(release: false, web: false, platform: platform),
+        supportsStoreUpdate(release: false, web: false, platform: platform),
         false,
       );
     }
@@ -73,9 +73,10 @@ void main() {
   test(
     'Play app is preferred with browser fallback and safe failures',
     () async {
+      const android = AndroidAppRelease(buildNumber: 4, version: '1.2.0');
       final urls = <Uri>[];
       expect(
-        await openAndroidUpdate((uri) async {
+        await openStoreUpdate(android, (uri) async {
           urls.add(uri);
           return uri.scheme == 'https';
         }),
@@ -84,7 +85,7 @@ void main() {
       expect(urls.map((url) => url.scheme), ['market', 'https']);
       urls.clear();
       expect(
-        await openAndroidUpdate((uri) async {
+        await openStoreUpdate(android, (uri) async {
           urls.add(uri);
           return true;
         }),
@@ -92,9 +93,61 @@ void main() {
       );
       expect(urls.length, 1);
       expect(
-        await openAndroidUpdate((_) async => throw Exception('no handler')),
+        await openStoreUpdate(
+          android,
+          (_) async => throw Exception('no handler'),
+        ),
         false,
       );
     },
   );
+
+  group('App Store', () {
+    String lookup(String version) =>
+        '{"resultCount":1,"results":[{"version":"$version"}]}';
+
+    test('faqat yangiroq versiya taklif qilinadi', () {
+      for (final (store, installed, offered) in [
+        ('1.1.13', '1.1.12', true),
+        ('1.2', '1.1.12', true),
+        ('1.10.0', '1.9.9', true),
+        ('1.1.12', '1.1.12', false),
+        // Apple tekshiruvchisi yangi versiyani ochadi, do'konda hali eskisi.
+        ('1.1.7', '1.1.12', false),
+      ]) {
+        final release = IosAppRelease.parse(lookup(store), installed);
+        expect(release?.version, offered ? store : null, reason: store);
+      }
+    });
+
+    test('kutilmagan javobda taklif yo\u2018q', () async {
+      for (final body in [
+        '',
+        'html',
+        '{"resultCount":0,"results":[]}',
+        '{"results":[{"version":5}]}',
+        '{"results":[{"version":"beta"}]}',
+        null,
+      ]) {
+        final service = AppUpdateService.ios(
+          enabled: true,
+          readVersion: () async => '1.1.12',
+          fetchRelease: () async => body,
+        );
+        expect(await service.check(), isNull, reason: '$body');
+      }
+    });
+
+    test('App Store ilovasi, ochilmasa sayt', () async {
+      final urls = <Uri>[];
+      await openStoreUpdate(const IosAppRelease(version: '1.1.13'), (
+        uri,
+      ) async {
+        urls.add(uri);
+        return uri.scheme == 'https';
+      });
+      expect(urls.map((url) => url.scheme), ['itms-apps', 'https']);
+      expect(urls.last.toString(), iosStoreUrl);
+    });
+  });
 }

@@ -5,8 +5,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 ///
 /// Android’da `https://api.beshkashtan.uz/p/<uuid>` App Link’ini
 /// `ProductLinkActivity` ushlab, mahsulot id’sini `MainActivity` orqali shu
-/// yerga uzatadi. iOS’da hozircha yo‘q (Associated Domains sozlangach
-/// qo‘shiladi).
+/// yerga uzatadi. iOS’da xuddi shu havolani (Universal Link)
+/// `AppDelegate.swift` dagi `ProductLinkHandler` uzatadi.
 abstract interface class ProductLinkBridge {
   /// Havoladan kelgan mahsulot id’lari. Ilova yopiq bo‘lgan bo‘lsa (cold
   /// start) id birinchi obunada keladi.
@@ -17,7 +17,7 @@ abstract interface class ProductLinkBridge {
   Future<String?> takeInstallReferrer();
 }
 
-/// iOS, veb va testlar: havola kelmaydi.
+/// Veb va testlar: havola kelmaydi.
 final class UnsupportedProductLinkBridge implements ProductLinkBridge {
   const UnsupportedProductLinkBridge();
 
@@ -28,20 +28,32 @@ final class UnsupportedProductLinkBridge implements ProductLinkBridge {
   Future<String?> takeInstallReferrer() async => null;
 }
 
+const _events = EventChannel('uz.beshkashtan.customer/product_link_events');
+
+Stream<String> _nativeProductIds() => _events
+    .receiveBroadcastStream()
+    .where((event) => event is String)
+    .cast<String>();
+
+/// iOS: Universal Link. App Store o‘rnatish manbasini bermaydi.
+final class IosProductLinkBridge implements ProductLinkBridge {
+  const IosProductLinkBridge();
+
+  @override
+  Stream<String> get productIds => _nativeProductIds();
+
+  @override
+  Future<String?> takeInstallReferrer() async => null;
+}
+
 /// Android: `MainActivity` dagi `product_link` kanallari.
 final class AndroidProductLinkBridge implements ProductLinkBridge {
   const AndroidProductLinkBridge();
 
-  static const _events = EventChannel(
-    'uz.beshkashtan.customer/product_link_events',
-  );
   static const _method = MethodChannel('uz.beshkashtan.customer/product_link');
 
   @override
-  Stream<String> get productIds => _events
-      .receiveBroadcastStream()
-      .where((event) => event is String)
-      .cast<String>();
+  Stream<String> get productIds => _nativeProductIds();
 
   @override
   Future<String?> takeInstallReferrer() async {
@@ -55,8 +67,8 @@ final class AndroidProductLinkBridge implements ProductLinkBridge {
   }
 }
 
-/// Default — o‘chiq. `main.dart` Android’da [AndroidProductLinkBridge] bilan
-/// almashtiradi, shunda testlar platforma kanaliga tegmaydi.
+/// Default — o‘chiq. `main.dart` Android va iOS’da haqiqiysiga almashtiradi,
+/// shunda testlar platforma kanaliga tegmaydi.
 final productLinkBridgeProvider = Provider<ProductLinkBridge>(
   (ref) => const UnsupportedProductLinkBridge(),
 );

@@ -6,6 +6,7 @@
 	<string>$(APS_ENVIRONMENT)</string>
 	<key>com.apple.developer.associated-domains</key>
 	<array>
+		<string>applinks:api.beshkashtan.uz</string>
 		<string>applinks:app4166504865-login.tg.dev</string>
 		<string>webcredentials:app4166504865-login.tg.dev</string>
 	</array>

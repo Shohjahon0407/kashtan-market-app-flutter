@@ -95,10 +95,14 @@ Future<void> main() async {
         telegramLoginBridgeProvider.overrideWithValue(
           const IosTelegramLoginBridge(),
         ),
-      // Ulashilgan mahsulot havolasi (App Link + Install Referrer) — Android.
+      // Ulashilgan mahsulot havolasi (Android'da Install Referrer ham bor).
       if (!kIsWeb && defaultTargetPlatform == TargetPlatform.android)
         productLinkBridgeProvider.overrideWithValue(
           const AndroidProductLinkBridge(),
+        ),
+      if (!kIsWeb && defaultTargetPlatform == TargetPlatform.iOS)
+        productLinkBridgeProvider.overrideWithValue(
+          const IosProductLinkBridge(),
         ),
     ],
   );

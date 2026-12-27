@@ -27,34 +27,24 @@ import UserNotifications
     if let registrar = engineBridge.pluginRegistry.registrar(forPlugin: "TelegramLogin") {
       TelegramLoginHandler.register(with: registrar)
     }
+    if let registrar = engineBridge.pluginRegistry.registrar(forPlugin: "ProductLink") {
+      ProductLinkHandler.register(with: registrar)
+    }
   }
 }
 
-/// «Telegram orqali kirish»: Telegram qaytargan Universal Link'ni
-/// (`https://app<id>-login.tg.dev?code=...`) Dart'ga uzatadi. Telegram
-/// o'rnatilmagan bo'lsa kirish sahifasini tizim oynasida ochadi.
-/// Dart tomoni: `lib/core/platform/telegram_login_bridge.dart`.
-final class TelegramLoginHandler: NSObject, FlutterStreamHandler, FlutterSceneLifeCycleDelegate,
-  ASWebAuthenticationPresentationContextProviding
-{
+/// Ilovaga kelgan Universal Link'larni Dart'ga uzatadi. Qaysi havola kimniki
+/// ekanini voris klass `accept` da aytadi.
+class UniversalLinkHandler: NSObject, FlutterStreamHandler, FlutterSceneLifeCycleDelegate {
   private var sink: FlutterEventSink?
-  /// Dart hali tinglamayotganda (ilova havola bilan ochildi) kelgan havolalar.
+  /// Dart hali tinglamayotganda (ilova havola bilan ochildi) kelgan qiymatlar.
   private var pending: [String] = []
-  private var webSession: ASWebAuthenticationSession?
 
-  static func register(with registrar: FlutterPluginRegistrar) {
-    let handler = TelegramLoginHandler()
-    let messenger = registrar.messenger()
-    FlutterEventChannel(
-      name: "uz.beshkashtan.customer/telegram_login_events", binaryMessenger: messenger
-    ).setStreamHandler(handler)
-    FlutterMethodChannel(
-      name: "uz.beshkashtan.customer/telegram_login", binaryMessenger: messenger
-    ).setMethodCallHandler { call, result in
-      guard call.method == "webLogin" else { result(FlutterMethodNotImplemented); return }
-      handler.webLogin(call.arguments, result: result)
-    }
-    registrar.addSceneDelegate(handler)
+  /// `true` — havola shu klassniki, boshqalar va Flutter unga tegmaydi.
+  func accept(_ url: URL) -> Bool { false }
+
+  final func emit(_ value: String) {
+    if let sink = sink { sink(value) } else { pending.append(value) }
   }
 
   // MARK: FlutterStreamHandler
@@ -89,13 +79,63 @@ final class TelegramLoginHandler: NSObject, FlutterStreamHandler, FlutterSceneLi
     take(userActivity)
   }
 
-  /// Faqat Telegram kirish domeni; boshqa havolalar Flutter'ga qoladi.
   private func take(_ activity: NSUserActivity) -> Bool {
     guard activity.activityType == NSUserActivityTypeBrowsingWeb,
-      let url = activity.webpageURL, url.scheme == "https",
-      let host = url.host, host.hasSuffix("-login.tg.dev")
+      let url = activity.webpageURL, url.scheme == "https"
     else { return false }
-    if let sink = sink { sink(url.absoluteString) } else { pending.append(url.absoluteString) }
+    return accept(url)
+  }
+}
+
+/// Ulashilgan mahsulot havolasi: `https://api.beshkashtan.uz/p/<uuid>`.
+/// Android'dagi `ProductLinkActivity` bilan bir xil qoida.
+/// Dart tomoni: `lib/core/platform/product_link_bridge.dart`.
+final class ProductLinkHandler: UniversalLinkHandler {
+  static func register(with registrar: FlutterPluginRegistrar) {
+    let handler = ProductLinkHandler()
+    FlutterEventChannel(
+      name: "uz.beshkashtan.customer/product_link_events", binaryMessenger: registrar.messenger()
+    ).setStreamHandler(handler)
+    registrar.addSceneDelegate(handler)
+  }
+
+  override func accept(_ url: URL) -> Bool {
+    guard url.host == "api.beshkashtan.uz" else { return false }
+    let parts = url.pathComponents  // ["/", "p", "<uuid>"]
+    guard parts.count >= 2, parts[1] == "p" else { return false }
+    // Id buzuq bo'lsa ilova shunchaki ochiladi.
+    if parts.count == 3, let id = UUID(uuidString: parts[2]) {
+      emit(id.uuidString.lowercased())
+    }
+    return true
+  }
+}
+
+/// «Telegram orqali kirish»: Telegram qaytargan Universal Link'ni
+/// (`https://app<id>-login.tg.dev?code=...`) Dart'ga uzatadi. Telegram
+/// o'rnatilmagan bo'lsa kirish sahifasini tizim oynasida ochadi.
+/// Dart tomoni: `lib/core/platform/telegram_login_bridge.dart`.
+final class TelegramLoginHandler: UniversalLinkHandler, ASWebAuthenticationPresentationContextProviding {
+  private var webSession: ASWebAuthenticationSession?
+
+  static func register(with registrar: FlutterPluginRegistrar) {
+    let handler = TelegramLoginHandler()
+    let messenger = registrar.messenger()
+    FlutterEventChannel(
+      name: "uz.beshkashtan.customer/telegram_login_events", binaryMessenger: messenger
+    ).setStreamHandler(handler)
+    FlutterMethodChannel(
+      name: "uz.beshkashtan.customer/telegram_login", binaryMessenger: messenger
+    ).setMethodCallHandler { call, result in
+      guard call.method == "webLogin" else { result(FlutterMethodNotImplemented); return }
+      handler.webLogin(call.arguments, result: result)
+    }
+    registrar.addSceneDelegate(handler)
+  }
+
+  override func accept(_ url: URL) -> Bool {
+    guard let host = url.host, host.hasSuffix("-login.tg.dev") else { return false }
+    emit(url.absoluteString)
     return true
   }
 

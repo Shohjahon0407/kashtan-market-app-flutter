@@ -6,7 +6,7 @@ import '../domain/app_update_service.dart';
 
 class AppUpdateDialog extends ConsumerStatefulWidget {
   const AppUpdateDialog({required this.release, super.key});
-  final AndroidAppRelease release;
+  final AppRelease release;
   @override
   ConsumerState<AppUpdateDialog> createState() => _AppUpdateDialogState();
 }
@@ -20,7 +20,10 @@ class _AppUpdateDialogState extends ConsumerState<AppUpdateDialog> {
       _opening = true;
       _failed = false;
     });
-    final opened = await openAndroidUpdate(ref.read(updateUrlLauncherProvider));
+    final opened = await openStoreUpdate(
+      widget.release,
+      ref.read(updateUrlLauncherProvider),
+    );
     if (!mounted) return;
     if (opened) {
       Navigator.of(context).pop();
