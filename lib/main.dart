@@ -18,11 +18,16 @@ import 'core/network/connectivity_controller.dart';
 import 'core/network/network_providers.dart';
 import 'core/network/provider_retry.dart';
 import 'core/platform/android_sms_autofill_service.dart';
+import 'core/platform/product_link_bridge.dart';
 import 'core/platform/sms_autofill_service.dart';
+import 'core/platform/telegram_login_bridge.dart';
 import 'core/storage/legacy_restaurant_offline_cleanup.dart';
 import 'core/storage/prefs_store.dart';
+import 'features/analytics/domain/app_session.dart';
+import 'features/analytics/domain/device_info.dart';
 import 'features/auth/domain/auth_controller.dart';
 import 'features/auth/domain/auth_state.dart';
+import 'features/auth/domain/telegram_login_controller.dart';
 import 'features/cart/domain/cart_controller.dart';
 import 'features/cart/domain/offline_cart_queue.dart';
 import 'features/notifications/domain/customer_push_service.dart';
@@ -81,6 +86,17 @@ Future<void> main() async {
         ref.onDispose(service.dispose);
         return service;
       }),
+      // «Telegram orqali kirish» (OpenID Connect) hozircha faqat Android’da;
+      // iOS’da bot kodi oqimi qoladi (keyingi bosqich).
+      if (!kIsWeb && defaultTargetPlatform == TargetPlatform.android)
+        telegramLoginBridgeProvider.overrideWithValue(
+          const AndroidTelegramLoginBridge(),
+        ),
+      // Ulashilgan mahsulot havolasi (App Link + Install Referrer) — Android.
+      if (!kIsWeb && defaultTargetPlatform == TargetPlatform.android)
+        productLinkBridgeProvider.overrideWithValue(
+          const AndroidProductLinkBridge(),
+        ),
     ],
   );
   // Ulanish holati birinchi kadrdan oldin boshlanadi — offline bo'lsa
@@ -94,6 +110,11 @@ Future<void> main() async {
 
   _AuthenticatedRuntimeServices(container).start();
 
+  // Faollik analitikasi: sessiya shu yerda boshlanadi; qurilma modeli va
+  // ilova versiyasi fon rejimida o'qiladi (birinchi kadrni kutdirmaydi).
+  container.read(appSessionProvider).start();
+  unawaited(container.read(deviceInfoProvider.notifier).load());
+
   // Eski internetsiz restoran menyusi qoldirgan fayllar (funksiya olib
   // tashlangan) — fon rejimida o'chiriladi.
   unawaited(deleteLegacyRestaurantOfflineData());
@@ -102,6 +123,9 @@ Future<void> main() async {
   // splash ko'rsatadi, natija kelgach redirect o'zi yo'naltiradi.
   // (`Notifier.build` ichida side-effect qilish eski appning xatosi edi.)
   unawaited(container.read(authControllerProvider.notifier).restoreSession());
+  // Telegram’dan qaytish havolasi: mijoz Telegram’da turganda Android
+  // jarayonni o‘ldirgan bo‘lsa ham kirish shu obuna orqali yakunlanadi.
+  container.read(telegramLoginControllerProvider.notifier).attach();
 
   runApp(
     UncontrolledProviderScope(
@@ -127,9 +151,16 @@ class _AuthenticatedRuntimeServices {
     if (_auth != null) return;
     _lifecycle ??= AppLifecycleListener(
       onStateChange: (state) {
-        container
-            .read(connectivityControllerProvider.notifier)
-            .setForeground(state == AppLifecycleState.resumed);
+        // `inactive` (ruxsat/GPS oynasi, bildirishnoma pardasi) — ilova
+        // hali ko'rinib turibdi: tarmoq tekshiruvini to'xtatib-qayta
+        // boshlamaymiz.
+        if (state == AppLifecycleState.resumed ||
+            state == AppLifecycleState.hidden ||
+            state == AppLifecycleState.paused) {
+          container
+              .read(connectivityControllerProvider.notifier)
+              .setForeground(state == AppLifecycleState.resumed);
+        }
         // Fonda order socket heartbeat/watchdog/REST fallback batareya yeydi —
         // to'xtatamiz; `onResume` (pastda) qayta tiklaydi.
         final background =
@@ -138,15 +169,20 @@ class _AuthenticatedRuntimeServices {
         if (background && _orders != null) {
           container.read(orderRealtimeProvider.notifier).pause();
         }
-        // Yig'ilgan ko'rish/qidiruv hodisalari ilova yopilguncha ketsin.
+        // Yig'ilgan ko'rish/qidiruv hodisalari ilova yopilguncha ketsin;
+        // sessiya ham shu yerda "fonga ketdi" deb belgilanadi.
         if (background) {
+          container.read(appSessionProvider).onBackground();
           unawaited(container.read(interactionTrackerProvider).flush());
         }
       },
       onResume: () {
+        container.read(appSessionProvider).onForeground();
         unawaited(container.read(offlineCartQueueProvider).flush());
+        // Faqat fonda to'xtatilgan bo'lsa: tizim oynasidan (inactive)
+        // qaytishda barcha buyurtmalarni qayta yuklash shart emas.
         if (_orders != null) {
-          container.read(orderRealtimeProvider.notifier).resume();
+          container.read(orderRealtimeProvider.notifier).resumeIfPaused();
         }
       },
     );

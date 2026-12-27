@@ -97,6 +97,13 @@ class OrderRealtimeController extends Notifier<OrderRealtimeState> {
   var _pendingNotifications = false;
   DateTime? _lastReconcileAt;
   var _attempt = 0;
+
+  /// Oxirgi `connection.ready` vaqti. Ulanish shundan keyin tez uzilsa
+  /// (router WebSocket'ni o'ldiradi, captive Wi-Fi) urinishlar soni
+  /// tiklanmaydi — aks holda har 1 s'da qayta ulanib, har safar hamma
+  /// ro'yxatlar qayta yuklanardi.
+  DateTime? _readyAt;
+  static const stableConnection = Duration(seconds: 30);
   var _disposed = false;
   var _connecting = false;
   var _paused = false;
@@ -278,7 +285,7 @@ class OrderRealtimeController extends Notifier<OrderRealtimeState> {
     final type = event['type']?.toString();
     _lastServerMessageAt = DateTime.now();
     if (type == 'connection.ready') {
-      _attempt = 0;
+      _readyAt = DateTime.now();
       state = state.copyWith(
         status: OrderSocketStatus.connected,
         lastEventType: type,
@@ -317,10 +324,12 @@ class OrderRealtimeController extends Notifier<OrderRealtimeState> {
       // nuqtada detail + barcha ro'yxatlar qayta so'ralardi). Payload
       // to'g'ridan-to'g'ri ochiq buyurtmaning jonli holatiga qo'llanadi.
       if (hasOrder) _applyLive(orderId, event, location: true);
+      // `lastOrderId` faqat HOLAT hodisasida almashadi: ikki faol buyurtmada
+      // boshqa kuryerning lokatsiyasi tracking `select`ini (revision ↔ 0)
+      // almashtirib, har 5 soniyada keraksiz GET /tracking yuborardi.
       state = state.copyWith(
         status: OrderSocketStatus.connected,
         locationRevision: state.locationRevision + 1,
-        lastOrderId: orderId,
         lastEventType: type,
         lastMessageAt: _lastServerMessageAt,
       );
@@ -382,6 +391,12 @@ class OrderRealtimeController extends Notifier<OrderRealtimeState> {
     _subscription = null;
     _channel = null;
     state = state.copyWith(status: OrderSocketStatus.disconnected);
+    final readyAt = _readyAt;
+    _readyAt = null;
+    if (readyAt != null &&
+        DateTime.now().difference(readyAt) >= stableConnection) {
+      _attempt = 0;
+    }
     // Qayta ulanish (`connection.ready`) baribir to'liq reconcile qiladi;
     // tez qayta ulansa ikkalasi bitta so'rovga birlashadi.
     _scheduleRefresh(lists: true);
@@ -407,6 +422,12 @@ class OrderRealtimeController extends Notifier<OrderRealtimeState> {
   /// Ilova foregroundga qaytganda socketni tekshiradi va REST source of
   /// truth bilan darhol reconcile qiladi. `pause()` dan keyin REST fallback,
   /// socket va heartbeat/watchdog'ni qayta tiklaydi. Idempotent.
+  /// Faqat [pause] qilingan (ilova fonda bo'lgan) bo'lsa [resume]. Tizim
+  /// oynasidan (ruxsat, GPS) qaytishda buyurtmalar qayta yuklanmaydi.
+  void resumeIfPaused() {
+    if (_paused) resume();
+  }
+
   void resume() {
     if (_disposed) return;
     _paused = false;
@@ -456,6 +477,14 @@ class OrderRealtimeController extends Notifier<OrderRealtimeState> {
   /// qaytganda `resume()` o'zi tiklaydi.
   void _onConnectionRecovered() {
     if (_paused) return;
+    // Socket tirik va xabarlar kelib turibdi: bitta sekin REST so'rov
+    // "tarmoq qaytdi" deb hamma narsani qayta yuklatmasin.
+    final last = _lastServerMessageAt;
+    if (state.isConnected &&
+        last != null &&
+        DateTime.now().difference(last) < healthySocketSilence) {
+      return;
+    }
     resume();
   }
 
@@ -511,7 +540,14 @@ class OrderRealtimeController extends Notifier<OrderRealtimeState> {
   Future<String?> _socketAccessToken() async {
     final store = ref.read(tokenStoreProvider);
     var access = await store.readAccess();
-    if (_attempt == 0) return access;
+    // Birinchi urinishda saqlangan token ishlatiladi — FAQAT muddati aniq
+    // o'tmagan bo'lsa. Ilova soatlab fonda turib qaytganda eskirgan JWT bilan
+    // ulanish rad etilib, backoff kutilgach qayta ulanardi (jonli holat bir
+    // necha soniya kechikardi). JWT bo'lmagan qiymat (testlar) o'zgarishsiz.
+    final knownExpired =
+        jwtExpiry(access) != null &&
+        !jwtValidFor(access, socketTokenMinValidity);
+    if (_attempt == 0 && !knownExpired) return access;
     // Ilgari HAR qayta ulanish urinishi refresh POST qilardi (uzilish
     // paytida har mijozdan 30 s'da bir). Amal qilayotgan token bilan
     // to'g'ridan-to'g'ri ulanamiz.

@@ -3,6 +3,7 @@ import 'dart:ui' show Color;
 import '../../catalog/data/product_models.dart';
 import '../../store/data/store_models.dart';
 import 'dish_search.dart';
+import 'dish_sizes.dart';
 
 /// Menyu tepasidagi aylanuvchi bannerdagi bitta taom ("Top taomlar").
 class RestaurantFeaturedDish {
@@ -47,6 +48,8 @@ class RestaurantMenuSection {
   final List<ProductSummary> dishes;
 }
 
+final _indexes = Expando<List<(ProductSummary, DishSearchEntry)>>();
+
 /// Restoranning butun menyusi — bitta sahifada ko'rsatiladi.
 class RestaurantMenu {
   const RestaurantMenu({
@@ -76,12 +79,28 @@ class RestaurantMenu {
   ];
 
   /// Mahalliy qidiruv — tarmoqqa chiqmaydi, menyu tartibi saqlanadi.
+  /// Taom nomi, o'lcham guruhi nomi yoki o'lcham nomi bo'yicha; bir guruh
+  /// natijada bitta karta bo'lib chiqadi.
   List<ProductSummary> search(String query) {
-    if (query.trim().isEmpty) return dishes;
-    return [
-      for (final dish in dishes)
-        if (dishMatches(dish.name, query)) dish,
+    if (query.trim().isEmpty) return collapseSizes(dishes);
+    final index = _indexes[this] ??= [
+      for (final section in sections)
+        for (final dish in section.dishes)
+          (
+            dish,
+            DishSearchEntry(
+              dish.hasSizes ? '${dishLineName(dish)} ${dish.name}' : dish.name,
+              '${dish.category?.name ?? ''} ${section.title}',
+            ),
+          ),
     ];
+    final words = dishWords(query);
+    final buckets = List.generate(5, (_) => <ProductSummary>[]);
+    for (final (dish, entry) in index) {
+      final score = entry.score(words);
+      if (score != null) buckets[score].add(dish);
+    }
+    return collapseSizes(buckets.expand((b) => b).toList());
   }
 
   /// `?category=` uchun: ota yoki bola kategoriya id'si bo'yicha bo'lim
@@ -175,7 +194,7 @@ List<ProductSummary> _flaggedDishes(
       if (section.id == sectionId)
         for (final preview in section.products)
           if (byId[preview.id] case final dish?)
-            if (_rank(dish) == 0 && seen.add(dish.id)) dish,
+            if (_rank(dish) == 0 && seen.add(dishGroupKey(dish))) dish,
   ];
 }
 
@@ -188,7 +207,7 @@ List<RestaurantFeaturedDish> _featured(
     for (final banner in banners)
       if (banner.actionType == 'product')
         if (byId[banner.targetProductId] case final dish?)
-          if (_rank(dish) == 0 && seen.add(dish.id))
+          if (_rank(dish) == 0 && seen.add(dishGroupKey(dish)))
             RestaurantFeaturedDish(
               bannerId: banner.id,
               dish: dish,
@@ -202,7 +221,8 @@ List<RestaurantFeaturedDish> _featured(
 
 List<ProductSummary> _sorted(List<ProductSummary> dishes) {
   final keyed = [
-    for (final dish in dishes) (dish: dish, key: normalizeDishText(dish.name)),
+    for (final dish in dishes)
+      (dish: dish, key: normalizeDishText(dishTitle(dish))),
   ];
   keyed.sort((a, b) {
     final available = _rank(a.dish).compareTo(_rank(b.dish));

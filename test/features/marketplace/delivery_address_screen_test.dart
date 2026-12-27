@@ -318,7 +318,7 @@ void main() {
       tester,
       launcher: true,
       onResult: (_) {},
-      access: () => permission.future,
+      status: () => permission.future,
       resolve: () {
         fixes++;
         return gps.future;
@@ -363,7 +363,7 @@ void main() {
       tester,
       launcher: true,
       onResult: (_) {},
-      access: () async =>
+      status: () async =>
           throw const DeviceLocationException(DeviceLocationFailure.denied),
       resolve: () async {
         fixes++;
@@ -372,7 +372,7 @@ void main() {
     );
     expect(_confirm(tester).enabled, isTrue);
     expect(fixes, 0);
-    expect(find.textContaining('Lokatsiya ruxsati berilmadi'), findsOneWidget);
+    expect(find.textContaining('Joylashuv ruxsati berilmadi'), findsOneWidget);
     await tester.tap(find.byKey(const ValueKey('delivery-address-back')));
     await tester.pumpAndSettle();
   });
@@ -429,7 +429,9 @@ void main() {
       onResult: (_) {},
       resolve: () => pending.future,
     );
-    await tester.pump(const Duration(seconds: 16));
+    // Haqiqiy xizmat o'zi 15 s (yoqish oynasi bilan 45 s) da to'xtaydi; ekran
+    // darajasidagi 60 s esa faqat osilib qolishdan himoya.
+    await tester.pump(const Duration(seconds: 61));
     await tester.pumpAndSettle();
     expect(find.textContaining('GPS javobi kechikdi'), findsOneWidget);
     expect(_confirm(tester).enabled, isTrue);
@@ -471,11 +473,12 @@ void main() {
         tester,
         launcher: true,
         onResult: (_) {},
-        access: () async => throw const DeviceLocationException(
-          DeviceLocationFailure.deniedForever,
-        ),
         status: () async {
-          checks++;
+          if (checks++ == 0) {
+            throw const DeviceLocationException(
+              DeviceLocationFailure.deniedForever,
+            );
+          }
         },
         settings: ({required bool gps}) async {
           openedGps = gps;
@@ -490,7 +493,7 @@ void main() {
       tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.paused);
       tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
       await tester.pumpAndSettle();
-      expect(checks, 1);
+      expect(checks, 2);
       expect(
         tester
             .widget<CheckoutDeliveryMap>(find.byType(CheckoutDeliveryMap))
@@ -807,6 +810,8 @@ void main() {
         find.byKey(const ValueKey('checkout-add-new-location')),
       );
       await tester.tap(find.byKey(const ValueKey('checkout-add-new-location')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('address-choose')));
       await tester.pumpAndSettle();
       expect(find.text('Manzilni saqlash'), findsOneWidget);
       await tester.tap(find.byKey(const ValueKey('address-confirm')));

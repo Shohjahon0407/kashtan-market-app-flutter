@@ -55,10 +55,9 @@ if (requestedReleasePackage) {
     val dartDefines = decodedDartDefines()
     val appFlavor = dartDefines["APP_FLAVOR"]?.lowercase() ?: "prod"
     val mapboxToken = dartDefines["MAPBOX_ACCESS_TOKEN"].orEmpty()
-    // ALLOW_OSM_TILES=true — VAQTINCHA ochiq istisno: token hali olinmagan
-    // bo'lsa ilova OSM zaxirasida quriladi (foydalanuvchi ko'payguncha
-    // Mapbox tokeni olinishi shart — OSM ommaviy ilovalarni bloklaydi).
-    val allowOsmTiles = dartDefines["ALLOW_OSM_TILES"]?.lowercase() == "true"
+    // OSM is only for explicitly requested local APK tests, never Play bundles.
+    val allowOsmTiles = dartDefines["ALLOW_OSM_TILES"]?.lowercase() == "true" &&
+        gradle.startParameter.taskNames.all { it.lowercase().contains("assemblerelease") }
     val hasMapboxToken = mapboxToken.startsWith("pk.") && mapboxToken.length >= 20
     if (appFlavor == "prod" && !hasMapboxToken && !allowOsmTiles) {
         throw GradleException(
@@ -136,6 +135,9 @@ dependencies {
     // RECEIVE_SMS/READ_SMS ruxsatlari TALAB QILINMAYDI — xabarni Play
     // Services yetkazadi, demak Play'ning SMS deklaratsiyasi ham kerak emas.
     implementation("com.google.android.gms:play-services-auth-api-phone:18.2.0")
+    // Ulashilgan mahsulot: ilova Play'dan havola orqali o'rnatilganda birinchi
+    // ochilishda `referrer=share_product=<uuid>` ni o'qish (ruxsat kerak emas).
+    implementation("com.android.installreferrer:installreferrer:2.2")
 }
 
 flutter {

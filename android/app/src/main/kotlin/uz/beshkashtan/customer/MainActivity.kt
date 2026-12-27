@@ -13,6 +13,8 @@ import android.os.Build
 import android.os.Bundle
 import android.util.Base64
 import android.util.Log
+import com.android.installreferrer.api.InstallReferrerClient
+import com.android.installreferrer.api.InstallReferrerStateListener
 import com.google.android.gms.auth.api.phone.SmsRetriever
 import com.google.android.gms.common.api.CommonStatusCodes
 import com.google.android.gms.common.api.Status
@@ -24,6 +26,12 @@ import java.security.MessageDigest
 
 private const val CHANNEL = "uz.beshkashtan.customer/sms_autofill"
 private const val EVENTS = "uz.beshkashtan.customer/sms_autofill_events"
+private const val TELEGRAM_LOGIN_EVENTS = "uz.beshkashtan.customer/telegram_login_events"
+private const val TELEGRAM_LOGIN = "uz.beshkashtan.customer/telegram_login"
+private const val PRODUCT_LINK_EVENTS = "uz.beshkashtan.customer/product_link_events"
+private const val PRODUCT_LINK = "uz.beshkashtan.customer/product_link"
+private const val PRODUCT_LINK_PREFS = "product_link"
+private const val INSTALL_REFERRER_CHECKED = "install_referrer_checked"
 
 /**
  * Boshqa plaginlar bilan to'qnashmasligi kerak (image_picker, geolocator...).
@@ -50,9 +58,134 @@ class MainActivity : FlutterActivity() {
     private var receiver: BroadcastReceiver? = null
     private var consentInFlight = false
 
+    // «Telegram orqali kirish»: TelegramLoginRedirectActivity uzatgan havolalar.
+    private var telegramLoginEvents: EventChannel.EventSink? = null
+    private val pendingTelegramRedirects = mutableListOf<String>()
+
+    // Ulashilgan mahsulot: ProductLinkActivity uzatgan mahsulot id’lari.
+    private var productLinkEvents: EventChannel.EventSink? = null
+    private val pendingProductLinks = mutableListOf<String>()
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        // Cold start: jarayon Telegram’da turganda o‘ldirilgan bo‘lishi mumkin.
+        takeTelegramRedirect(intent)
+        takeSharedProduct(intent)
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        takeTelegramRedirect(intent)
+        takeSharedProduct(intent)
+    }
+
+    private fun takeSharedProduct(intent: Intent?) {
+        val productId = intent?.getStringExtra(EXTRA_SHARED_PRODUCT_ID) ?: return
+        // Oyna qayta yaratilganda o‘sha mahsulot ikkinchi marta ochilmasin.
+        intent.removeExtra(EXTRA_SHARED_PRODUCT_ID)
+        val sink = productLinkEvents
+        if (sink == null) pendingProductLinks.add(productId) else sink.success(productId)
+    }
+
+    /**
+     * Play Install Referrer satri (`share_product=<uuid>`), faqat BIR MARTA:
+     * ilova ulashilgan havoladan o‘rnatilgan bo‘lsa, birinchi ochilishda shu
+     * mahsulot ko‘rsatiladi. Play javob bergach (har qanday natija) qayta
+     * so‘ralmaydi; xizmat vaqtincha yo‘q bo‘lsa keyingi ochilishda urinadi.
+     */
+    private fun takeInstallReferrer(result: MethodChannel.Result) {
+        val prefs = getSharedPreferences(PRODUCT_LINK_PREFS, Context.MODE_PRIVATE)
+        if (prefs.getBoolean(INSTALL_REFERRER_CHECKED, false)) {
+            result.success(null)
+            return
+        }
+        val client = runCatching { InstallReferrerClient.newBuilder(this).build() }.getOrNull()
+        if (client == null) {
+            result.success(null)
+            return
+        }
+        var answered = false
+        fun answer(value: String?, done: Boolean) {
+            if (answered) return
+            answered = true
+            if (done) prefs.edit().putBoolean(INSTALL_REFERRER_CHECKED, true).apply()
+            runCatching { client.endConnection() }
+            result.success(value)
+        }
+        runCatching {
+            client.startConnection(
+                object : InstallReferrerStateListener {
+                    override fun onInstallReferrerSetupFinished(responseCode: Int) {
+                        when (responseCode) {
+                            InstallReferrerClient.InstallReferrerResponse.OK -> answer(
+                                runCatching { client.installReferrer.installReferrer }.getOrNull(),
+                                done = true,
+                            )
+                            InstallReferrerClient.InstallReferrerResponse.SERVICE_UNAVAILABLE,
+                            InstallReferrerClient.InstallReferrerResponse.SERVICE_DISCONNECTED,
+                            -> answer(null, done = false)
+                            // Play yo‘q/eski yoki ilova Play’dan o‘rnatilmagan.
+                            else -> answer(null, done = true)
+                        }
+                    }
+
+                    override fun onInstallReferrerServiceDisconnected() {
+                        runOnUiThread { answer(null, done = false) }
+                    }
+                },
+            )
+        }.onFailure { answer(null, done = false) }
+    }
+
+    /**
+     * Imzo sertifikatlarining SHA-256 lari (katta hex). Kalit almashtirilgan
+     * (Play key rotation) ilovada tartib: asl kalit birinchi, joriysi oxirida.
+     */
+    private fun signingCertSha256s(): List<String> {
+        val certs: List<ByteArray> =
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+                val info = packageManager
+                    .getPackageInfo(packageName, PackageManager.GET_SIGNING_CERTIFICATES)
+                    .signingInfo ?: return emptyList()
+                val signers = if (info.hasMultipleSigners()) {
+                    info.apkContentsSigners
+                } else {
+                    info.signingCertificateHistory
+                }
+                signers.map { it.toByteArray() }
+            } else {
+                @Suppress("DEPRECATION")
+                packageManager
+                    .getPackageInfo(packageName, PackageManager.GET_SIGNATURES)
+                    .signatures
+                    ?.map { it.toByteArray() }
+                    ?: emptyList()
+            }
+        return certs.map { cert ->
+            MessageDigest.getInstance("SHA-256").digest(cert)
+                .joinToString("") { "%02X".format(it) }
+        }
+    }
+
+    private fun takeTelegramRedirect(intent: Intent?) {
+        val uri = intent?.getStringExtra(EXTRA_TELEGRAM_LOGIN_REDIRECT) ?: return
+        // Oyna qayta yaratilganda o‘sha havola ikkinchi marta yuborilmasin.
+        intent.removeExtra(EXTRA_TELEGRAM_LOGIN_REDIRECT)
+        val sink = telegramLoginEvents
+        if (sink == null) pendingTelegramRedirects.add(uri) else sink.success(uri)
+    }
+
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
         val messenger = flutterEngine.dartExecutor.binaryMessenger
+
+        MethodChannel(messenger, "uz.beshkashtan.customer/promotion")
+            .setMethodCallHandler { call, result ->
+                if (call.method != "device") result.notImplemented()
+                else result.success(android.provider.Settings.Secure.getString(
+                    contentResolver, android.provider.Settings.Secure.ANDROID_ID
+                )?.let { "android:$it" })
+            }
 
         MethodChannel(messenger, "uz.beshkashtan.customer/app_update")
             .setMethodCallHandler { call, result ->
@@ -99,6 +232,54 @@ class MainActivity : FlutterActivity() {
 
                 override fun onCancel(arguments: Any?) {
                     events = null
+                }
+            },
+        )
+
+        // Telegram har imzo kaliti uchun alohida qaytish domeni beradi: server
+        // ilovaning imzosi bo‘yicha mosini tanlaydi.
+        MethodChannel(messenger, TELEGRAM_LOGIN).setMethodCallHandler { call, result ->
+            if (call.method == "signingCerts") {
+                result.success(runCatching { signingCertSha256s() }.getOrDefault(emptyList()))
+            } else {
+                result.notImplemented()
+            }
+        }
+
+        MethodChannel(messenger, PRODUCT_LINK).setMethodCallHandler { call, result ->
+            if (call.method == "takeInstallReferrer") {
+                takeInstallReferrer(result)
+            } else {
+                result.notImplemented()
+            }
+        }
+
+        EventChannel(messenger, PRODUCT_LINK_EVENTS).setStreamHandler(
+            object : EventChannel.StreamHandler {
+                override fun onListen(arguments: Any?, sink: EventChannel.EventSink?) {
+                    productLinkEvents = sink
+                    // Dart obuna bo‘lgunicha kelgan havola (cold start) yo‘qolmasin.
+                    pendingProductLinks.forEach { sink?.success(it) }
+                    pendingProductLinks.clear()
+                }
+
+                override fun onCancel(arguments: Any?) {
+                    productLinkEvents = null
+                }
+            },
+        )
+
+        EventChannel(messenger, TELEGRAM_LOGIN_EVENTS).setStreamHandler(
+            object : EventChannel.StreamHandler {
+                override fun onListen(arguments: Any?, sink: EventChannel.EventSink?) {
+                    telegramLoginEvents = sink
+                    // Dart obuna bo‘lgunicha kelgan havola (cold start) yo‘qolmasin.
+                    pendingTelegramRedirects.forEach { sink?.success(it) }
+                    pendingTelegramRedirects.clear()
+                }
+
+                override fun onCancel(arguments: Any?) {
+                    telegramLoginEvents = null
                 }
             },
         )

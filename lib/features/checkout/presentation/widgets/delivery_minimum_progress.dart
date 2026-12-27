@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../../../../core/ui/formatters/uzs.dart';
 import '../../../../core/ui/theme/app_colors.dart';
+import '../../../../core/ui/theme/xozmak_theme.dart';
 import '../../../../generated/l10n/app_localizations.dart';
 import '../../../cart/data/cart_models.dart';
 
@@ -91,7 +92,7 @@ class DeliveryMinimumProgress extends StatelessWidget {
                   child: LinearProgressIndicator(
                     value: value,
                     minHeight: 4,
-                    color: AppColors.primary,
+                    color: XozmakTheme.accent(context),
                     backgroundColor: AppColors.lightBorder,
                   ),
                 ),

@@ -21,7 +21,10 @@ class ConnectivityProbe {
     if (adapter != null) _dio.httpClientAdapter = adapter;
   }
 
-  static const timeout = Duration(seconds: 4);
+  // 3G'da radio uyg'onishi + DNS + TCP + TLS (yangi pool) 4 s dan oshadi:
+  // sog'lom tarmoq "server ishlamayapti" deb belgilanib, keyingi
+  // muvaffaqiyatda butun ilova qayta yuklanardi (so'rovlar bo'roni).
+  static const timeout = Duration(seconds: 8);
   final Dio _dio;
   CancelToken? _cancel;
 

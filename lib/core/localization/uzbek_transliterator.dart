@@ -157,7 +157,24 @@ abstract final class UzbekTransliterator {
     'oled',
     'android',
     'ios',
+    // To'lov tizimlari — brend nomi lotinda qoladi («Пайме» emas).
+    'payme',
+    'click',
+    'uzcard',
+    'humo',
+    'visa',
+    'mastercard',
   };
+
+  /// Qoidaga bo'ysunmaydigan o'zlashma o'zaklar: `kuryer` → «курьер»
+  /// (qoida bo'yicha «курер» chiqardi — 17 ta matnda). Qo'shimchasi odatdagidek
+  /// o'giriladi: `kuryerga` → «курьерга».
+  static const Map<String, String> _stemExceptions = {'kuryer': 'курьер'};
+
+  /// `GPS’ni`, `SMS’dagi` — qisqartma lotinda, qo'shimcha kirillda, «ъ»siz.
+  static final RegExp _acronymWithSuffix = RegExp(
+    r"^([A-Z]{2,5})['’‘`ʼ]([A-Za-z]+)([^A-Za-z]*)$",
+  );
 
   static final RegExp _uuid = RegExp(
     r'^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-'
@@ -220,11 +237,22 @@ abstract final class UzbekTransliterator {
   }
 
   static String _tokenToCyrillic(String token) {
+    final acronym = _acronymWithSuffix.firstMatch(token);
+    if (acronym != null) {
+      return '${acronym[1]}’${_tokenToCyrillic(acronym[2]!)}${acronym[3]}';
+    }
     final src = _foldApostrophes(token);
     final lower = src.toLowerCase();
     final out = StringBuffer();
 
     var i = 0;
+    for (final MapEntry(key: stem, value: cyr) in _stemExceptions.entries) {
+      if (lower.startsWith(stem)) {
+        out.write(_applyCase(src, 0, stem.length, cyr));
+        i = stem.length;
+        break;
+      }
+    }
     while (i < src.length) {
       final matched = _matchDigraph(lower, i);
       if (matched != null) {

@@ -12,6 +12,7 @@ import '../../../../core/routing/auth_gate.dart';
 import '../../../../core/routing/route_visibility.dart';
 import '../../../../core/routing/routes.dart';
 import '../../../../core/ui/theme/app_dimens.dart';
+import '../../../../core/ui/widgets/ornament_loading.dart';
 import '../../../../generated/l10n/app_localizations.dart';
 import '../../../home/domain/home_tab_controller.dart';
 import '../../data/video_cache.dart';
@@ -141,7 +142,7 @@ class _VideoFeedSectionState extends ConsumerState<VideoFeedSection>
       _ => const SliverToBoxAdapter(
         child: Padding(
           padding: EdgeInsets.symmetric(vertical: 40),
-          child: Center(child: CircularProgressIndicator()),
+          child: OrnamentLoading(compact: true),
         ),
       ),
     };
@@ -216,7 +217,7 @@ class _VideoFeedSectionState extends ConsumerState<VideoFeedSection>
           const SliverToBoxAdapter(
             child: Padding(
               padding: EdgeInsets.all(20),
-              child: Center(child: CircularProgressIndicator()),
+              child: OrnamentLoading(compact: true),
             ),
           ),
         if (state.loadMoreError != null)
@@ -419,7 +420,15 @@ class _VideoFeedSectionState extends ConsumerState<VideoFeedSection>
       context: context,
       isScrollControlled: true,
       useSafeArea: true,
-      builder: (_) => VideoCommentsSheet(videoId: video.id),
+      builder: (_) => VideoCommentsSheet(
+        videoId: video.id,
+        onCountDelta: (delta) {
+          if (!mounted) return;
+          ref
+              .read(videoFeedControllerProvider.notifier)
+              .changeCommentCount(video.id, delta);
+        },
+      ),
     );
     _modalOpen = false;
     _playActiveIfAllowed();

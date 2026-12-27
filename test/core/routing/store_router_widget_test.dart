@@ -35,6 +35,7 @@ import 'package:beshkashtan_customer/features/home/data/home_api.dart';
 import 'package:beshkashtan_customer/features/home/data/home_models.dart';
 import 'package:beshkashtan_customer/features/home/domain/home_controller.dart';
 import 'package:beshkashtan_customer/features/home/presentation/home_screen.dart';
+import 'package:beshkashtan_customer/features/notifications/domain/notifications_controller.dart';
 import 'package:beshkashtan_customer/features/orders/data/orders_api.dart';
 import 'package:beshkashtan_customer/features/orders/domain/order_realtime_controller.dart';
 import 'package:beshkashtan_customer/features/orders/domain/orders_controller.dart';
@@ -106,9 +107,7 @@ StoreLandingData landing(StoreType type) => StoreLandingData(
 );
 
 void main() {
-  testWidgets('barcha store va 4 tab route’i real routerda ochiladi', (
-    tester,
-  ) async {
+  testWidgets('barcha store route’lari real routerda ochiladi', (tester) async {
     SharedPreferences.setMockInitialValues({});
     final prefs = await PrefsStore.load();
     final authApi = _MockAuthApi();
@@ -134,6 +133,15 @@ void main() {
               accentColor: null,
               sortOrder: type.index,
             ),
+          const StoreHubItem(
+            storeType: null,
+            storeTypeWire: 'extra',
+            label: 'Extra',
+            subtitle: '',
+            imageUrl: null,
+            accentColor: null,
+            sortOrder: 8,
+          ),
         ],
       ),
     );
@@ -167,6 +175,10 @@ void main() {
         (_) async => const OffsetPage(items: [], nextUrl: null, count: 0),
       );
     }
+    // Navbar badge'i: bugungi faol buyurtmalar (barcha do'konlar).
+    when(() => ordersApi.fetch(period: any(named: 'period'))).thenAnswer(
+      (_) async => const OffsetPage(items: [], nextUrl: null, count: 0),
+    );
 
     final container = ProviderContainer(
       overrides: [
@@ -176,12 +188,23 @@ void main() {
         ),
         authApiProvider.overrideWithValue(authApi),
         homeApiProvider.overrideWithValue(homeApi),
-        recommendationsApiProvider.overrideWithValue(FakeRecommendationsApi()),
+        recommendationsApiProvider.overrideWithValue(
+          FakeRecommendationsApi(
+            forYouItems: [
+              ProductSummary.fromJson({
+                'id': 'meal',
+                'name': 'Palov',
+                'price': '50000.00',
+                'store_type': 'restaurant',
+              }),
+            ],
+          ),
+        ),
         storeApiProvider.overrideWithValue(storeApi),
         catalogApiProvider.overrideWithValue(catalogApi),
         cartApiProvider.overrideWithValue(cartApi),
         checkoutApiProvider.overrideWithValue(checkoutApi),
-        addressLocationAccessProvider.overrideWithValue(() async {
+        addressLocationStatusProvider.overrideWithValue(() async {
           throw const DeviceLocationException(DeviceLocationFailure.denied);
         }),
         favoritesApiProvider.overrideWithValue(favoritesApi),
@@ -200,6 +223,51 @@ void main() {
     await tester.pumpAndSettle();
     final router = container.read(appRouterProvider);
 
+    for (final target in [
+      find.byKey(const ValueKey('home-ofiyat-photo')),
+      find.text('Tayyor taomlar'),
+      find.text('Ofiyat restorani'),
+      find.byKey(const ValueKey('home-ofiyat-order')),
+    ]) {
+      expect(target.hitTestable(), findsOneWidget);
+      await tester.tap(target);
+      await tester.pumpAndSettle();
+      expect(
+        AppBackCoordinator.of(router).location,
+        Routes.storeCatalog('restaurant'),
+      );
+      expect(find.byType(RestaurantMenuScreen), findsOneWidget);
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
+      expect(find.byType(HomeScreen), findsOneWidget);
+    }
+
+    final allMeals = find.byKey(const ValueKey('home-for-you-all'));
+    await tester.scrollUntilVisible(
+      allMeals,
+      200,
+      scrollable: find
+          .descendant(
+            of: find.byKey(const PageStorageKey('home-scroll')),
+            matching: find.byType(Scrollable),
+          )
+          .first,
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(allMeals);
+    await tester.pumpAndSettle();
+    expect(find.byType(RestaurantMenuScreen), findsOneWidget);
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    expect(allMeals.hitTestable(), findsOneWidget);
+
+    final extra = find.byKey(const ValueKey('home-store-extra'));
+    await tester.ensureVisible(extra);
+    await tester.pumpAndSettle();
+    await tester.tap(extra);
+    await tester.pumpAndSettle();
+    expect(find.byType(UnsupportedStoreScreen), findsOneWidget);
+
     // Restoranning o'z sodda ekranlari bor — pastda alohida tekshiriladi.
     final genericStores = StoreType.values.where(
       (type) => type != StoreType.restaurant,
@@ -208,8 +276,15 @@ void main() {
       router.go(Routes.home);
       AppBackCoordinator.of(router).clear();
       await tester.pumpAndSettle();
-      unawaited(router.push<void>(Routes.storeCatalog(type.wire)));
+      final homeCard = find.byKey(ValueKey('home-store-${type.wire}'));
+      await tester.ensureVisible(homeCard);
       await tester.pumpAndSettle();
+      await tester.tap(homeCard);
+      await tester.pumpAndSettle();
+      expect(
+        AppBackCoordinator.of(router).location,
+        Routes.storeCatalog(type.wire),
+      );
       if (type == StoreType.household) {
         await tester.tap(
           find.byKey(const ValueKey('household-categories-button')),
@@ -241,14 +316,15 @@ void main() {
           findsOneWidget,
         );
       }
+      // Do'kon tanlash faqat katalog sarlavhasida — boshqa tablarda yo'q.
       await tester.tap(find.byKey(const ValueKey('store-nav-favorites')));
       await tester.pumpAndSettle();
       expect(find.byKey(const ValueKey('app-back-button')), findsOneWidget);
-      expect(find.byKey(const ValueKey('store-switch-button')), findsOneWidget);
+      expect(find.byKey(const ValueKey('store-switch-button')), findsNothing);
       await tester.tap(find.byKey(const ValueKey('store-nav-orders')));
       await tester.pumpAndSettle();
       expect(find.byKey(const ValueKey('app-back-button')), findsOneWidget);
-      expect(find.byKey(const ValueKey('store-switch-button')), findsOneWidget);
+      expect(find.byKey(const ValueKey('store-switch-button')), findsNothing);
       await tester.tap(find.byKey(const ValueKey('store-nav-cart')));
       await tester.pumpAndSettle();
       for (final expected in [
@@ -334,16 +410,9 @@ void main() {
       expect(AppBackCoordinator.of(router).location, Routes.home);
     }
 
-    // Cross-store switching uses real shells; the global Stores action must
-    // not push another instance of the already-mounted HomeShell.
-    unawaited(router.push<void>(Routes.storeCatalog('household')));
+    unawaited(router.push<void>(Routes.storeCatalog('meat')));
     await tester.pumpAndSettle();
-    await tester.tap(find.byKey(const ValueKey('store-switch-button')));
-    await tester.pumpAndSettle();
-    await tester.ensureVisible(find.byKey(const ValueKey('switch-store-meat')));
-    await tester.tap(find.byKey(const ValueKey('switch-store-meat')));
-    await tester.pumpAndSettle();
-    expect(AppBackCoordinator.of(router).location, Routes.storeCatalog('meat'));
+    expect(find.byKey(const ValueKey('store-switch-button')), findsNothing);
     unawaited(
       router.push<void>(Routes.storeCategoryProducts('meat', 'test-category')),
     );
@@ -351,17 +420,10 @@ void main() {
     await tester.binding.handlePopRoute();
     await tester.pumpAndSettle();
     expect(AppBackCoordinator.of(router).location, Routes.storeCatalog('meat'));
-    await tester.tap(find.byKey(const ValueKey('store-switch-button')));
+    expect(find.byKey(const ValueKey('store-switch-button')), findsNothing);
+    await tester.binding.handlePopRoute();
     await tester.pumpAndSettle();
-    final storesAction = find.text("Do'konlar");
-    await tester.ensureVisible(storesAction);
-    await tester.tap(storesAction);
-    await tester.pumpAndSettle();
-    expect(AppBackCoordinator.of(router).location, Routes.stores);
-    expect(tester.takeException(), isNull);
-    await tester.tap(find.byKey(const ValueKey('app-back-button')));
-    await tester.pumpAndSettle();
-    expect(AppBackCoordinator.of(router).location, Routes.storeCatalog('meat'));
+    expect(AppBackCoordinator.of(router).location, Routes.home);
     router.go(Routes.home);
     AppBackCoordinator.of(router).clear();
     await tester.pumpAndSettle();
@@ -384,6 +446,9 @@ void main() {
         relatedProducts: const [],
       ),
     );
+    // Katalog 90 s ichida qayta ochilsa xotiradan (qayta so'ralmaydi):
+    // yangi server javobini ko'rish uchun xotira keshi tozalanadi.
+    container.invalidate(catalogMemoryCacheProvider);
     unawaited(router.push<void>(Routes.storeCatalog('grocery')));
     await tester.pumpAndSettle();
     await revealImagelessProducts(tester);
@@ -421,12 +486,16 @@ void main() {
         tester.widget<NavigationBar>(navbar).indicatorShape,
         isA<OfiyatNavIndicator>(),
       );
-      expect(
-        tester
-            .widget<MarketplaceBackground>(find.byType(MarketplaceBackground))
-            .storeType,
-        type,
-      );
+      if (type == StoreType.shashlik || type == StoreType.meat) {
+        expect(find.byType(MarketplaceBackground), findsNothing);
+      } else {
+        expect(
+          tester
+              .widget<MarketplaceBackground>(find.byType(MarketplaceBackground))
+              .storeType,
+          type,
+        );
+      }
       expect(
         tester.widget<CatalogScreen>(find.byType(CatalogScreen)).storeType,
         type,
@@ -441,6 +510,12 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.byType(CartScreen), findsOneWidget);
 
+      if (type == StoreType.shashlik || type == StoreType.meat) {
+        router.go(Routes.checkout(type.wire));
+        await tester.pumpAndSettle();
+        expect(find.byType(CartScreen), findsOneWidget);
+        expect(find.byType(CheckoutScreen), findsNothing);
+      }
       router.go(Routes.storeOrders(type.wire));
       await tester.pumpAndSettle();
       expect(find.byType(OrdersScreen), findsOneWidget);
@@ -459,7 +534,10 @@ void main() {
         'store_type': 'restaurant',
       },
     });
-    when(() => catalogApi.fetchRestaurantMenu()).thenAnswer(
+    registerFallbackValue((List<ProductSummary> _) {});
+    when(
+      () => catalogApi.fetchRestaurantMenu(onPreview: any(named: 'onPreview')),
+    ).thenAnswer(
       (_) async => [
         dish,
         for (var index = 0; index < 12; index++)
@@ -484,6 +562,22 @@ void main() {
         relatedProducts: const [],
       ),
     );
+    router.go(Routes.home);
+    await tester.pumpAndSettle();
+    final soups = find.byKey(const ValueKey('home-meal-shorvalar'));
+    await tester.ensureVisible(soups);
+    await tester.pumpAndSettle();
+    await tester.tap(soups);
+    await tester.pumpAndSettle();
+    expect(find.text('Lagmon'), findsOneWidget);
+    expect(
+      AppBackCoordinator.of(router).location,
+      Routes.storeCategoryProducts('restaurant', 'shorvalar'),
+    );
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    expect(find.byType(HomeScreen), findsOneWidget);
+
     router.go(Routes.storeCatalog('restaurant'));
     await tester.pumpAndSettle();
     expect(find.byType(RestaurantMenuScreen), findsOneWidget);
@@ -546,7 +640,7 @@ void main() {
     await tester.pumpAndSettle();
     final previousOffset = categoryOffset();
     expect(previousOffset, greaterThan(0));
-    await tester.tap(find.byKey(const ValueKey('restaurant-open-cart')));
+    await tester.tap(find.byKey(const ValueKey('store-nav-cart')));
     await tester.pumpAndSettle();
     expect(find.byType(RestaurantCartScreen), findsOneWidget);
     expect(await AppBackCoordinator.of(router).back(), isTrue);
@@ -595,7 +689,7 @@ void main() {
     final searchField = find.byKey(const ValueKey('restaurant-search-field'));
     await tester.enterText(searchField, 'lag');
     await tester.pumpAndSettle();
-    await tester.tap(find.byKey(const ValueKey('restaurant-open-cart')));
+    await tester.tap(find.byKey(const ValueKey('store-nav-cart')));
     await tester.pumpAndSettle();
     expect(find.byType(RestaurantCartScreen), findsOneWidget);
     await tester.tap(find.byKey(const ValueKey('store-nav-catalog')));
@@ -675,6 +769,10 @@ void main() {
         (_) async => const OffsetPage(items: [], nextUrl: null, count: 0),
       );
     }
+    // Navbar badge'i: bugungi faol buyurtmalar (barcha do'konlar).
+    when(() => ordersApi.fetch(period: any(named: 'period'))).thenAnswer(
+      (_) async => const OffsetPage(items: [], nextUrl: null, count: 0),
+    );
 
     final container = ProviderContainer(
       overrides: [
@@ -689,11 +787,13 @@ void main() {
         catalogApiProvider.overrideWithValue(catalogApi),
         cartApiProvider.overrideWithValue(cartApi),
         checkoutApiProvider.overrideWithValue(checkoutApi),
-        addressLocationAccessProvider.overrideWithValue(() async {
+        addressLocationStatusProvider.overrideWithValue(() async {
           throw const DeviceLocationException(DeviceLocationFailure.denied);
         }),
         favoritesApiProvider.overrideWithValue(favoritesApi),
         ordersApiProvider.overrideWithValue(ordersApi),
+        // Bosh sahifa qo'ng'irog'i: haqiqiy tarmoqqa (test 400) chiqmasin.
+        notificationUnreadCountProvider.overrideWith(_UnreadZero.new),
         orderRealtimeProvider.overrideWith(_NoopRealtimeController.new),
       ],
     );
@@ -757,4 +857,9 @@ void main() {
       0,
     );
   });
+}
+
+class _UnreadZero extends NotificationUnreadCountController {
+  @override
+  Future<int> build() async => 0;
 }

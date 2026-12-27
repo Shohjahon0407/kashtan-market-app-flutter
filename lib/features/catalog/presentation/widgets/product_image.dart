@@ -1,6 +1,8 @@
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
 
+import '../../../../core/ui/widgets/ornament_loading.dart';
+
 class ProductImageView extends StatelessWidget {
   const ProductImageView({
     required this.imageUrl,
@@ -44,15 +46,16 @@ class ProductImageView extends StatelessWidget {
       fadeInDuration: disableFade
           ? Duration.zero
           : const Duration(milliseconds: 500),
-      fadeOutDuration: disableFade
-          ? Duration.zero
-          : const Duration(milliseconds: 1000),
-      placeholderFadeInDuration: disableFade ? Duration.zero : null,
+      fadeOutDuration: Duration.zero,
+      placeholderFadeInDuration: Duration.zero,
       useOldImageOnUrlChange: keepPreviousImage,
       // Dekodlangan rasm xotirada ~700px kenglikda saqlanadi: grid/reyllarda
       // scroll ravon bo'ladi va RAM ancha tejaladi (fayl keshi to'liq qoladi).
       memCacheWidth: memCacheWidth,
-      placeholder: (_, _) => _fallback(context),
+      placeholder: (_, _) => ColoredBox(
+        color: Theme.of(context).colorScheme.surfaceContainerHighest,
+        child: const OrnamentLoading.image(),
+      ),
       errorWidget: (_, _, _) => _fallback(context),
     );
   }

@@ -1,9 +1,12 @@
+import 'dart:async';
+
 import 'package:flutter/foundation.dart'
     show ChangeNotifier, ValueKey, kDebugMode;
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../features/analytics/domain/screen_tracker.dart';
 import '../../features/app_update/presentation/update_navigation_gate.dart';
 import '../../features/auth/domain/auth_controller.dart';
 import '../../features/auth/domain/auth_state.dart';
@@ -11,6 +14,7 @@ import '../../features/auth/presentation/screens/phone_screen.dart';
 import '../../features/cart/presentation/cart_screen.dart';
 import '../../features/catalog/domain/catalog_controller.dart';
 import '../../features/catalog/presentation/catalog_screen.dart';
+import '../../features/catalog/presentation/collection_products_screen.dart';
 import '../../features/catalog/presentation/household_categories_screen.dart';
 import '../../features/catalog/presentation/product_detail_screen.dart';
 import '../../features/catalog/presentation/shashlik_family_screen.dart';
@@ -40,6 +44,7 @@ import '../../features/store/presentation/unsupported_store_screen.dart';
 import '../../features/support/presentation/support_center_screen.dart';
 import '../../features/ugc/presentation/blocked_users_screen.dart';
 import '../../features/videos/presentation/reels_screen.dart';
+import '../storage/account_scope.dart';
 import '../store_scope/current_store_type_provider.dart';
 import '../store_scope/store_type.dart';
 import 'back_navigation.dart';
@@ -136,25 +141,14 @@ final appRouterProvider = Provider<GoRouter>((ref) {
       ),
       _homeShellRoute(ref.read(updateNavigationGateProvider)),
       GoRoute(
+        path: Routes.stores,
+        builder: (context, state) =>
+            const BackNavigationGuard(child: StoresScreen()),
+      ),
+      GoRoute(
         path: Routes.search,
         builder: (context, state) =>
             const BackNavigationGuard(child: SearchScreen()),
-      ),
-      GoRoute(
-        path: Routes.cart,
-        builder: (context, state) =>
-            const BackNavigationGuard(child: MainCartScreen()),
-      ),
-      GoRoute(
-        path: Routes.profile,
-        builder: (context, state) =>
-            const BackNavigationGuard(child: ProfileScreen()),
-        routes: [
-          GoRoute(
-            path: 'blocked-users',
-            builder: (context, state) => const BlockedUsersScreen(),
-          ),
-        ],
       ),
       GoRoute(
         path: Routes.notifications,
@@ -227,11 +221,20 @@ final appRouterProvider = Provider<GoRouter>((ref) {
     ],
   );
   ref.listen<AuthState>(authControllerProvider, (previous, next) {
+    if (previous?.user?.id != next.user?.id ||
+        previous?.isAuthenticated != next.isAuthenticated) {
+      // Flush lazy ownership changes before the redirect builds the new shell.
+      // Doing it during HomeScreen.build can invalidate sibling providers.
+      scheduleMicrotask(() {
+        if (ref.mounted) ref.read(accountScopeProvider);
+      });
+    }
     if (previous?.isAuthenticated == true && !next.isAuthenticated) {
       AppBackCoordinator.of(router).clear();
       router.go(Routes.home);
     }
   });
+  attachScreenTracker(ref, router);
   ref.onDispose(router.dispose);
   return router;
 });
@@ -266,7 +269,7 @@ CustomTransitionPage<bool> _authPromptPage(GoRouterState state) =>
       },
     );
 
-/// Bosh sahifa qobig'i: Asosiy | Videolar | Do'konlar | Buyurtmalar.
+/// Bosh sahifa qobig'i: Asosiy | Videolar | Buyurtmalar.
 /// Branch tartibi [HomeTab] bilan bir xil. Do'kon shell'lari bu yerga
 /// KIRMAYDI — ular alohida sibling route (o'z navbar'i bilan).
 StatefulShellRoute _homeShellRoute(UpdateNavigationGate gate) =>
@@ -296,8 +299,8 @@ StatefulShellRoute _homeShellRoute(UpdateNavigationGate gate) =>
           observers: [gate.observer()],
           routes: [
             GoRoute(
-              path: Routes.stores,
-              builder: (context, state) => const StoresScreen(),
+              path: Routes.cart,
+              builder: (context, state) => const MainCartScreen(),
             ),
           ],
         ),
@@ -307,6 +310,25 @@ StatefulShellRoute _homeShellRoute(UpdateNavigationGate gate) =>
             GoRoute(
               path: Routes.allOrders,
               builder: (context, state) => const OrdersScreen(),
+            ),
+          ],
+        ),
+        StatefulShellBranch(
+          observers: [gate.observer()],
+          routes: [
+            GoRoute(
+              path: Routes.profile,
+              builder: (context, state) => const ProfileScreen(),
+              routes: [
+                GoRoute(
+                  path: 'favorites',
+                  builder: (context,state)=>const FavoritesScreen(),
+                ),
+                GoRoute(
+                  path: 'blocked-users',
+                  builder: (context, state) => const BlockedUsersScreen(),
+                ),
+              ],
             ),
           ],
         ),
@@ -381,6 +403,19 @@ StatefulShellRoute _genericStoreShellRoute(
                   searchOnly: true,
                 ),
               ),
+            ),
+            // Vitrina bo'limining to'liq ro'yxati («Barchasi»).
+            GoRoute(
+              path: 'collection/:collectionId',
+              builder: (context, state) {
+                final collectionId = state.pathParameters['collectionId'] ?? '';
+                return CollectionProductsScreen(
+                  key: ValueKey('collection-${storeType.wire}-$collectionId'),
+                  storeType: storeType,
+                  collectionId: collectionId,
+                  title: state.uri.queryParameters['title'] ?? '',
+                );
+              },
             ),
             GoRoute(
               path: 'category/:categoryId',
@@ -476,6 +511,22 @@ StatefulShellRoute _genericStoreShellRoute(
             ),
             GoRoute(
               path: 'checkout',
+              redirect: (context, state) {
+                if (storeType != StoreType.shashlik &&
+                    storeType != StoreType.meat) {
+                  return null;
+                }
+                final cart = Routes.storeCart(storeType.wire);
+                final suffix = state.uri.path.substring(
+                  '$cart/checkout'.length,
+                );
+                final path =
+                    suffix.startsWith('/address/') &&
+                        !suffix.startsWith('/address/select')
+                    ? suffix.replaceFirst('/address/', '/address/select/')
+                    : suffix;
+                return state.uri.replace(path: '$cart$path').toString();
+              },
               builder: (context, state) => CheckoutScreen(storeType: storeType),
               routes: [
                 GoRoute(
@@ -759,6 +810,13 @@ bool _requiresAuthentication(String path) {
   final segments = Uri.parse(path).pathSegments;
   if (segments.length >= 3 && segments.first == 'store') {
     final section = segments[2];
+    if ((segments[1] == StoreType.shashlik.wire ||
+            segments[1] == StoreType.meat.wire) &&
+        section == 'cart' &&
+        segments.length == 4 &&
+        segments[3] == 'checkout') {
+      return false;
+    }
     if (segments[1] == StoreType.restaurant.wire) {
       // Restoranda sevimlilar yo'q (menyuga yo'naltiriladi), rasmiylashtirish
       // esa savatning o'zida — mehmon ham savatni ko'radi.

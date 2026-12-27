@@ -72,7 +72,9 @@ void main() {
 
     expect(find.text('Xaritadagi manzil'), findsOneWidget);
     expect(find.text('Uy'), findsOneWidget);
-    // Koordinata pastki qatorda qoladi — qaysi joy ekani ko'rinadi.
-    expect(find.text('41.311081, 69.240563'), findsOneWidget);
+    // Xom koordinata foydalanuvchiga ko'rsatilmaydi: joy nomi topilmasa
+    // (bu yerda Mapbox tokeni yo'q) umumiy yozuv chiqadi.
+    expect(find.text('41.311081, 69.240563'), findsNothing);
+    expect(find.text('Xaritada belgilangan joy'), findsWidgets);
   });
 }

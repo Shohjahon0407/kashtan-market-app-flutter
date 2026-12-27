@@ -151,7 +151,7 @@ class _OptionRow extends StatelessWidget {
                         : Icons.check_box_outline_blank),
               color: selected
                   ? theme.colorScheme.primary
-                  : theme.colorScheme.outline,
+                  : theme.colorScheme.onSurfaceVariant,
             ),
             const SizedBox(width: AppSpacing.md),
             Expanded(

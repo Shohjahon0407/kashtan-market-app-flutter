@@ -5,6 +5,7 @@ import 'package:beshkashtan_customer/core/ui/theme/app_theme.dart';
 import 'package:beshkashtan_customer/features/catalog/data/product_models.dart';
 import 'package:beshkashtan_customer/features/catalog/presentation/household_categories_screen.dart';
 import 'package:beshkashtan_customer/features/catalog/presentation/widgets/household_catalog_navigation.dart';
+import 'package:beshkashtan_customer/features/catalog/presentation/widgets/household_showcase.dart';
 import 'package:beshkashtan_customer/features/store/data/store_models.dart';
 import 'package:beshkashtan_customer/features/store/domain/store_landing_controller.dart';
 import 'package:beshkashtan_customer/generated/l10n/app_localizations.dart';
@@ -71,6 +72,70 @@ Widget _app({
 );
 
 void main() {
+  testWidgets('showcase rotates, loops and still supports swipe and tap', (
+    tester,
+  ) async {
+    String? category;
+    await tester.pumpWidget(
+      _app(
+        home: Scaffold(
+          body: HouseholdShowcase(
+            landing: _landing(),
+            onCategory: (id) => category = id,
+            onProduct: (_) {},
+          ),
+        ),
+      ),
+    );
+    final carousel = find.byType(PageView);
+    final controller = tester.widget<PageView>(carousel).controller!;
+    expect(controller.page, 0);
+    final count = [
+      for (var i = 2; i <= 5; i++)
+        if (find.byKey(ValueKey('household-showcase-$i')).evaluate().isNotEmpty)
+          i,
+    ].single;
+    for (var i = 1; i <= count; i++) {
+      await tester.pump(const Duration(seconds: 4));
+      await tester.pumpAndSettle();
+      expect(controller.page, i.toDouble());
+    }
+    await tester.tap(
+      find.byKey(const ValueKey('household-showcase-slide-0')).hitTestable(),
+    );
+    expect(category, 'build');
+    await tester.drag(carousel, const Offset(-550, 0));
+    await tester.pumpAndSettle();
+    expect(controller.page, (count + 1).toDouble());
+    await tester.pump(const Duration(seconds: 3));
+    expect(controller.page, (count + 1).toDouble());
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
+  testWidgets('showcase does not auto-scroll with reduced motion', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      _app(
+        home: MediaQuery(
+          data: const MediaQueryData(disableAnimations: true),
+          child: Scaffold(
+            body: HouseholdShowcase(
+              landing: _landing(),
+              onCategory: (_) {},
+              onProduct: (_) {},
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pump(const Duration(seconds: 10));
+    final controller = tester
+        .widget<PageView>(find.byType(PageView))
+        .controller!;
+    expect(controller.page, 0);
+  });
+
   testWidgets('search, full index and shortcuts have separate actions', (
     tester,
   ) async {

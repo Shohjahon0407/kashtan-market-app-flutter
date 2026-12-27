@@ -34,6 +34,16 @@ class ReelPlayerPool {
   int _center = 0;
   bool _disposed = false;
 
+  /// Tarmoqdan (keshsiz) o'ynayotgan videolar — faqat ular keshlanishi mumkin.
+  final Set<String> _streaming = {};
+
+  /// Faol video shu muddat ko'rilgandan keyingina diskka yoziladi.
+  static const cacheAfter = Duration(seconds: 8);
+  Timer? _cacheTimer;
+
+  /// [release] dan keyin [resume] chaqirilguncha yangi player yaratilmaydi.
+  bool _released = false;
+
   /// Sekin tarmoqda initialize cheksiz osilib qolmasin.
   static const initializeTimeout = Duration(seconds: 20);
 
@@ -48,6 +58,7 @@ class ReelPlayerPool {
     if (_disposed || items.isEmpty) return;
     _items = items;
     _center = center.clamp(0, items.length - 1);
+    if (_released) return;
     final orderedIndexes = calculateReelPlayerWindow(
       center: _center,
       itemCount: items.length,
@@ -84,43 +95,125 @@ class ReelPlayerPool {
       }
       _initializing.add(video.id);
       VideoPlayerController? controller;
+      // Initialize paytida [release] bo'lsa, bu player tashlanadi; [resume]
+      // esa `_initializing` tufayli uni o'tkazib yuborgan bo'lishi mumkin —
+      // tugagach oyna qayta tekshiriladi.
+      var resync = false;
       try {
         final cachedFile = await cache.cachedFile(video.videoUrl);
-        if (_disposed || !_isDesired(video.id)) continue;
+        if (_disposed || _released || !_isDesired(video.id)) continue;
         controller = cachedFile != null
             ? VideoPlayerController.file(cachedFile)
             : VideoPlayerController.networkUrl(Uri.parse(video.videoUrl));
+        if (cachedFile == null) {
+          _streaming.add(video.id);
+        } else {
+          _streaming.remove(video.id);
+        }
         _controllers[video.id] = controller;
         _urls[video.id] = video.videoUrl;
         await controller.initialize().timeout(initializeTimeout);
         if (_disposed || _controllers[video.id] != controller) {
           await controller.dispose();
+          resync = true;
           continue;
         }
-        // Ko'rilgan video diskda qoladi: orqaga scroll va oflaynda fayldan
-        // o'ynaydi. Faqat haqiqatan initialize bo'lgan (ko'rilayotgan) video —
-        // butun lenta oldindan yuklanmaydi.
-        if (cachedFile == null) cache.storeInBackground(video.videoUrl);
+        // Keshga yozish bu yerda EMAS: ilgari oynadagi 3 ta videoning har biri
+        // (ko'rilmagan qo'shnilar ham) stream bilan parallel to'liq qayta
+        // yuklanardi — bitta reel uchun 45–90 MB. Endi faqat faol video,
+        // [cacheAfter] ko'rilgach va Wi-Fi'da (`_scheduleActiveCache`).
         await controller.setLooping(true);
         await controller.setVolume(soundOn() ? 1 : 0);
         // Yuqoridagi ikki await paytida ham ekran yopilgan bo'lishi mumkin.
-        if (_disposed || _controllers[video.id] != controller) continue;
+        if (_disposed || _controllers[video.id] != controller) {
+          resync = true;
+          continue;
+        }
         onChanged();
         // Aktiv video tayyor bo'lishi bilan darhol o'ynaydi. Keyingi/oldingi
         // controllerlar tayyor bo'lishini kutmaydi.
         if (index == _center) onActiveReady();
       } on Object {
-        if (_controllers.remove(video.id) == controller) {
-          _urls.remove(video.id);
+        final owned =
+            controller == null || _controllers[video.id] == controller;
+        if (owned) {
+          if (controller != null) {
+            _controllers.remove(video.id);
+            _urls.remove(video.id);
+          }
           await controller?.dispose();
+          _errors.add(video.id);
+        } else {
+          // Oyna yoki [release] olib tashlagan player — video xatosi emas.
+          await controller.dispose();
+          resync = true;
         }
-        _errors.add(video.id);
         if (!_disposed) onChanged();
       } finally {
         _initializing.remove(video.id);
+        if (resync && !_disposed && !_released && _isDesired(video.id)) {
+          unawaited(Future<void>(() => syncWindow(_items, _center)));
+        }
       }
     }
-    if (!_disposed) onActiveReady();
+    if (!_disposed && !_released) {
+      onActiveReady();
+      _scheduleActiveCache();
+    }
+  }
+
+  /// Faol video [cacheAfter] davomida faol qolsa, uni diskka yozadi (keyingi
+  /// safar va oflaynda fayldan o'ynaydi). Varaqlab o'tilgan videolar
+  /// yuklanmaydi — mobil internet tejaladi.
+  void _scheduleActiveCache() {
+    _cacheTimer?.cancel();
+    if (_items.isEmpty) return;
+    final video = _items[_center.clamp(0, _items.length - 1)];
+    if (!_streaming.contains(video.id)) return;
+    _cacheTimer = Timer(cacheAfter, () {
+      if (_disposed || _released) return;
+      final current = _items.isEmpty
+          ? null
+          : _items[_center.clamp(0, _items.length - 1)];
+      final controller = _controllers[video.id];
+      if (current?.id != video.id ||
+          controller == null ||
+          !controller.value.isInitialized ||
+          !_streaming.contains(video.id)) {
+        return;
+      }
+      cache.storeInBackground(video.videoUrl);
+    });
+  }
+
+  /// Ekran ko'rinmay qolganda (boshqa tab, ilova fonda) barcha player'lar
+  /// bo'shatiladi: pauzadagi 3 ta player ham arzon telefonda xotira va
+  /// apparat dekoderini band qilib turadi. Ko'rilgan video diskda keshda
+  /// qoladi, [resume] uni tezda qayta ochadi.
+  Future<void> release() async {
+    if (_disposed || _released) return;
+    _released = true;
+    _cacheTimer?.cancel();
+    final controllers = _controllers.values.toList();
+    _controllers.clear();
+    _urls.clear();
+    _errors.clear();
+    onChanged();
+    // Avval hammasi bir zumda to'xtaydi (ovoz qolmasin), keyin bo'shatiladi.
+    for (final controller in controllers) {
+      unawaited(controller.pause());
+    }
+    for (final controller in controllers) {
+      await controller.dispose();
+    }
+  }
+
+  /// [release] dan keyin oynani qayta quradi (faol video tayyor bo'lganda
+  /// `onActiveReady`).
+  Future<void> resume() async {
+    if (_disposed || !_released) return;
+    _released = false;
+    if (_items.isNotEmpty) await syncWindow(_items, _center);
   }
 
   bool _isDesired(String videoId) {
@@ -166,6 +259,7 @@ class ReelPlayerPool {
 
   void dispose() {
     _disposed = true;
+    _cacheTimer?.cancel();
     for (final controller in _controllers.values) {
       unawaited(controller.dispose());
     }

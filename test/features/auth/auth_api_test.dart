@@ -244,6 +244,75 @@ void main() {
     });
   });
 
+  group('requestTelegramOtp', () {
+    test('havola va muddat o\'qiladi, so\'rov SMS bilan bir shaklda', () async {
+      final api = build(
+        (_, _) => _json({
+          'success': true,
+          'phone_number': '+998901234567',
+          'telegram_url':
+              'https://t.me/beshkashtan_bot?start=login_0123456789abcdef0123456789abcdef',
+          'link_expires_in_seconds': 600,
+          'resend_after_seconds': 10,
+          'expires_in_seconds': 120,
+        }, 200),
+      );
+
+      final result = await api.requestTelegramOtp('+998901234567');
+
+      final req = adapter.requests.single;
+      expect(req.method, 'POST');
+      expect(req.path, '/auth/telegram-otp/');
+      expect(req.body, {
+        'phone_number': '+998901234567',
+        'client_type': 'customer',
+      });
+      expect(result.telegramUrl.host, 't.me');
+      expect(result.telegramUrl.path, '/beshkashtan_bot');
+      expect(result.linkExpiresIn, const Duration(seconds: 600));
+    });
+
+    test('t.me bo\'lmagan yoki login bo\'lmagan havola ochilmaydi', () async {
+      for (final url in [
+        'http://t.me/bot?start=login_abc',
+        'https://evil.example/bot?start=login_abc',
+        'https://t.me/bot?start=kuryer',
+        'https://t.me/a/b?start=login_abc',
+        42,
+      ]) {
+        final api = build(
+          (_, _) => _json({'success': true, 'telegram_url': url}, 200),
+        );
+        await expectLater(
+          api.requestTelegramOtp('+998901234567'),
+          throwsA(isA<UnknownFailure>()),
+          reason: '$url',
+        );
+      }
+    });
+
+    test('bot o\'chiq: 503 telegram_unavailable → AuthCodeFailure', () async {
+      final api = build(
+        (_, _) => _json({
+          'success': false,
+          'message': 'Telegram orqali kirish hozir ishlamayapti.',
+          'code': 'telegram_unavailable',
+        }, 503),
+      );
+
+      await expectLater(
+        api.requestTelegramOtp('+998901234567'),
+        throwsA(
+          isA<AuthCodeFailure>().having(
+            (f) => f.code,
+            'code',
+            AuthErrorCode.telegramUnavailable,
+          ),
+        ),
+      );
+    });
+  });
+
   group('verifyOtp', () {
     test(
       'so‘rov shakli va konvert parsing (user nested, bayroqlar ildizda)',

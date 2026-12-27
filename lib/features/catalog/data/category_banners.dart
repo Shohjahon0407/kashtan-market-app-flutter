@@ -11,8 +11,6 @@ import '../../../core/network/json_read.dart';
 import '../../../core/network/network_providers.dart';
 import '../../../core/storage/account_scope.dart';
 import '../../../core/storage/json_disk_cache.dart';
-import '../../recommendations/domain/interaction_tracker.dart';
-import '../data/catalog_product_images.dart';
 import 'product_models.dart';
 
 class CategoryProductBanner {
@@ -157,26 +155,3 @@ class CategoryBannersController extends AsyncNotifier<CategoryBannersState> {
     }
   }
 }
-
-final categoryRecommendationsProvider = FutureProvider.autoDispose
-    .family<List<ProductSummary>, String>((ref, category) async {
-      ref.watch(apiLangProvider);
-      ref.watch(accountScopeProvider);
-      final page = await ref
-          .watch(recommendationsApiProvider)
-          .forYou(
-            storeType: 'household',
-            categoryId: category,
-            imagesOnly: true,
-            limit: 12,
-          );
-      // Older backend versions may ignore additive query parameters.
-      return page.items
-          .where(
-            (p) =>
-                p.storeTypeWire == 'household' &&
-                p.category?.id == category &&
-                catalogProductHasImage(p),
-          )
-          .toList();
-    });

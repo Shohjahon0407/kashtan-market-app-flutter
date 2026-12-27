@@ -8,10 +8,10 @@ import '../../../core/routing/back_navigation.dart';
 import '../../../core/routing/routes.dart';
 import '../../../core/store_scope/store_type.dart';
 import '../../../core/ui/widgets/marketplace_background.dart';
+import '../../../core/ui/widgets/ornament_loading.dart';
 import '../../../generated/l10n/app_localizations.dart';
 import '../../store/domain/store_landing_controller.dart';
 import '../../store/presentation/widgets/store_state_views.dart';
-import 'widgets/household_catalog_navigation.dart';
 import 'widgets/household_category_landing.dart';
 
 /// Uses the same cached category tree as the landing: no per-category requests.
@@ -117,7 +117,7 @@ class _HouseholdCategoriesScreenState
                             storeLandingProvider(StoreType.household),
                           ),
                         )
-                      : const Center(child: CircularProgressIndicator())
+                      : const OrnamentLoading()
                 : filtered.isEmpty
                 ? Center(
                     child: Text(
@@ -166,10 +166,22 @@ class _HouseholdCategoriesScreenState
                                       'household-index-${item.category.id}',
                                     ),
                                     minTileHeight: 60,
-                                    leading: Icon(
-                                      householdCategoryIcon(item.category),
+                                    leading: ClipRRect(
+                                      borderRadius: BorderRadius.circular(12),
+                                      child: SizedBox.square(
+                                        dimension: 48,
+                                        child: HouseholdCategoryImage(
+                                          item: item,
+                                          cacheWidth: 160,
+                                        ),
+                                      ),
                                     ),
                                     title: Text(item.category.name),
+                                    subtitle: Text(
+                                      l10n.catalogProductVarietyCount(
+                                        item.category.productCount,
+                                      ),
+                                    ),
                                     trailing: const Icon(Icons.chevron_right),
                                     onTap: () {
                                       FocusScope.of(context).unfocus();

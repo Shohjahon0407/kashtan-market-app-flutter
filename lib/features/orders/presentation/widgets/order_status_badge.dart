@@ -53,7 +53,8 @@ class _OrderStatusBadgeState extends State<OrderStatusBadge>
         widget.stage == CustomerOrderStage.searching ||
         widget.stage == CustomerOrderStage.onWay;
     if (animated && _animationsDisabled != true) {
-      _motion.repeat(reverse: true);
+      // Cheklangan takror — holat o'zgarguncha GPU bo'sh qoladi (batareya).
+      _motion.repeat(reverse: true, count: 8);
     } else {
       _motion
         ..stop()

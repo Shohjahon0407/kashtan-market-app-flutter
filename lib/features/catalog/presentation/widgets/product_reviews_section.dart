@@ -23,7 +23,17 @@ class ProductReviewsSection extends ConsumerWidget {
     final l10n = AppLocalizations.of(context);
     final theme = Theme.of(context);
     final reviews = ref.watch(productReviewsProvider(detail.product.id));
-    final currentUserId = ref.watch(authControllerProvider).user?.id;
+    final currentUserId = ref.watch(
+      authControllerProvider.select((auth) => auth.user?.id),
+    );
+    // Izoh yo'q va yozib ham bo'lmaydi, hali yuklanmoqda yoki (yozib
+    // bo'lmaydigan mahsulotda) yuklanmadi — bo'lim joy egallamaydi.
+    final loaded = reviews.value;
+    final hidden = switch (reviews) {
+      AsyncError() => !detail.canReview,
+      _ => loaded == null || (loaded.isEmpty && !detail.canReview),
+    };
+    if (hidden) return const SizedBox.shrink();
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -36,10 +46,7 @@ class ProductReviewsSection extends ConsumerWidget {
         ),
         const SizedBox(height: AppSpacing.sm),
         switch (reviews) {
-          AsyncData(:final value) when value.isEmpty => Text(
-            l10n.productReviewsEmpty,
-            style: theme.textTheme.bodySmall,
-          ),
+          AsyncData(:final value) when value.isEmpty => const SizedBox.shrink(),
           AsyncData(:final value) => Column(
             children: [
               for (final review in value)
@@ -133,26 +140,34 @@ class ProductReviewsSection extends ConsumerWidget {
                 ),
             ],
           ),
-          AsyncError(:final error) => Text(
-            error is ApiFailure ? error.localize(l10n) : l10n.errorUnknown,
-            style: TextStyle(color: theme.colorScheme.error),
+          AsyncError(:final error) => Row(
+            children: [
+              Expanded(
+                child: Text(
+                  error is ApiFailure
+                      ? error.localize(l10n)
+                      : l10n.errorUnknown,
+                  style: TextStyle(color: theme.colorScheme.error),
+                ),
+              ),
+              TextButton(
+                key: const ValueKey('product-reviews-retry'),
+                onPressed: () =>
+                    ref.invalidate(productReviewsProvider(detail.product.id)),
+                child: Text(l10n.commonRetry),
+              ),
+            ],
           ),
-          _ => const Center(child: LinearProgressIndicator()),
+          _ => const SizedBox.shrink(),
         },
-        const SizedBox(height: AppSpacing.md),
-        if (detail.canReview)
+        if (detail.canReview) ...[
+          const SizedBox(height: AppSpacing.md),
           FilledButton.tonalIcon(
             onPressed: () => _writeReview(context, ref),
             icon: const Icon(Icons.rate_review_outlined),
             label: Text(l10n.productReviewWrite),
-          )
-        else
-          Text(
-            detail.hasReviewed
-                ? l10n.productReviewAlreadyWritten
-                : l10n.productReviewPurchasedOnly,
-            style: theme.textTheme.bodySmall,
           ),
+        ],
       ],
     );
   }
@@ -161,32 +176,38 @@ class ProductReviewsSection extends ConsumerWidget {
     if (!await ensureUgcPolicyAccepted(context, ref) || !context.mounted) {
       return;
     }
-    final draft = await showDialog<_ReviewDraft>(
-      context: context,
-      builder: (context) => const _ReviewDialog(),
-    );
-    if (draft == null || !context.mounted) return;
     final l10n = AppLocalizations.of(context);
-    try {
-      await ref
-          .read(catalogApiProvider)
-          .createReview(
-            productId: detail.product.id,
-            rating: draft.rating,
-            comment: draft.comment,
-          );
-      ref.invalidate(productReviewsProvider(detail.product.id));
-      ref.invalidate(productDetailProvider(detail.product.id));
-      if (!context.mounted) return;
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(SnackBar(content: Text(l10n.productReviewSuccess)));
-    } on ApiFailure catch (failure) {
-      if (!context.mounted) return;
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(SnackBar(content: Text(failure.localize(l10n))));
-    }
+    final api = ref.read(catalogApiProvider);
+    final container = ProviderScope.containerOf(context, listen: false);
+    // Yuborish dialog ICHIDA: tugma so'rov davomida o'chiq (ikki marta
+    // yuborilmaydi), xato bo'lsa yozilgan matn yo'qolmaydi.
+    final sent = await showDialog<bool>(
+      context: context,
+      builder: (context) => _ReviewDialog(
+        onSubmit: (draft) async {
+          try {
+            await api.createReview(
+              productId: detail.product.id,
+              rating: draft.rating,
+              comment: draft.comment,
+            );
+            return null;
+          } on ApiFailure catch (failure) {
+            return failure.localize(l10n);
+          } on Object {
+            return l10n.errorUnknown;
+          }
+        },
+      ),
+    );
+    if (sent != true) return;
+    container
+      ..invalidate(productReviewsProvider(detail.product.id))
+      ..invalidate(productDetailProvider(detail.product.id));
+    if (!context.mounted) return;
+    ScaffoldMessenger.of(
+      context,
+    ).showSnackBar(SnackBar(content: Text(l10n.productReviewSuccess)));
   }
 }
 
@@ -200,7 +221,10 @@ class _ReviewDraft {
 }
 
 class _ReviewDialog extends StatefulWidget {
-  const _ReviewDialog();
+  const _ReviewDialog({required this.onSubmit});
+
+  /// Xato matni yoki `null` (muvaffaqiyat).
+  final Future<String?> Function(_ReviewDraft draft) onSubmit;
 
   @override
   State<_ReviewDialog> createState() => _ReviewDialogState();
@@ -208,7 +232,32 @@ class _ReviewDialog extends StatefulWidget {
 
 class _ReviewDialogState extends State<_ReviewDialog> {
   final _comment = TextEditingController();
-  int _rating = 5;
+
+  /// 0 — hali tanlanmagan. Ilgari 5 dan boshlanardi: mijoz yulduzga
+  /// tegmasdan yuborsa ham «5 yulduz» bo'lib ketardi (reyting sun'iy oshardi).
+  int _rating = 0;
+  bool _sending = false;
+  String? _error;
+
+  Future<void> _submit() async {
+    if (_sending) return;
+    setState(() {
+      _sending = true;
+      _error = null;
+    });
+    final error = await widget.onSubmit(
+      _ReviewDraft(_rating, _comment.text.trim()),
+    );
+    if (!mounted) return;
+    if (error == null) {
+      Navigator.pop(context, true);
+      return;
+    }
+    setState(() {
+      _sending = false;
+      _error = error;
+    });
+  }
 
   @override
   void dispose() {
@@ -243,6 +292,7 @@ class _ReviewDialogState extends State<_ReviewDialog> {
                       width: 40,
                       height: 40,
                     ),
+                    tooltip: l10n.productReviewStarLabel(value),
                     onPressed: () => setState(() => _rating = value),
                     icon: Icon(
                       value <= _rating
@@ -260,22 +310,27 @@ class _ReviewDialogState extends State<_ReviewDialog> {
             maxLines: 4,
             decoration: InputDecoration(
               hintText: l10n.productReviewCommentHint,
+              errorText: _error,
+              errorMaxLines: 3,
             ),
           ),
         ],
       ),
       actions: [
         TextButton(
-          onPressed: () => Navigator.pop(context),
+          onPressed: _sending ? null : () => Navigator.pop(context),
           child: Text(l10n.commonCancel),
         ),
         FilledButton(
+          key: const ValueKey('product-review-submit'),
           style: AppButtons.dialogAction,
-          onPressed: () => Navigator.pop(
-            context,
-            _ReviewDraft(_rating, _comment.text.trim()),
-          ),
-          child: Text(l10n.productReviewSubmit),
+          onPressed: _sending || _rating == 0 ? null : _submit,
+          child: _sending
+              ? const SizedBox.square(
+                  dimension: 18,
+                  child: CircularProgressIndicator(strokeWidth: 2),
+                )
+              : Text(l10n.productReviewSubmit),
         ),
       ],
     );

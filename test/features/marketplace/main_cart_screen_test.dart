@@ -205,19 +205,19 @@ void main() {
       );
       await tester.pumpAndSettle();
 
+      // Faqat mahsulotli do'kon ko'rsatiladi — bo'sh savatlar ro'yxatni
+      // to'ldirmaydi.
       for (final type in StoreType.values) {
         expect(
           find.byKey(ValueKey('main-cart-section-${type.wire}')),
-          findsOneWidget,
+          type == StoreType.restaurant ? findsOneWidget : findsNothing,
         );
       }
       expect(find.text('Toshkent oshi'), findsNothing);
-      expect(find.text("76\u00a0000 so'm"), findsOneWidget);
-      // Bitta savatda mahsulot bor — qolgan barcha turlar bo'sh.
-      expect(
-        find.textContaining('savat bo\'sh'),
-        findsNWidgets(StoreType.values.length - 1),
-      );
+      expect(find.text('76\u00a0000 so‘m'), findsOneWidget);
+      expect(find.textContaining('Savat bo‘sh'), findsNothing);
+      // Restoran bosh sahifadagidek nomlanadi.
+      expect(find.text('Ofiyat restorani'), findsOneWidget);
 
       expect(find.byType(CartQuantityStepper), findsNothing);
       await tester.tap(
@@ -266,7 +266,13 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    expect(find.text('2 kilogram'), findsOneWidget);
+    expect(
+      find.descendant(
+        of: find.byType(CartQuantityStepper),
+        matching: find.text('2 kg'),
+      ),
+      findsOneWidget,
+    );
   });
   testWidgets(
     'unavailable line with quantity above one can be removed directly',

@@ -41,10 +41,59 @@
                 <category android:name="android.intent.category.LAUNCHER"/>
             </intent-filter>
 
-            <!-- App Links ATAYLAB yo'q: beshkashtan.uz apex domeni serverda
-                 mavjud emas (assetlinks.json joylab bo'lmaydi), autoVerify esa
-                 domen BARCHA URL'larini da'vo qilardi. Kerak bo'lganda aniq
-                 path bilan qaytariladi. -->
+            <!-- App Links MainActivity'da ATAYLAB yo'q: havolalar alohida
+                 ko'rinmas oynalar orqali keladi (pastda) va faqat aniq path
+                 bilan — autoVerify domenning BARCHA URL'larini da'vo qilmasin. -->
+        </activity>
+
+        <!-- Ulashilgan mahsulot havolasi: https://api.beshkashtan.uz/p/<uuid>.
+             assetlinks.json'ni backend joylaydi (apps/common/product_share.py,
+             imzo kalitlari Telegram login bilan bitta ro'yxatda). Ilova
+             o'rnatilmagan bo'lsa shu manzilda mahsulot sahifasi ochiladi va
+             Play'ga `referrer=share_product=<uuid>` bilan yuboradi. -->
+        <activity
+            android:name=".ProductLinkActivity"
+            android:exported="true"
+            android:excludeFromRecents="true"
+            android:noHistory="true"
+            android:taskAffinity=""
+            android:theme="@android:style/Theme.Translucent.NoTitleBar">
+            <intent-filter android:autoVerify="true">
+                <action android:name="android.intent.action.VIEW"/>
+                <category android:name="android.intent.category.DEFAULT"/>
+                <category android:name="android.intent.category.BROWSABLE"/>
+                <data android:scheme="https"/>
+                <data android:host="api.beshkashtan.uz"/>
+                <data android:pathPrefix="/p/"/>
+            </intent-filter>
+        </activity>
+
+        <!-- «Telegram orqali kirish» (OpenID Connect): Telegram tasdiqdan keyin
+             ilovani shu App Link bilan qaytaradi. Domen Telegram’niki —
+             BotFather → Native Login HAR imzo kaliti uchun alohida domen
+             beradi (assetlinks.json’ni Telegram joylaydi):
+               app3784303298 — Play, oldingi imzo kaliti (FB:8F:…:BC:05)
+               app4180288970 — Play, yangi imzo kaliti (13:90:…:B4:4C)
+               app3811465245 — upload kaliti, sinov APK (E5:EA:…:AC:20)
+             Server ilova imzosiga qarab mosini tanlaydi
+             (backend TELEGRAM_OIDC_ANDROID_APPS bilan bir xil bo‘lsin). -->
+        <activity
+            android:name=".TelegramLoginRedirectActivity"
+            android:exported="true"
+            android:excludeFromRecents="true"
+            android:noHistory="true"
+            android:taskAffinity=""
+            android:theme="@android:style/Theme.Translucent.NoTitleBar">
+            <intent-filter android:autoVerify="true">
+                <action android:name="android.intent.action.VIEW"/>
+                <category android:name="android.intent.category.DEFAULT"/>
+                <category android:name="android.intent.category.BROWSABLE"/>
+                <data android:scheme="https"/>
+                <data android:host="app3784303298-login.tg.dev"/>
+                <data android:host="app4180288970-login.tg.dev"/>
+                <data android:host="app3811465245-login.tg.dev"/>
+                <data android:path="/tglogin"/>
+            </intent-filter>
         </activity>
 
         <!-- FCM default kanal; kanalning o'zini flutter_local_notifications yaratadi -->
@@ -52,6 +101,16 @@
             android:name="com.google.firebase.messaging.default_notification_channel_id"
             android:value="orders"/>
 
+        <!-- Impeller o'chirilgan (Skia): Adreno 6xx (Redmi Note 13, SM6225) kabi
+             arzon telefonlarda Impeller Vulkan'ni ishlatolmaydi (majburlansa ilova
+             yiqiladi) va OpenGLES'ga tushadi — kadr chizish o'rtacha 18 ms (60 Hz'da
+             12–17% kadr kechikadi). Skia'da shu telefonda 4 ms, kechikish 1–5%
+             (2026-12-07 o'lchovi, SurfaceFlinger + VM timeline). Flutter bu
+             sozlamani kelgusida olib tashlashini ogohlantirgan — har Flutter
+             yangilanishida qayta o'lchab, kerak bo'lmasa olib tashlang. -->
+        <meta-data
+            android:name="io.flutter.embedding.android.EnableImpeller"
+            android:value="false" />
         <!-- Don't delete the meta-data below.
              This is used by the Flutter tool to generate GeneratedPluginRegistrant.java -->
         <meta-data

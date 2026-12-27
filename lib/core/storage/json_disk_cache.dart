@@ -17,6 +17,10 @@ const _kPayload = 'payload';
 ///
 /// Kalitga til va yozuv (lotin/kirill) KIRITILISHI SHART — javob matni
 /// transformer tomonidan transliteratsiya qilingan holda keshlanadi.
+/// Shundan katta fayllar alohida izolatda dekodlanadi (belgi soni).
+const _isolateDecodeThreshold = 32 * 1024;
+var _tmpCounter = 0;
+
 class JsonDiskCache {
   JsonDiskCache({
     this.directoryName = 'json_cache',
@@ -107,7 +111,12 @@ class JsonDiskCache {
         _kPayload: json,
       };
       // Yarim yozilgan fayl o'qilmasin deb vaqtinchalik nomga yozib rename.
-      final tmp = File('${file.path}.tmp');
+      // Nom har yozuvda o'ziga xos: bir kalitga ikki parallel yozuv (WS
+      // reconcile + pull-to-refresh) bitta .tmp faylni buzib qo'ymasin.
+      final tmp = File(
+        '${file.path}.${DateTime.now().microsecondsSinceEpoch}'
+        '-${_tmpCounter++}.tmp',
+      );
       await tmp.writeAsString(jsonEncode(envelope));
       await tmp.rename(file.path);
     } on Object {
@@ -135,7 +144,12 @@ class JsonDiskCache {
     if (file == null) return null;
     try {
       if (!file.existsSync()) return null;
-      final decoded = jsonDecode(await file.readAsString());
+      final raw = await file.readAsString();
+      // Katta snapshot (katalog, menyu, bosh sahifa — 100–300 KB) UI ipida
+      // dekodlansa sekin telefonda ekran ochilayotgan animatsiya qotardi.
+      final decoded = raw.length > _isolateDecodeThreshold
+          ? await compute(jsonDecode, raw)
+          : jsonDecode(raw);
       final modified = file.statSync().modified;
 
       Object? payload;
@@ -201,8 +215,20 @@ String catalogCategoryCacheKey(
   String categoryId,
   String suffix,
 ) => 'catalog_${storeType}_category_${categoryId}_$suffix';
+
+/// Kategoriya qatorining qisqa (6 ta) ro'yxati — to'liq kategoriya
+/// snapshot'ini kichik sahifa bilan bosib ketmasligi uchun alohida kalit.
+String catalogCategoryPreviewCacheKey(
+  String storeType,
+  String categoryId,
+  String suffix,
+) => 'catalog_${storeType}_category_preview_${categoryId}_$suffix';
 String productCacheKey(String productId, String suffix) =>
     'product_${productId}_$suffix';
+// Review eligibility in a detail response belongs to one account. Never read
+// legacy unscoped entries, even for guests.
+String productDetailCacheKey(String productId, String suffix, String owner) =>
+    'detail_v2_${owner}_${productCacheKey(productId, suffix)}';
 String ordersCacheKey(String storeType, String period, String suffix) =>
     'orders_${storeType}_${period}_$suffix';
 String favoritesCacheKey(String suffix) => 'favorites_$suffix';

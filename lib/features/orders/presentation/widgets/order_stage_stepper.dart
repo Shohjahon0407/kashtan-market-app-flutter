@@ -45,14 +45,23 @@ class OrderStageStepper extends StatefulWidget {
       };
 
   /// Bosqich izohi (ixtiyoriy, kichik matn).
-  static String? stageHint(AppLocalizations l10n, CustomerOrderStage stage) =>
-      switch (stage) {
-        CustomerOrderStage.searching => l10n.orderStageAwaitingHint,
-        CustomerOrderStage.accepted => l10n.orderStagePreparingHint,
-        CustomerOrderStage.onWay => l10n.orderStageOnWayHint,
-        CustomerOrderStage.delivered => l10n.orderStageDeliveredHint,
-        _ => null,
-      };
+  ///
+  /// [courierAssigned] false bo'lsa (kuryer hali biriktirilmagan yoki olib
+  /// ketish) "Kuryer do'konga yo'l oldi" deyilmaydi — do'kon yig'moqda.
+  static String? stageHint(
+    AppLocalizations l10n,
+    CustomerOrderStage stage, {
+    bool courierAssigned = true,
+  }) => switch (stage) {
+    CustomerOrderStage.searching => l10n.orderStageAwaitingHint,
+    CustomerOrderStage.accepted =>
+      courierAssigned
+          ? l10n.orderStagePreparingHint
+          : l10n.orderStageStorePreparingHint,
+    CustomerOrderStage.onWay => l10n.orderStageOnWayHint,
+    CustomerOrderStage.delivered => l10n.orderStageDeliveredHint,
+    _ => null,
+  };
 }
 
 class _OrderStageStepperState extends State<OrderStageStepper>
@@ -87,7 +96,10 @@ class _OrderStageStepperState extends State<OrderStageStepper>
         widget.stage != CustomerOrderStage.delivered &&
         _animationsDisabled != true;
     if (animate) {
-      _pulse.repeat();
+      // Cheksiz emas: yetkazish 30–60 daqiqa ochiq turadigan ekranda GPU
+      // har kadrda ishlab, batareyani yeyardi. Bosqich o'zgarganda
+      // (didUpdateWidget) yana bir necha marta pulslaydi.
+      _pulse.repeat(count: 6);
     } else {
       _pulse
         ..stop()

@@ -6,6 +6,10 @@ import '../../../core/routing/auth_gate.dart';
 import '../../../core/routing/back_navigation.dart';
 import '../../../core/routing/store_navigation.dart';
 import '../../../core/store_scope/store_type.dart';
+import '../../../core/ui/theme/meat_theme.dart';
+import '../../../core/ui/theme/ofiyat_theme.dart';
+import '../../../core/ui/theme/shashlik_theme.dart';
+import '../../../core/ui/theme/xozmak_theme.dart';
 import '../../../generated/l10n/app_localizations.dart';
 import '../../auth/domain/auth_controller.dart';
 import '../../cart/domain/cart_controller.dart';
@@ -33,15 +37,28 @@ class StoreShell extends ConsumerWidget {
       ref.listen(orderRealtimeProvider, (_, _) {});
     }
     final l10n = AppLocalizations.of(context);
+    final meat = storeType == StoreType.meat;
+    final mangal = storeType == StoreType.shashlik;
     final isOfiyat = storeType == StoreType.restaurant;
-    final selectedIconColor = Theme.of(context).colorScheme.primary;
-    final cartQuantity =
-        ref
-            .watch(cartControllerProvider(storeType))
-            .value
-            ?.cart
-            .totalQuantity ??
-        0;
+    final household = storeType == StoreType.household;
+    final selectedIconColor = meat
+        ? MeatTheme.primary
+        : mangal
+        ? ShashlikTheme.primary
+        : household
+        ? XozmakTheme.primary
+        : isOfiyat
+        ? OfiyatTheme.primary
+        : Theme.of(context).colorScheme.primary;
+    // Faqat soni kuzatiladi: savatdagi har yozuv/loading holati shell va
+    // NavigationBar'ni qayta qurmasin.
+    final cartQuantity = ref.watch(
+      cartControllerProvider(storeType).select(
+        (cart) =>
+            cart.value?.cart.items.length ??
+            0,
+      ),
+    );
     // Restoranda sevimlilar yo'q: branch saqlangan (indekslar barqaror),
     // lekin pastki menyuda ko'rsatilmaydi.
     final tabs = isOfiyat
@@ -53,7 +70,7 @@ class StoreShell extends ConsumerWidget {
       label: Text(cartQuantity > 99 ? '99+' : '$cartQuantity'),
       child: OfiyatNavIcon.basket(color: selected ? selectedIconColor : null),
     );
-    return BackNavigationGuard(
+    final shell = BackNavigationGuard(
       child: Scaffold(
         body: navigationShell,
         bottomNavigationBar: NavigationBar(
@@ -111,5 +128,9 @@ class StoreShell extends ConsumerWidget {
         ),
       ),
     );
+    if (meat) return MeatTheme.wrap(context, shell);
+    if (mangal) return ShashlikTheme.wrap(context, shell);
+    if (isOfiyat) return OfiyatTheme.wrap(context, shell);
+    return household ? XozmakTheme.wrap(context, shell) : shell;
   }
 }

@@ -117,7 +117,9 @@ class _OtpCodeFieldState extends State<OtpCodeField> {
               child: TextField(
                 controller: widget.controller,
                 focusNode: _focusNode,
-                enabled: widget.enabled,
+                // `enabled: false` fokusni (va klaviaturani) olib qo'yardi:
+                // tekshiruv xato bersa klaviatura yo'qolib qolardi.
+                readOnly: !widget.enabled,
                 autofocus: widget.autofocus,
                 keyboardType: TextInputType.number,
                 // iOS klaviatura ustida SMS'dagi kodni taklif qiladi.
@@ -165,7 +167,8 @@ class _DigitBox extends StatelessWidget {
         ? scheme.error
         : isActive
         ? scheme.primary
-        : scheme.outline;
+        // Bo'sh katak chegarasi ko'rinsin (outline 1,24:1 edi).
+        : scheme.outlineVariant;
 
     return AnimatedContainer(
       duration: const Duration(milliseconds: 150),

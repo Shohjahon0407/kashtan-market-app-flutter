@@ -9,6 +9,61 @@ class AppLocalizationsRu extends AppLocalizations {
   AppLocalizationsRu([String locale = 'ru']) : super(locale);
 
   @override
+  String get catalogFilters => 'Фильтры';
+
+  @override
+  String get orderCheckPending => 'Проверить заказ';
+
+  @override
+  String get orderDamaged =>
+      'Не удалось восстановить попытку. Проверьте заказы перед новой покупкой.';
+
+  @override
+  String get orderChecked => 'Я проверил заказы';
+
+  @override
+  String get orderAgain => 'Повторить заказ';
+
+  @override
+  String get orderAddAvailable => 'Добавить выбранное в корзину';
+
+  @override
+  String get orderRecheck => 'Цена или наличие изменились. Проверьте ещё раз.';
+
+  @override
+  String get orderReselect => 'Выберите заново';
+
+  @override
+  String get orderLastSync => 'Последнее обновление';
+
+  @override
+  String get orderStale => 'Не удалось обновить. Данные устарели.';
+
+  @override
+  String get searchAvailable => 'В наличии';
+
+  @override
+  String get searchPopular => 'Популярные запросы';
+
+  @override
+  String get paymeCheckFailed => 'Не удалось проверить доступность Payme';
+
+  @override
+  String get homeMarinade => 'Маринады';
+
+  @override
+  String get homeNoStores => 'Пока нет доступных магазинов';
+
+  @override
+  String get shashlikSubtitle => 'Маринованные продукты для приготовления';
+
+  @override
+  String get shashlikSearchHint => 'Шашлык, уголь или другой товар';
+
+  @override
+  String get shashlikKg => 'кг';
+
+  @override
   String get shashlikCartUpdated => 'Корзина обновлена';
 
   @override
@@ -25,7 +80,15 @@ class AppLocalizationsRu extends AppLocalizations {
 
   @override
   String cartItemsInCartTitle(int count) {
-    return '$count товар(ов) в корзине';
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count товара в корзине',
+      many: '$count товаров в корзине',
+      few: '$count товара в корзине',
+      one: '$count товар в корзине',
+    );
+    return '$_temp0';
   }
 
   @override
@@ -36,7 +99,15 @@ class AppLocalizationsRu extends AppLocalizations {
 
   @override
   String cartItemsLine(int count) {
-    return '$count товар(ов)';
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count товара',
+      many: '$count товаров',
+      few: '$count товара',
+      one: '$count товар',
+    );
+    return '$_temp0';
   }
 
   @override
@@ -99,10 +170,13 @@ class AppLocalizationsRu extends AppLocalizations {
   String get checkoutRecipientSave => 'Сохранить';
 
   @override
-  String get checkoutRecipientReset => 'Мне';
+  String get checkoutRecipientReset => 'Получу сам';
 
   @override
   String get checkoutRecipientPhoneInvalid => 'Введите корректный номер';
+
+  @override
+  String get checkoutRecipientNameRequired => 'Введите имя получателя';
 
   @override
   String get checkoutPickupReadyHint => 'Сообщим, когда заказ будет готов';
@@ -169,6 +243,21 @@ class AppLocalizationsRu extends AppLocalizations {
       'Выбранного количества сейчас нет в наличии. Уменьшите количество.';
 
   @override
+  String cartStockAvailableOnly(int count) {
+    return 'На складе осталось только $count шт.';
+  }
+
+  @override
+  String cartWeightLimit(String kg) {
+    return 'За один заказ можно не более $kg кг мяса';
+  }
+
+  @override
+  String cartQuantityLimit(int count) {
+    return 'Одного товара можно добавить не более $count шт.';
+  }
+
+  @override
   String get cartProductsTitle => 'Товары';
 
   @override
@@ -189,7 +278,7 @@ class AppLocalizationsRu extends AppLocalizations {
       other: '$count товара',
       many: '$count товаров',
       few: '$count товара',
-      one: '1 товар',
+      one: '$count товар',
     );
     return '$_temp0';
   }
@@ -256,6 +345,47 @@ class AppLocalizationsRu extends AppLocalizations {
       'Выберите точку внутри зелёного круга. Адрес за пределами зоны подтвердить нельзя.';
 
   @override
+  String get mapLocateMe => 'Где я';
+
+  @override
+  String get mapChooseHere => 'Выбрать это место';
+
+  @override
+  String get mapAddressDetails => 'Детали адреса';
+
+  @override
+  String get mapMoveHint => 'Переместите карту или нажмите на нужное место';
+
+  @override
+  String get promoTitle => 'Мои бесплатные доставки';
+
+  @override
+  String promoGuest(int count) {
+    return 'Бесплатная доставка первых $count заказов';
+  }
+
+  @override
+  String promoLeft(int limit, int count) {
+    return 'Бесплатных доставок: $count из $limit';
+  }
+
+  @override
+  String get promoRules =>
+      'Общий лимит для всех магазинов. Товары оплачиваются отдельно. На устройстве только для первого подтверждённого аккаунта.';
+
+  @override
+  String get promoDiscount => 'Скидка на доставку';
+
+  @override
+  String promoSaved(String amount, int count) {
+    return 'Экономия: $amount · Останется: $count';
+  }
+
+  @override
+  String get promoChanged =>
+      'Стоимость доставки изменилась. Проверьте итоговую сумму.';
+
+  @override
   String get addressAddTitle => 'Добавить новый адрес';
 
   @override
@@ -284,8 +414,7 @@ class AppLocalizationsRu extends AppLocalizations {
   String get addressTypeLabel => 'ТИП АДРЕСА';
 
   @override
-  String get addressCourierNote =>
-      'Ориентир или комментарий курьеру (необязательно)';
+  String get addressCourierNote => 'Комментарий к адресу (необязательно)';
 
   @override
   String get addressCourierNoteHint =>
@@ -371,6 +500,13 @@ class AppLocalizationsRu extends AppLocalizations {
   String get checkoutNoteNoOnion => 'Без лука';
 
   @override
+  String get checkoutNotePickupPlaceholder =>
+      'Например, когда заберёте заказ, или пожелания к нему...';
+
+  @override
+  String get checkoutNoteCallWhenReady => 'Позвоните, когда будет готово';
+
+  @override
   String get checkoutCostBreakdown => 'Стоимость заказа';
 
   @override
@@ -382,6 +518,10 @@ class AppLocalizationsRu extends AppLocalizations {
   @override
   String get checkoutReviewHint =>
       'Проверьте адрес и заказ перед подтверждением';
+
+  @override
+  String get checkoutReviewHintPickup =>
+      'Проверьте филиал и заказ перед подтверждением';
 
   @override
   String get checkoutHelpTitle => 'Об оформлении заказа';
@@ -399,6 +539,9 @@ class AppLocalizationsRu extends AppLocalizations {
 
   @override
   String get catalogImagelessShow => 'Показать товары без фото';
+
+  @override
+  String get catalogUnavailableShow => 'Показать товары не в наличии';
 
   @override
   String get addressLocationUnavailable =>
@@ -433,6 +576,9 @@ class AppLocalizationsRu extends AppLocalizations {
 
   @override
   String get commonLoading => 'Загрузка...';
+
+  @override
+  String get commonLoadingSlow => 'Загрузка занимает чуть больше времени…';
 
   @override
   String get commonEmpty => 'Пока пусто';
@@ -488,10 +634,19 @@ class AppLocalizationsRu extends AppLocalizations {
   String get authPhoneSubtitle => 'Введите номер для входа';
 
   @override
-  String get authRequiredTitle => 'Сначала войдите в приложение';
+  String get authRequiredTitle => 'Добро пожаловать!';
 
   @override
-  String get authRequiredSubtitle => 'Введите номер телефона, чтобы продолжить';
+  String get authRequiredSubtitle => 'Выберите способ входа';
+
+  @override
+  String get authByPhone => 'Войти по номеру телефона';
+
+  @override
+  String get authOr => 'или';
+
+  @override
+  String get authBotNumber => 'Введите номер, чтобы получить код от бота';
 
   @override
   String get authPhoneHint => '90 123 45 67';
@@ -590,6 +745,61 @@ class AppLocalizationsRu extends AppLocalizations {
   String get storeMeat => 'Мясные продукты';
 
   @override
+  String get storeMeatAssortment => 'Говядина, баранина, конина, казы';
+
+  @override
+  String get meatShop => 'Мясная лавка';
+
+  @override
+  String get meatSearch => 'Поиск мяса и казы';
+
+  @override
+  String get meatBeef => 'Говядина';
+
+  @override
+  String get meatLamb => 'Баранина';
+
+  @override
+  String get meatHorse => 'Конина';
+
+  @override
+  String get meatLiver => 'Печень';
+
+  @override
+  String get meatOther => 'Другое';
+
+  @override
+  String get meatChooseWeight => 'Выбрать вес';
+
+  @override
+  String get meatChooseCount => 'Выбрать количество';
+
+  @override
+  String get meatWeight => 'Вес';
+
+  @override
+  String get meatGram => 'г';
+
+  @override
+  String get meatKg => 'кг';
+
+  @override
+  String meatRemaining(String kg) {
+    return 'Можно добавить ещё $kg кг';
+  }
+
+  @override
+  String get meatLimitReached => 'Достигнут лимит веса';
+
+  @override
+  String get meatOrderWeight => 'Вес заказа';
+
+  @override
+  String meatOverLimit(String kg) {
+    return 'Уменьшите вес на $kg кг';
+  }
+
+  @override
   String get meatProductLamb => 'Баранина';
 
   @override
@@ -667,7 +877,14 @@ class AppLocalizationsRu extends AppLocalizations {
       'Прокрутите для выбора или нажмите число для ввода';
 
   @override
-  String get shashlikQuantityInvalid => 'Введите целое число от 1 до 999 999';
+  String shashlikQuantityInvalid(int max) {
+    return 'Введите целое число от 1 до $max';
+  }
+
+  @override
+  String meatWeightLimitHint(String kg) {
+    return 'Не более $kg кг за один заказ';
+  }
 
   @override
   String get shashlikAddToCart => 'Добавить в корзину';
@@ -690,7 +907,7 @@ class AppLocalizationsRu extends AppLocalizations {
       other: '$count штуки',
       many: '$count штук',
       few: '$count штуки',
-      one: '1 штука',
+      one: '$count штука',
     );
     return '$_temp0';
   }
@@ -703,7 +920,7 @@ class AppLocalizationsRu extends AppLocalizations {
       other: '$count килограмма',
       many: '$count килограммов',
       few: '$count килограмма',
-      one: '1 килограмм',
+      one: '$count килограмм',
     );
     return '$_temp0';
   }
@@ -745,7 +962,7 @@ class AppLocalizationsRu extends AppLocalizations {
   String get checkoutAddProducts => 'Добавить товары';
 
   @override
-  String get cartEmptyStore => 'корзина пуста';
+  String get cartEmptyStore => 'Корзина пуста';
 
   @override
   String get cartMainSubtitle =>
@@ -812,6 +1029,15 @@ class AppLocalizationsRu extends AppLocalizations {
   String get profileAddresses => 'Адреса';
 
   @override
+  String get profileSectionAccount => 'Аккаунт';
+
+  @override
+  String get profileSectionHelp => 'Помощь';
+
+  @override
+  String get profileSectionLegal => 'Правовая информация';
+
+  @override
   String get profileNotifications => 'Уведомления';
 
   @override
@@ -851,7 +1077,7 @@ class AppLocalizationsRu extends AppLocalizations {
       locale: localeName,
       other: '$count элементов',
       few: '$count элемента',
-      one: '1 элемент',
+      one: '$count элемент',
       zero: 'Нет элементов',
     );
     return '$_temp0';
@@ -875,6 +1101,75 @@ class AppLocalizationsRu extends AppLocalizations {
   String get authPhoneInvalidOperator => 'Такого кода оператора не существует.';
 
   @override
+  String get authTelegramContinue => 'Получить код в Telegram';
+
+  @override
+  String get authOtpTelegramFallback =>
+      'Не пришло SMS? Получите код в Telegram';
+
+  @override
+  String authOtpSubtitleTelegram(String phone) {
+    return 'Код для $phone придёт в Telegram-бот Besh Kashtan: нажмите в боте «Запустить» (Start) и введите код здесь.';
+  }
+
+  @override
+  String get authTelegramOpen => 'Открыть Telegram';
+
+  @override
+  String get authOtpPaste => 'Вставить код';
+
+  @override
+  String get authOtpPasteEmpty => 'Скопированный 6-значный код не найден.';
+
+  @override
+  String get authOtpViaSms => 'Получить код по SMS';
+
+  @override
+  String get authErrorTelegramUnavailable =>
+      'Вход через Telegram сейчас недоступен. Получите код по SMS.';
+
+  @override
+  String get authTelegramOpenFailed =>
+      'Не удалось открыть Telegram. Проверьте, что он установлен, или получите код по SMS.';
+
+  @override
+  String get authTelegramLogin => 'Войти через Telegram';
+
+  @override
+  String get authOtpTelegramLogin => 'Не пришло SMS? Войдите через Telegram';
+
+  @override
+  String get authTelegramLoginHint =>
+      'Подтвердите вход в Telegram и разрешите доступ к номеру телефона.';
+
+  @override
+  String get authTelegramLoginCompleting => 'Выполняется вход…';
+
+  @override
+  String get authTelegramLoginCancelled =>
+      'Вход в Telegram не подтверждён. Попробуйте ещё раз или войдите по SMS.';
+
+  @override
+  String get authErrorTelegramLoginExpired =>
+      'Время входа истекло. Нажмите «Войти через Telegram» ещё раз.';
+
+  @override
+  String get authErrorTelegramLoginFailed =>
+      'Не удалось войти через Telegram. Попробуйте ещё раз или войдите по SMS.';
+
+  @override
+  String get authErrorTelegramPhoneRequired =>
+      'Telegram не передал ваш номер. Попробуйте ещё раз и разрешите доступ к номеру или войдите по SMS.';
+
+  @override
+  String get authErrorTelegramPhoneNotUz =>
+      'Номер в вашем Telegram не узбекский. Войдите по SMS.';
+
+  @override
+  String get authErrorAccountBlocked =>
+      'Этот аккаунт заблокирован. Обратитесь в службу поддержки.';
+
+  @override
   String get homeGreeting => 'Добро пожаловать!';
 
   @override
@@ -888,7 +1183,58 @@ class AppLocalizationsRu extends AppLocalizations {
   String get homeAddressNotSelected => 'Адрес не выбран';
 
   @override
+  String get homeReturn => 'Вернуться на главную';
+
+  @override
+  String get homeMeatLabel => 'Мясо';
+
+  @override
+  String get homeSearchHint => 'Поиск товаров и блюд';
+
+  @override
+  String get homeTrackOrder => 'Отследить заказ';
+
+  @override
   String get homeStoresTitle => 'Магазины';
+
+  @override
+  String get homePreparedGrill => 'Готовый шашлык';
+
+  @override
+  String get homeHouseholdBrand => 'Хозмак';
+
+  @override
+  String get homeMarinadeCaption => 'Для мангала';
+
+  @override
+  String get homePreparedMeals => 'Готовые блюда';
+
+  @override
+  String get homeHouseholdDescription => 'Хозмак · На каждый день';
+
+  @override
+  String get homeShashlikTitle => 'Шашлык в маринаде';
+
+  @override
+  String get homeShashlikDescription => 'Можно сразу на мангал';
+
+  @override
+  String get homeOfiyatTitle => 'Ресторан «Офият»';
+
+  @override
+  String get homeOfiyatSubtitle => 'Национальная кухня';
+
+  @override
+  String get homeOfiyatOrderAction => 'Открыть меню';
+
+  @override
+  String get homeGrocerySubtitle => 'Товары на каждый день';
+
+  @override
+  String get homeHouseholdSubtitle => 'Товары для дома';
+
+  @override
+  String get homeShashlikSubtitle => 'Готово к приготовлению';
 
   @override
   String get homeMissingProductAction => 'Не нашли нужный товар?';
@@ -912,7 +1258,7 @@ class AppLocalizationsRu extends AppLocalizations {
   String get searchEmpty => 'Ничего не найдено';
 
   @override
-  String searchResultsCount(int count) {
+  String searchResultsCount(String count) {
     return 'Результаты $count';
   }
 
@@ -973,7 +1319,15 @@ class AppLocalizationsRu extends AppLocalizations {
 
   @override
   String catalogProductVarietyCount(int count) {
-    return '$count товаров';
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count товара',
+      many: '$count товаров',
+      few: '$count товара',
+      one: '$count товар',
+    );
+    return '$_temp0';
   }
 
   @override
@@ -990,6 +1344,43 @@ class AppLocalizationsRu extends AppLocalizations {
 
   @override
   String get householdSearchHint => 'Поиск в Xozmak';
+
+  @override
+  String get catalogSort => 'Сортировка';
+
+  @override
+  String get catalogStandard => 'По умолчанию';
+
+  @override
+  String get catalogCheapest => 'Сначала дешевле';
+
+  @override
+  String get catalogExpensive => 'Сначала дороже';
+
+  @override
+  String get catalogBestRated => 'Высокий рейтинг';
+
+  @override
+  String get catalogPrice => 'Цена';
+
+  @override
+  String get catalogPriceMin => 'От';
+
+  @override
+  String get catalogPriceMax => 'До';
+
+  @override
+  String get catalogInvalidRange =>
+      'Минимальная цена не должна превышать максимальную';
+
+  @override
+  String get catalogReset => 'Сбросить фильтры';
+
+  @override
+  String get catalogApply => 'Применить';
+
+  @override
+  String get catalogExplore => 'Смотреть';
 
   @override
   String get householdCategorySearchHint => 'Поиск категории';
@@ -1011,6 +1402,36 @@ class AppLocalizationsRu extends AppLocalizations {
 
   @override
   String get restaurantCartDishes => 'Блюда';
+
+  @override
+  String get restaurantPriceList => 'Цены';
+
+  @override
+  String get restaurantGrid => 'Карточки';
+
+  @override
+  String get restaurantOnlyAvailable => 'Только в наличии';
+
+  @override
+  String get restaurantRecent => 'Недавние запросы';
+
+  @override
+  String get restaurantPair => 'Вместе вкуснее';
+
+  @override
+  String get restaurantSizeReset => 'Размер изменён. Выберите добавки заново.';
+
+  @override
+  String get restaurantMore => 'Ещё';
+
+  @override
+  String get restaurantClearHistory => 'Очистить';
+
+  @override
+  String get restaurantLess => 'Свернуть';
+
+  @override
+  String get restaurantPopularSearch => 'Популярные блюда';
 
   @override
   String get restaurantMenuTab => 'Меню';
@@ -1113,6 +1534,19 @@ class AppLocalizationsRu extends AppLocalizations {
   String get productSoldOutDetail => 'Это блюдо сейчас закончилось.';
 
   @override
+  String get productOutOfStockDetail => 'Этого товара нет на складе.';
+
+  @override
+  String productStockLeft(int count) {
+    return 'Остаток: $count шт.';
+  }
+
+  @override
+  String productInStock(int count) {
+    return 'В наличии: $count шт.';
+  }
+
+  @override
   String get paymeAwaitingPayment => 'Ожидаем оплату';
 
   @override
@@ -1130,6 +1564,10 @@ class AppLocalizationsRu extends AppLocalizations {
 
   @override
   String get paymeUnavailable => 'Оплата через Payme временно недоступна';
+
+  @override
+  String get cartStoreConflict =>
+      'В корзине есть товары другого магазина. Очистите корзину и добавьте товар снова.';
 
   @override
   String get paymePaymentPaid => 'Оплата выполнена';
@@ -1200,7 +1638,13 @@ class AppLocalizationsRu extends AppLocalizations {
   String get productRelated => 'Похожие товары';
 
   @override
-  String get homeForYou => 'Для вас';
+  String get productShare => 'Поделиться';
+
+  @override
+  String get productShareNotFound => 'Товар не найден или снят с продажи.';
+
+  @override
+  String get homeForYou => 'Блюда для вас';
 
   @override
   String get homeForYouSubtitle => 'Подобрали по вашим интересам';
@@ -1383,20 +1827,64 @@ class AppLocalizationsRu extends AppLocalizations {
   String get addressDefaultLabel => 'Основной';
 
   @override
-  String get ordersToday => 'Сегодня';
+  String get orderOverdueTitle => 'Заказ задерживается';
+
+  @override
+  String get orderOverdueHint =>
+      'Извините за задержку. Если есть вопросы, напишите в поддержку.';
+
+  @override
+  String orderCancelReason(String reason) {
+    return 'Причина: $reason';
+  }
+
+  @override
+  String get cartDeliveryFeePending => 'Рассчитается после выбора адреса';
+
+  @override
+  String get storeOpenNow => 'Открыто';
+
+  @override
+  String storeOpenUntil(String time) {
+    return 'Открыто · до $time';
+  }
+
+  @override
+  String get storeClosedNow => 'Сейчас закрыто';
+
+  @override
+  String storeClosedOpensAt(String time) {
+    return 'Закрыто · откроется в $time';
+  }
+
+  @override
+  String storeClosedOpensTomorrow(String time) {
+    return 'Закрыто · откроется завтра в $time';
+  }
+
+  @override
+  String get ordersToday => 'Активные и сегодня';
 
   @override
   String get ordersHistory => 'История';
 
   @override
-  String get ordersTodayEmpty => 'Сегодня заказов нет';
+  String get ordersTodayEmpty => 'Активных заказов нет';
 
   @override
   String get ordersHistoryEmpty => 'История заказов пуста';
 
   @override
-  String ordersMoreProducts(Object count) {
-    return '+$count товаров';
+  String ordersMoreProducts(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count товара',
+      many: '$count товаров',
+      few: '$count товара',
+      one: '$count товар',
+    );
+    return '+$_temp0';
   }
 
   @override
@@ -1449,7 +1937,7 @@ class AppLocalizationsRu extends AppLocalizations {
 
   @override
   String get routeNotFoundMessage =>
-      'Ссылка устарела или требует новую версию приложения.';
+      'Ссылка устарела или требует новой версии приложения.';
 
   @override
   String get supportCenterTitle => 'Помощь и обращения';
@@ -1459,7 +1947,7 @@ class AppLocalizationsRu extends AppLocalizations {
       'Не нашли нужный товар, есть предложение или вопрос? Отправьте текст, изображение или голосовое сообщение.';
 
   @override
-  String get supportMissingProductTitle => 'Заказать отсутствующий товар';
+  String get supportMissingProductTitle => 'Запросить отсутствующий товар';
 
   @override
   String get supportMissingProductSubtitle =>
@@ -1572,7 +2060,7 @@ class AppLocalizationsRu extends AppLocalizations {
   String get supportLastName => 'Фамилия';
 
   @override
-  String get supportRequestProductAction => 'Заказать этот товар';
+  String get supportRequestProductAction => 'Запросить этот товар';
 
   @override
   String get supportRemoveAttachment => 'Удалить вложение';
@@ -1584,7 +2072,7 @@ class AppLocalizationsRu extends AppLocalizations {
   String get supportVoiceAttached => 'Голосовое сообщение прикреплено';
 
   @override
-  String get supportOneAttachment => '1 файл';
+  String get supportOneAttachment => 'Не более 1 файла';
 
   @override
   String get supportChooseStoreQuestion => 'Из какого магазина?';
@@ -1670,7 +2158,7 @@ class AppLocalizationsRu extends AppLocalizations {
   String get orderStageDeliveredHint => 'Спасибо за покупку!';
 
   @override
-  String get orderDeliveryWindowTitle => 'Доставим в';
+  String get orderDeliveryWindowTitle => 'Время доставки';
 
   @override
   String get orderDeliveryWindowPending =>
@@ -1686,7 +2174,15 @@ class AppLocalizationsRu extends AppLocalizations {
 
   @override
   String orderSummaryProducts(int count) {
-    return '$count товар(ов)';
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count товара',
+      many: '$count товаров',
+      few: '$count товара',
+      one: '$count товар',
+    );
+    return '$_temp0';
   }
 
   @override
@@ -1818,6 +2314,21 @@ class AppLocalizationsRu extends AppLocalizations {
 
   @override
   String get productReviewSubmit => 'Отправить';
+
+  @override
+  String get productPhotoZoom => 'Увеличить фото';
+
+  @override
+  String productReviewStarLabel(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count звёзд',
+      few: '$count звезды',
+      one: '$count звезда',
+    );
+    return '$_temp0';
+  }
 
   @override
   String get productReviewSuccess => 'Ваша оценка и отзыв отправлены';
@@ -2016,4 +2527,54 @@ class AppLocalizationsRu extends AppLocalizations {
   @override
   String get storeSwitchKeepsCart =>
       'Корзина и выбранные параметры каждого магазина сохранятся.';
+
+  @override
+  String get addressPinnedOnMap => 'Точка на карте';
+
+  @override
+  String addressDistanceFromStore(String distance) {
+    return '$distance от магазина';
+  }
+
+  @override
+  String dishPriceFrom(String price) {
+    return 'от $price';
+  }
+
+  @override
+  String dishSizeCount(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count размера',
+      many: '$count размеров',
+      few: '$count размера',
+      one: '$count размер',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get dishSizeTitle => 'Размер';
+
+  @override
+  String dishServingGrams(int grams) {
+    return '≈ $grams г';
+  }
+
+  @override
+  String distanceKm(String value) {
+    return '$value км';
+  }
+
+  @override
+  String distanceMeters(int value) {
+    return '$value м';
+  }
+
+  @override
+  String get orderStageStorePreparingHint => 'Магазин собирает ваш заказ';
+
+  @override
+  String get launchStoryCta => 'За покупками';
 }

@@ -59,6 +59,8 @@ Tekshiriladigan narsalar:
 - [ ] Joylashuv ruxsati so'raladi va xaritada manzil tanlanadi.
 - [ ] Bildirishnoma ruxsati so'raladi. Buyurtma berib, kassada qabul qilinganda push keladi (ilova yopiq paytda ham).
 - [ ] Payme to'lovi Safari yoki Payme ilovasida ochiladi va ilovaga qaytish ishlaydi.
+  Release build sandbox havolalarini ochmaydi. Xozmak va Ofiyat uchun Payme
+  tanlovi serverdagi tegishli kassa production’da faol bo‘lgandagina chiqadi.
 - [ ] Orqaga qaytish: chap chetdan o'ngga surish va AppBar'dagi orqaga tugmasi.
 - [ ] Profil → Akkauntni o'chirish oqimi ochiladi (Apple buni albatta tekshiradi).
 - [ ] Yordam: rasm, kamera va ovozli xabar ruxsatlari so'raladi.

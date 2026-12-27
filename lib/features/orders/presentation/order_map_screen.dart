@@ -7,6 +7,7 @@ import '../../../core/routing/back_navigation.dart';
 import '../../../core/routing/routes.dart';
 import '../../../core/store_scope/store_type.dart';
 import '../../../core/ui/theme/app_dimens.dart';
+import '../../../core/ui/widgets/ornament_loading.dart';
 import '../../../generated/l10n/app_localizations.dart';
 import '../../store/presentation/widgets/store_state_views.dart';
 import '../domain/orders_controller.dart';
@@ -63,7 +64,7 @@ class OrderMapScreen extends ConsumerWidget {
               },
             )
           else
-            const Center(child: CircularProgressIndicator()),
+            const OrnamentLoading(),
           Positioned(
             top: top,
             left: AppSpacing.md,

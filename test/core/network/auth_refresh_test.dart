@@ -1,6 +1,8 @@
 import 'dart:async';
+import 'dart:convert';
 
 import 'package:beshkashtan_customer/core/config/api_endpoints.dart';
+import 'package:beshkashtan_customer/core/config/app_config.dart';
 import 'package:beshkashtan_customer/core/localization/uzbek_transliterator.dart';
 import 'package:beshkashtan_customer/core/network/api_client.dart';
 import 'package:beshkashtan_customer/core/network/api_failure.dart';
@@ -49,6 +51,41 @@ String _encode(Map<String, dynamic> map) {
 }
 
 void main() {
+  test(
+    'only trusted API pagination can reach the authenticated adapter',
+    () async {
+      final adapter = _ScriptedAdapter((options) {
+        expect(options.followRedirects, isFalse);
+        expect(options.uri.origin, AppConfig.backendOrigin);
+        return _json({'ok': 'true'}, 200);
+      });
+      final client = ApiClient.create(
+        tokenStore: InMemoryTokenStore(access: 'stub', refresh: 'stub'),
+        apiLang: () => 'uz',
+        script: () => UzScript.none,
+        refresh: (_) async => null,
+        onSessionExpired: () async {},
+        adapter: adapter,
+      );
+      final origin = Uri.parse(AppConfig.backendOrigin);
+      for (final url in [
+        'https://other.invalid/api/user/products/',
+        '//other.invalid/api/user/products/',
+        '${origin.replace(userInfo: "other")}/api/user/products/',
+        '${origin.replace(port: 4321)}/api/user/products/',
+        '${origin.replace(scheme: "http")}/api/user/products/',
+        '$origin/api/admin/orders/',
+      ]) {
+        await expectLater(client.getUrl(url), throwsA(isA<UnknownFailure>()));
+      }
+      expect(adapter.calls, isEmpty);
+      await client.getUrl('$origin/api/user/products/?cursor=2');
+      await client.getUrl('/api/user/products/?cursor=3');
+      await client.getUrl('products/?cursor=4');
+      expect(adapter.calls, hasLength(3));
+    },
+  );
+
   test(
     'idempotent mutation body stays identical when UI script changes',
     () async {
@@ -220,6 +257,46 @@ void main() {
     expect(await tokens.readRefresh(), 'refresh-token');
   });
 
+  test(
+    'muddati o\'tgan JWT: so\'rovdan OLDIN bitta refresh, 401 navbati yo\'q',
+    () async {
+      String jwt(int exp) {
+        final payload = base64Url
+            .encode(utf8.encode('{"exp":$exp}'))
+            .replaceAll('=', '');
+        return 'h.$payload.s';
+      }
+
+      final expired = jwt(
+        DateTime.now()
+                .subtract(const Duration(minutes: 5))
+                .millisecondsSinceEpoch ~/
+            1000,
+      );
+      await tokens.saveAccess(expired);
+      final seen = <String>[];
+      final adapter = _ScriptedAdapter((options) {
+        final auth = options.headers['Authorization']?.toString() ?? '';
+        seen.add(auth);
+        if (auth == 'Bearer $expired') {
+          return _json({'detail': 'token yaroqsiz'}, 401);
+        }
+        return _json({'ok': 'true'}, 200);
+      });
+      final client = buildClient(adapter, newAccess: 'yangi');
+
+      await Future.wait([
+        client.get('/me/'),
+        client.get('/orders/'),
+        client.get('/favorites/'),
+      ]);
+
+      expect(refreshCallCount, 1);
+      expect(seen, everyElement('Bearer yangi'), reason: '401 aylanmasi yo\'q');
+      expect(sessionExpiredCount, 0);
+    },
+  );
+
   test('bir vaqtdagi 401 lar FAQAT BITTA refresh yuboradi', () async {
     final adapter = _ScriptedAdapter((options) {
       final auth = options.headers['Authorization']?.toString() ?? '';
@@ -273,6 +350,37 @@ void main() {
     expect(await tokens.readAccess(), 'eski');
     expect(await tokens.readRefresh(), 'refresh-token');
   });
+
+  test(
+    'sekin tarmoqda refresh o\'xshamasa navbatdagi so\'rovlar qayta kutmaydi',
+    () async {
+      final adapter = _ScriptedAdapter(
+        (_) => _json({'detail': 'token yaroqsiz'}, 401),
+      );
+      var refreshes = 0;
+      final client = ApiClient.create(
+        tokenStore: tokens,
+        apiLang: () => 'uz',
+        script: () => UzScript.none,
+        refresh: (_) async {
+          refreshes++;
+          await Future<void>.delayed(const Duration(milliseconds: 30));
+          throw const TokenRefreshTransientException(NetworkFailure('sekin'));
+        },
+        onSessionExpired: () async => sessionExpiredCount++,
+        adapter: adapter,
+      );
+
+      final results = await Future.wait([
+        for (final path in ['/me/', '/orders/', '/favorites/', '/cart/'])
+          client.get(path).then<Object?>((_) => null, onError: (Object e) => e),
+      ]);
+
+      expect(results, everyElement(isA<NetworkFailure>()));
+      expect(refreshes, 1, reason: 'har so\'rov o\'z refresh\'ini kutmasin');
+      expect(sessionExpiredCount, 0);
+    },
+  );
 
   test('yangilangandan keyin ham 401 bo‘lsa cheksiz sikl bo‘lmaydi', () async {
     // Server har doim 401 qaytaradi, hatto yangi token bilan ham.

@@ -53,4 +53,5 @@ final storeLandingProvider = StreamProvider.family<StoreLandingData, StoreType>(
       // Kesh ko'rsatilgan — tarmoq xatosini yutamiz.
     }
   },
+  retry: (_, _) => null,
 );

@@ -46,7 +46,6 @@ Future<void> _pump(
   double scale = 1,
   ValueChanged<ProductCategory>? onTap,
   AssetBundle? bundle,
-  bool skeleton = false,
 }) async {
   await tester.pumpWidget(
     MaterialApp(
@@ -68,13 +67,10 @@ Future<void> _pump(
         body: CustomScrollView(
           key: UniqueKey(),
           slivers: [
-            if (skeleton)
-              const HouseholdCategoryLandingSkeleton()
-            else
-              HouseholdCategoryLandingSliver(
-                categories: categories ?? _categories(),
-                onCategoryTap: onTap ?? (_) {},
-              ),
+            HouseholdCategoryLandingSliver(
+              categories: categories ?? _categories(),
+              onCategoryTap: onTap ?? (_) {},
+            ),
           ],
         ),
       ),
@@ -253,24 +249,5 @@ void main() {
       isNull,
     );
     expect(tester.takeException(), isNull);
-  });
-
-  testWidgets('static skeleton uses matching two-column image ratio', (
-    tester,
-  ) async {
-    await _pump(tester, skeleton: true);
-    expect(find.byType(CircularProgressIndicator), findsNothing);
-    final left = tester.getRect(
-      find.byKey(const ValueKey('household-skeleton-0-0-0')),
-    );
-    final right = tester.getRect(
-      find.byKey(const ValueKey('household-skeleton-0-0-1')),
-    );
-    expect(left.size, right.size);
-    expect(right.left - left.right, 12);
-    expect(
-      tester.widget<AspectRatio>(find.byType(AspectRatio).first).aspectRatio,
-      4 / 3,
-    );
   });
 }

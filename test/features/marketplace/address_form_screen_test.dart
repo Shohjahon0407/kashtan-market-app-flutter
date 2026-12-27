@@ -54,6 +54,8 @@ Position _position({double lat = 41.311081, double lon = 69.240562}) =>
 Future<void> _mount(
   WidgetTester tester, {
   AddressLocationResolver? location,
+  LocationAccessResolver? status,
+  LocationAccessResolver? access,
   String? addressId,
   Locale locale = const Locale('uz'),
   double scale = 1,
@@ -68,6 +70,8 @@ Future<void> _mount(
     ProviderScope(
       overrides: [
         addressesControllerProvider.overrideWith(_Addresses.new),
+        addressLocationStatusProvider.overrideWithValue(status ?? () async {}),
+        addressLocationAccessProvider.overrideWithValue(access ?? () async {}),
         addressLocationResolverProvider.overrideWithValue(
           location ??
               () async => throw const DeviceLocationException(
@@ -152,7 +156,19 @@ void _select(WidgetTester tester, LatLng point) {
 }
 
 FilledButton _confirm(WidgetTester tester) =>
-    tester.widget<FilledButton>(find.byKey(const ValueKey('address-confirm')));
+    tester.widget<FilledButton>(find.byKey(const ValueKey('address-choose')));
+
+Future<void> _details(WidgetTester tester) async {
+  if (find
+      .byKey(const ValueKey('address-details-panel'))
+      .evaluate()
+      .isNotEmpty) {
+    return;
+  }
+  await tester.tap(find.byKey(const ValueKey('address-choose')));
+  await tester.pump();
+  await tester.pump(const Duration(milliseconds: 250));
+}
 
 void main() {
   setUp(() {
@@ -220,6 +236,7 @@ void main() {
     _select(tester, const LatLng(42, 70));
     await tester.pump();
     expect(_confirm(tester).onPressed, isNotNull);
+    await _details(tester);
     await tester.tap(find.byKey(const ValueKey('address-confirm')));
     await tester.pump();
     expect(_Addresses.saved.single.latitude, 42);
@@ -252,6 +269,7 @@ void main() {
       location: () async => _position(lat: 42, lon: 70),
     );
     expect(_confirm(tester).onPressed, isNotNull);
+    await _details(tester);
     await tester.tap(find.byKey(const ValueKey('address-confirm')));
     await tester.pump();
     expect(_Addresses.saved.single.latitude, 42);
@@ -265,6 +283,7 @@ void main() {
       location: () async => _position(),
     );
     expect(_confirm(tester).onPressed, isNotNull);
+    await _details(tester);
     await tester.tap(find.byKey(const ValueKey('address-confirm')));
     await tester.pump();
     expect(_Addresses.saved, hasLength(1));
@@ -291,6 +310,7 @@ void main() {
     );
     _select(tester, const LatLng(41.04, 69));
     await tester.pump();
+    await _details(tester);
     await tester.tap(find.byKey(const ValueKey('address-confirm')));
     await tester.pump();
     await tester.pump();
@@ -309,6 +329,7 @@ void main() {
       );
       expect(_confirm(tester).onPressed, isNotNull);
       expect(find.byType(CircleLayer), findsNothing);
+      await _details(tester);
       await tester.tap(find.byKey(const ValueKey('address-confirm')));
       await tester.pump();
       expect(_Addresses.saved.single.latitude, 55);
@@ -325,12 +346,14 @@ void main() {
       location: () async => _position(lat: 55, lon: 37),
     );
     _Addresses.failure = const NetworkFailure();
+    await _details(tester);
     await tester.tap(find.byKey(const ValueKey('address-confirm')));
     await tester.pumpAndSettle();
     expect(find.byType(AddressFormScreen), findsOneWidget);
     expect(_Addresses.saved, isEmpty);
     expect(_confirm(tester).onPressed, isNotNull);
     _Addresses.failure = null;
+    await _details(tester);
     await tester.tap(find.byKey(const ValueKey('address-confirm')));
     await tester.pumpAndSettle();
     expect(_Addresses.saved.single.latitude, 55);
@@ -350,6 +373,7 @@ void main() {
         location: () async => _position(),
       );
       _Addresses.failure = const NetworkFailure();
+      await _details(tester);
       await tester.tap(find.byKey(const ValueKey('address-confirm')));
       await tester.pumpAndSettle();
       expect(tester.takeException(), isNull);
@@ -384,11 +408,8 @@ void main() {
       expect(find.text('Yetkazish nuqtasini belgilang'), findsOneWidget);
       expect(find.byKey(const ValueKey('address-search')), findsNothing);
       expect(find.byIcon(Icons.search_rounded), findsNothing);
-      expect(
-        find.byKey(const ValueKey('address-details-panel')),
-        findsOneWidget,
-      );
-      expect(find.byType(ChoiceChip), findsNWidgets(3));
+      expect(find.byKey(const ValueKey('address-details-panel')), findsNothing);
+      expect(find.byType(ChoiceChip), findsNothing);
       expect(find.byType(NeutralMapTiles), findsOneWidget);
       expect(find.byType(MapTileAttribution), findsOneWidget);
       expect(find.text('Tuman *'), findsNothing);
@@ -398,13 +419,8 @@ void main() {
         map.options.interactionOptions.flags & InteractiveFlag.rotate,
         isZero,
       );
-      final initialZoom = map.mapController!.camera.zoom;
-      await tester.tap(find.byIcon(Icons.add));
-      await tester.pump();
-      expect(map.mapController!.camera.zoom, closeTo(initialZoom + 1, .000001));
-      await tester.tap(find.byIcon(Icons.remove));
-      await tester.pump();
-      expect(map.mapController!.camera.zoom, closeTo(initialZoom, .000001));
+      expect(find.byIcon(Icons.add), findsNothing);
+      expect(find.byIcon(Icons.remove), findsNothing);
       _select(tester, const LatLng(41, 69));
       await tester.pump();
       expect(_confirm(tester).onPressed, isNotNull);
@@ -447,7 +463,7 @@ void main() {
           .zoom,
       16,
     );
-    expect(find.text('41.311081, 69.240562'), findsOneWidget);
+    expect(find.text('41.311081, 69.240562'), findsNothing);
     expect(_Addresses.saved, isEmpty);
     expect(_confirm(tester).onPressed, isNotNull);
   });
@@ -456,6 +472,7 @@ void main() {
     tester,
   ) async {
     await _mount(tester, location: () async => _position());
+    await _details(tester);
     await tester.tap(find.byIcon(Icons.edit_location_alt_outlined));
     await tester.pump();
     final camera = tester
@@ -469,28 +486,29 @@ void main() {
     expect(_Addresses.saved, isEmpty);
   });
 
-  testWidgets('address type and courier note saved; title can still be blank', (
-    tester,
-  ) async {
-    await _mount(tester, location: () async => _position());
-    await tester.tap(find.text('Boshqa'));
-    await tester.pump();
-    final title = find.byKey(const ValueKey('address-title'));
-    await tester.ensureVisible(title);
-    await tester.enterText(title, '');
-    final note = find.byKey(const ValueKey('address-courier-note'));
-    await tester.ensureVisible(note);
-    await tester.enterText(note, 'Darvoza kodi 124');
-    await tester.tap(find.byKey(const ValueKey('address-confirm')));
-    await tester.pump();
-    expect(_Addresses.saved, hasLength(1));
-    expect(_Addresses.saved.single.title, isEmpty);
-    expect(_Addresses.saved.single.landmark, 'Darvoza kodi 124');
-    expect(
-      _Addresses.saved.single.toRequestJson()['landmark'],
-      'Darvoza kodi 124',
-    );
-  });
+  testWidgets(
+    'details contains a single optional note and saves it as the landmark',
+    (tester) async {
+      await _mount(tester, location: () async => _position());
+      await _details(tester);
+      expect(find.byType(TextFormField), findsOneWidget);
+      expect(find.text('Manzilga izoh (ixtiyoriy)'), findsOneWidget);
+      expect(find.byType(ChoiceChip), findsNothing);
+      final note = find.byKey(const ValueKey('address-courier-note'));
+      await tester.ensureVisible(note);
+      await tester.enterText(note, 'Darvoza kodi 124');
+      await _details(tester);
+      await tester.tap(find.byKey(const ValueKey('address-confirm')));
+      await tester.pump();
+      expect(_Addresses.saved, hasLength(1));
+      expect(_Addresses.saved.single.title, isEmpty);
+      expect(_Addresses.saved.single.landmark, 'Darvoza kodi 124');
+      expect(
+        _Addresses.saved.single.toRequestJson()['landmark'],
+        'Darvoza kodi 124',
+      );
+    },
+  );
 
   testWidgets(
     'editing preserves existing address, default status and note, no auto GPS',
@@ -519,6 +537,7 @@ void main() {
       );
       expect(calls, 0);
       expect(find.text('Manzilni tahrirlash'), findsOneWidget);
+      await _details(tester);
       await tester.tap(find.byKey(const ValueKey('address-confirm')));
       await tester.pump();
       final saved = _Addresses.saved.single;
@@ -548,6 +567,7 @@ void main() {
       await _mount(tester, addressId: 'edit');
       _select(tester, const LatLng(42, 70));
       await tester.pump();
+      await _details(tester);
       await tester.tap(find.byKey(const ValueKey('address-confirm')));
       await tester.pump();
       expect(_Addresses.saved.single.street, isEmpty);
@@ -603,6 +623,7 @@ void main() {
     );
     _select(tester, const LatLng(43, 71));
     await tester.pump();
+    await _details(tester);
     await tester.tap(find.byKey(const ValueKey('address-confirm')));
     await tester.pumpAndSettle();
     expect(calls, 1);
@@ -633,6 +654,7 @@ void main() {
             location: () async => _position(),
           );
           expect(tester.takeException(), isNull);
+          await _details(tester);
           final button = tester.getRect(
             find.byKey(const ValueKey('address-confirm')),
           );
@@ -658,6 +680,7 @@ void main() {
     addTearDown(tester.view.resetDevicePixelRatio);
     addTearDown(tester.view.resetPhysicalSize);
     await _mount(tester, keyboard: 270, location: () async => _position());
+    await _details(tester);
     expect(tester.takeException(), isNull);
     expect(
       tester.getRect(find.byKey(const ValueKey('address-confirm'))).bottom,
@@ -734,6 +757,39 @@ void main() {
     expect(_Addresses.saved, isEmpty);
   });
 
+  testWidgets(
+    'only explicit locate requests access; details survive returning to map',
+    (tester) async {
+      var prompts = 0;
+      await _mount(
+        tester,
+        status: () async =>
+            throw const DeviceLocationException(DeviceLocationFailure.denied),
+        access: () async {
+          prompts++;
+        },
+        location: () async => _position(),
+      );
+      expect(prompts, 0);
+      await tester.tap(find.byKey(const ValueKey('map-locate')));
+      await tester.pumpAndSettle();
+      expect(prompts, 1);
+      await _details(tester);
+      expect(_Addresses.saved, isEmpty);
+      await tester.enterText(
+        find.byKey(const ValueKey('address-courier-note')),
+        'Qora darvoza',
+      );
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
+      expect(find.byType(TextFormField), findsNothing);
+      await _details(tester);
+      await tester.tap(find.byKey(const ValueKey('address-confirm')));
+      await tester.pump();
+      expect(_Addresses.saved.single.landmark, 'Qora darvoza');
+    },
+  );
+
   testWidgets('retry GPS is one shot and still requires confirmation', (
     tester,
   ) async {
@@ -766,6 +822,7 @@ void main() {
       location: () async => _position(),
       onResult: (id) => result = id,
     );
+    await _details(tester);
     await tester.tap(find.byKey(const ValueKey('address-confirm')));
     await tester.pumpAndSettle();
     expect(result, 'created-id');

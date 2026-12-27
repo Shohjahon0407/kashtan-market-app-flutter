@@ -240,14 +240,22 @@ void main() {
       find.byKey(const ValueKey('order-stage-current-searching')),
       findsOneWidget,
     );
-    expect(find.text('+998901112233'), findsOneWidget);
+    expect(find.text('+998 90 111 22 33'), findsOneWidget);
     expect(find.text('Buyurtmani bekor qilish'), findsOneWidget);
   });
 
   testWidgets('tayyorlanmoqda: 10 daqiqalik oyna va kuryer kartasi', (
     tester,
   ) async {
-    final deadline = DateTime(2026, 10, 8, 15, 26);
+    // Kelajakdagi muddat: o'tib ketgani «kechikyapti» ko'rsatadi.
+    final tomorrow = DateTime.now().add(const Duration(days: 1));
+    final deadline = DateTime(
+      tomorrow.year,
+      tomorrow.month,
+      tomorrow.day,
+      15,
+      26,
+    );
     await tester.pumpWidget(
       panel(
         _order(
@@ -293,7 +301,7 @@ void main() {
     );
     await tester.pump(const Duration(milliseconds: 50));
 
-    expect(find.text("Kuryer siz tomon yo'lga chiqdi"), findsOneWidget);
+    expect(find.text('Kuryer siz tomon yo‘lga chiqdi'), findsOneWidget);
     expect(find.text('1 kun ichida yetkaziladi'), findsOneWidget);
     expect(find.textContaining(' – '), findsNothing);
     expect(find.text('Buyurtmani bekor qilish'), findsNothing);

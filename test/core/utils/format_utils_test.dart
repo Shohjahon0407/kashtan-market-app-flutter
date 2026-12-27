@@ -29,10 +29,10 @@ void main() {
 
   group('Uzs.format', () {
     test('server stringlari (guruh ajratkichi — NBSP)', () {
-      expect(Uzs.format('15000.00'), "15\u00A0000 so'm");
-      expect(Uzs.format('1234567.50'), "1\u00A0234\u00A0567 so'm");
-      expect(Uzs.format('500.00'), "500 so'm");
-      expect(Uzs.format('0.00'), "0 so'm");
+      expect(Uzs.format('15000.00'), '15\u00A0000 so‘m');
+      expect(Uzs.format('1234567.50'), '1\u00A0234\u00A0567 so‘m');
+      expect(Uzs.format('500.00'), '500 so‘m');
+      expect(Uzs.format('0.00'), '0 so‘m');
     });
 
     test('buzuq kiritmada bo‘sh', () {

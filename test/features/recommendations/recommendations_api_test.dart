@@ -46,6 +46,8 @@ class _Adapter implements HttpClientAdapter {
               },
             ],
             'personalized': true,
+            'has_more': true,
+            'next_offset': 30,
           }
         : {'next': null, 'results': <Object>[]};
     return ResponseBody.fromString(
@@ -110,6 +112,7 @@ void main() {
       session: 77,
     );
     expect(page.items.single.id, 'p-1');
+    expect(page.nextOffset, 30);
     expect(adapter.requests.last.path, '/recommendations/for-you/');
     expect(adapter.requests.last.queryParameters['store_type'], 'household');
     expect(adapter.requests.last.queryParameters['limit'], 10);

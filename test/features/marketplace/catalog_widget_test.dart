@@ -151,9 +151,11 @@ void main() {
     bool? searchOnly,
     FakeRecommendationsApi? recommendationsApi,
     List<CategoryProductBanner> categoryBanners = const [],
-    List<ProductSummary> categoryRecommendations = const [],
     double textScale = 1,
     bool withNavbar = false,
+    Future<StoreLandingData> Function()? fetchLanding,
+    Future<CursorPage<ProductSummary>> Function(String)? fetchPreview,
+    bool settle = true,
   }) async {
     SharedPreferences.setMockInitialValues({});
     final prefs = await PrefsStore.load();
@@ -201,19 +203,21 @@ void main() {
           () => catalogApi.fetchProducts(
             storeType: 'household',
             categoryId: category.id,
-            query: '',
+            preview: true,
           ),
         ).thenAnswer(
-          (_) async => CursorPage(
-            items: catalogProducts ?? [_product('preview')],
-            nextUrl: null,
-          ),
+          (_) async => fetchPreview != null
+              ? await fetchPreview(category.id)
+              : CursorPage(
+                  items: catalogProducts ?? [_product('preview')],
+                  nextUrl: null,
+                ),
         );
       }
     }
-    when(
-      () => storeApi.fetchLanding(storeType.wire),
-    ).thenAnswer((_) async => landing);
+    when(() => storeApi.fetchLanding(storeType.wire)).thenAnswer(
+      (_) async => fetchLanding != null ? await fetchLanding() : landing,
+    );
     when(
       () => cartApi.fetch(storeType.wire),
     ).thenAnswer((_) async => cart ?? CartData.empty(storeType.wire));
@@ -232,9 +236,6 @@ void main() {
                 initialCategoryId: initialCategoryId,
               ),
             ),
-            categoryRecommendationsProvider(
-              initialCategoryId,
-            ).overrideWith((ref) async => categoryRecommendations),
           ],
           storeApiProvider.overrideWithValue(storeApi),
           cartApiProvider.overrideWithValue(cartApi),
@@ -282,9 +283,187 @@ void main() {
         ),
       ),
     );
-    await tester.pumpAndSettle();
+    if (settle) await tester.pumpAndSettle();
     return _CatalogHarness(catalogApi);
   }
+
+  // Minimalizm (4-bosqich): Xozmak bosh sahifasi boshqa do'konlar kabi —
+  // qidiruv, kategoriya tugmalari va bitta 2 ustunli mahsulot to'ri.
+  // Kategoriya bo'yicha alohida gorizontal qatorlar (preview) so'ralmaydi.
+  testWidgets('household root shows one two-column grid, no category rows', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(390, 1400);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final harness = await pumpCatalog(
+      tester,
+      ThemeMode.light,
+      searchOnly: false,
+      catalogProducts: [
+        for (var i = 1; i <= 4; i++)
+          _product('$i', storeType: StoreType.household),
+      ],
+    );
+
+    expect(find.byType(ProductCard), findsNWidgets(4));
+    final first = tester.getTopLeft(find.byType(ProductCard).at(0));
+    final second = tester.getTopLeft(find.byType(ProductCard).at(1));
+    final third = tester.getTopLeft(find.byType(ProductCard).at(2));
+    expect(second.dy, first.dy);
+    expect(second.dx, greaterThan(first.dx));
+    expect(third.dy, greaterThan(first.dy));
+    expect(
+      find.byKey(const ValueKey('household-preview-preview')),
+      findsNothing,
+    );
+    expect(
+      find.byKey(const ValueKey('household-search-entry')),
+      findsOneWidget,
+    );
+    expect(
+      find.byKey(const ValueKey('household-categories-button')),
+      findsOneWidget,
+    );
+    verify(
+      () => harness.catalogApi.fetchProducts(storeType: 'household'),
+    ).called(1);
+    verifyNever(
+      () => harness.catalogApi.fetchProducts(
+        storeType: 'household',
+        categoryId: any(named: 'categoryId'),
+        preview: true,
+      ),
+    );
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('Xozmak shelves keep unique products and disappear on sorting', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(360, 1760);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final products = [for (var i = 1; i <= 6; i++) _product('$i')];
+    final h = await pumpCatalog(
+      tester,
+      ThemeMode.light,
+      searchOnly: false,
+      textScale: 1.3,
+      landing: _landingFor(
+        StoreType.household,
+        sections: [
+          ProductSection(
+            id: 'popular',
+            title: '',
+            products: [
+              ...products.take(2),
+              products.first,
+              _product('other', storeType: StoreType.meat),
+              _product('no-photo', withImage: false),
+            ],
+          ),
+        ],
+      ),
+      catalogProducts: products,
+    );
+    final shelf = find.byKey(const PageStorageKey('xozmak-shelf-popular'));
+    expect(shelf, findsOneWidget);
+    expect(
+      find.descendant(of: shelf, matching: find.byType(ProductCard)),
+      findsNWidgets(2),
+    );
+    expect(find.byType(ProductCard), findsNWidgets(6));
+    expect(find.text('Mahsulot 1'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+    const sorted = (
+      order: CatalogOrder.cheapest,
+      discounted: false,
+      inStock: false,
+      minPrice: null,
+      maxPrice: null,
+    );
+    when(
+      () => h.catalogApi.fetchProducts(storeType: 'household', options: sorted),
+    ).thenAnswer((_) async => CursorPage(items: products, nextUrl: null));
+    await tester.tap(find.byKey(const ValueKey('household-filter-cheapest')));
+    await tester.pumpAndSettle();
+    expect(shelf, findsNothing);
+    expect(find.byType(ProductCard), findsNWidgets(6));
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets(
+    'Xozmak: price range validation, clear and sort use server results',
+    (tester) async {
+      final h = await pumpCatalog(tester, ThemeMode.light, searchOnly: false);
+      const range = (
+        order: CatalogOrder.standard,
+        discounted: false,
+        inStock: false,
+        minPrice: 10000,
+        maxPrice: 30000,
+      );
+      when(
+        () =>
+            h.catalogApi.fetchProducts(storeType: 'household', options: range),
+      ).thenAnswer(
+        (_) async => const CursorPage<ProductSummary>(items: [], nextUrl: null),
+      );
+      await tester.tap(find.byKey(const ValueKey('household-filter-price')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('50 000 – 100 000'));
+      await tester.pump();
+      expect(
+        tester
+            .widget<TextFormField>(find.byType(TextFormField).first)
+            .controller
+            ?.text,
+        '50000',
+      );
+      expect(
+        tester
+            .widget<TextFormField>(find.byType(TextFormField).last)
+            .controller
+            ?.text,
+        '100000',
+      );
+      await tester.enterText(find.byType(TextFormField).first, '10000');
+      await tester.enterText(find.byType(TextFormField).last, '1000');
+      await tester.pump();
+      expect(
+        tester
+            .widget<FilledButton>(find.widgetWithText(FilledButton, 'Qo‘llash'))
+            .onPressed,
+        isNull,
+      );
+      await tester.enterText(find.byType(TextFormField).last, '30000');
+      await tester.pump();
+      await tester.tap(find.text('Qo‘llash'));
+      await tester.pumpAndSettle();
+      expect(find.text('Hech narsa topilmadi'), findsOneWidget);
+      await tester.tap(find.text('Filtrlarni tozalash'));
+      await tester.pumpAndSettle();
+      expect(find.byType(ProductCard), findsNWidgets(2));
+      const sorted = (
+        order: CatalogOrder.cheapest,
+        discounted: false,
+        inStock: false,
+        minPrice: null,
+        maxPrice: null,
+      );
+      when(
+        () =>
+            h.catalogApi.fetchProducts(storeType: 'household', options: sorted),
+      ).thenAnswer(
+        (_) async => CursorPage(items: [_product('cheap')], nextUrl: null),
+      );
+      await tester.tap(find.byKey(const ValueKey('household-filter-cheapest')));
+      await tester.pumpAndSettle();
+      expect(find.text('Mahsulot cheap'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    },
+  );
 
   test('household 19 categoryni 5 bo‘limga ajratib YesPOSni yashiradi', () {
     const names = [
@@ -389,53 +568,45 @@ void main() {
     },
   );
 
-  testWidgets(
-    'family rasmi bo‘lsa rasmsiz variant yo‘qolmaydi, rasmsiz family alohida ochiladi',
-    (tester) async {
-      await pumpCatalog(
-        tester,
-        ThemeMode.light,
-        storeType: StoreType.shashlik,
-        catalogProducts: [
-          _product('beef', name: 'Mol jazz', storeType: StoreType.shashlik),
-          _product(
-            'beef-kg',
-            name: 'Mol jazz kiloligi',
-            storeType: StoreType.shashlik,
-            withImage: false,
-          ),
-          _product(
-            'lamb',
-            name: 'Qo‘y jazz',
-            storeType: StoreType.shashlik,
-            withImage: false,
-          ),
-        ],
-      );
-      expect(
-        find.byKey(const ValueKey('shashlik-family-beef-jazz')),
-        findsOneWidget,
-      );
-      expect(
-        find.byKey(const ValueKey('shashlik-family-lamb-jazz')),
-        findsNothing,
-      );
-      final family = tester.widget<ShashlikFamilyCard>(
-        find.byType(ShashlikFamilyCard),
-      );
-      expect(family.family.products, hasLength(2));
-      await revealImagelessProducts(tester);
-      await tester.scrollUntilVisible(
-        find.byKey(const ValueKey('shashlik-family-lamb-jazz')),
-        120,
-        scrollable: find.byType(Scrollable).first,
-      );
-      expect(
-        find.byKey(const ValueKey('shashlik-family-lamb-jazz')),
-        findsOneWidget,
-      );
-    },
-  );
+  testWidgets('rasmsiz variantlar va oilalar ham darhol ko‘rinadi', (
+    tester,
+  ) async {
+    await pumpCatalog(
+      tester,
+      ThemeMode.light,
+      storeType: StoreType.shashlik,
+      catalogProducts: [
+        _product('beef', name: 'Mol jazz', storeType: StoreType.shashlik),
+        _product(
+          'beef-kg',
+          name: 'Mol jazz kiloligi',
+          storeType: StoreType.shashlik,
+          withImage: false,
+        ),
+        _product(
+          'lamb',
+          name: "Qo'y jazz",
+          storeType: StoreType.shashlik,
+          withImage: false,
+        ),
+      ],
+    );
+    expect(
+      find.byKey(const ValueKey('shashlik-family-beef-jazz')),
+      findsOneWidget,
+    );
+    expect(
+      tester
+          .widget<ShashlikFamilyCard>(find.byType(ShashlikFamilyCard).first)
+          .family
+          .products,
+      hasLength(2),
+    );
+    expect(
+      find.byKey(const ValueKey('shashlik-family-lamb-jazz')),
+      findsOneWidget,
+    );
+  });
 
   test('household asset mapping o‘zbek kirill yozuvida ham ishlaydi', () {
     final sections = buildHouseholdCategorySections(const [
@@ -454,6 +625,61 @@ void main() {
     );
   });
 
+  testWidgets('bo‘sh do‘konda kategoriya chiplari va matnli banner yo‘q', (
+    tester,
+  ) async {
+    final textOnlyHeader = StoreLandingData(
+      header: const StoreHeader(
+        storeTypeWire: 'grocery',
+        label: 'Oziq-ovqat',
+        subtitle: 'Bozorlik mahsulotlari',
+        isEnabled: true,
+        showHeader: true,
+      ),
+      categories: _landingFor(StoreType.grocery).categories,
+      stores: const [],
+      banners: const [],
+      sections: const [],
+    );
+    await pumpCatalog(
+      tester,
+      ThemeMode.light,
+      storeType: StoreType.grocery,
+      landing: textOnlyHeader,
+      catalogProducts: const [],
+    );
+    expect(find.text('Bu do‘konda hozircha mahsulot yo‘q'), findsOneWidget);
+    expect(find.byKey(const ValueKey('catalog-category-rail')), findsNothing);
+    expect(find.text('Bozorlik mahsulotlari'), findsNothing);
+  });
+
+  testWidgets('matnli banner AppBar’ni takrorlamaydi, chiplar qoladi', (
+    tester,
+  ) async {
+    final textOnlyHeader = StoreLandingData(
+      header: const StoreHeader(
+        storeTypeWire: 'grocery',
+        label: 'Oziq-ovqat',
+        subtitle: 'Bozorlik mahsulotlari',
+        isEnabled: true,
+        showHeader: true,
+      ),
+      categories: _landingFor(StoreType.grocery).categories,
+      stores: const [],
+      banners: const [],
+      sections: const [],
+    );
+    await pumpCatalog(
+      tester,
+      ThemeMode.light,
+      storeType: StoreType.grocery,
+      landing: textOnlyHeader,
+    );
+    expect(find.byKey(const ValueKey('catalog-category-rail')), findsOneWidget);
+    expect(find.text('Bozorlik mahsulotlari'), findsNothing);
+    expect(find.byType(ProductCard), findsNWidgets(2));
+  });
+
   testWidgets('katalog aynan 2 ustun va ikki ProductCard chizadi', (
     tester,
   ) async {
@@ -461,11 +687,13 @@ void main() {
 
     final grids = find.byType(SliverGrid);
     expect(grids, findsOneWidget);
-    final grid = tester.widget<SliverGrid>(grids);
-    final delegate =
-        grid.gridDelegate as SliverGridDelegateWithFixedCrossAxisCount;
-    expect(delegate.crossAxisCount, 2);
     expect(find.byType(ProductCard), findsNWidgets(2));
+    // Delegate kenglikni layout paytida oladi (har scroll kadrida qayta
+    // qurilmasin) — ustunlar soni chizilgan joylashuvdan tekshiriladi.
+    final first = tester.getTopLeft(find.byType(ProductCard).at(0));
+    final second = tester.getTopLeft(find.byType(ProductCard).at(1));
+    expect(second.dy, first.dy);
+    expect(second.dx, greaterThan(first.dx));
     for (final card in tester.widgetList<ProductCard>(
       find.byType(ProductCard),
     )) {
@@ -473,80 +701,59 @@ void main() {
     }
   });
 
-  testWidgets('ochib qaytilgan mahsulot qatoridan keyin o\'xshashlar chiqadi', (
-    tester,
-  ) async {
-    tester.view.physicalSize = const Size(390, 2400);
-    tester.view.devicePixelRatio = 1;
-    addTearDown(tester.view.reset);
-    final products = [
-      for (var i = 1; i <= 10; i++)
-        _product('$i', storeType: StoreType.grocery),
-    ];
-    await pumpCatalog(
-      tester,
-      ThemeMode.light,
-      storeType: StoreType.grocery,
-      catalogProducts: products,
-      searchOnly: false,
-      recommendationsApi: FakeRecommendationsApi(
-        similarItems: {
-          '3': [
-            _product('s1', storeType: StoreType.grocery),
-            _product('s2', storeType: StoreType.grocery),
-            _product(
-              's-hidden',
+  testWidgets(
+    'ochib qaytilgan mahsulotdan keyin katalogga o\'xshashlar qo\'shilmaydi',
+    (tester) async {
+      tester.view.physicalSize = const Size(390, 2400);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      final products = [
+        for (var i = 1; i <= 10; i++)
+          _product('$i', storeType: StoreType.grocery),
+      ];
+      await pumpCatalog(
+        tester,
+        ThemeMode.light,
+        storeType: StoreType.grocery,
+        catalogProducts: products,
+        searchOnly: false,
+        recommendationsApi: FakeRecommendationsApi(
+          similarItems: {
+            '3': [
+              _product('s1', storeType: StoreType.grocery),
+              _product('s2', storeType: StoreType.grocery),
+              _product(
+                's-hidden',
+                storeType: StoreType.grocery,
+                withImage: false,
+              ),
+            ],
+          },
+        ),
+      );
+      final container = ProviderScope.containerOf(
+        tester.element(find.byType(CatalogScreen)),
+      );
+      container
+          .read(lastProductViewProvider.notifier)
+          .set(
+            ProductViewSignal(
+              productId: '3',
+              name: 'Mahsulot 3',
               storeType: StoreType.grocery,
-              withImage: false,
+              at: DateTime.now(),
             ),
-          ],
-        },
-      ),
-    );
-    final container = ProviderScope.containerOf(
-      tester.element(find.byType(CatalogScreen)),
-    );
-    container
-        .read(lastProductViewProvider.notifier)
-        .set(
-          ProductViewSignal(
-            productId: '3',
-            name: 'Mahsulot 3',
-            storeType: StoreType.grocery,
-            at: DateTime.now(),
-          ),
-        );
-    await tester.pump();
-    await tester.pump(const Duration(milliseconds: 50));
+          );
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 50));
 
-    expect(find.byKey(const ValueKey('catalog-similar-3')), findsOneWidget);
-    expect(find.text("«Mahsulot 3»ga o'xshashlar"), findsOneWidget);
-    expect(find.byKey(const ValueKey('catalog-similar-3-s1')), findsOneWidget);
-    expect(
-      find.byKey(const ValueKey('catalog-similar-3-s-hidden')),
-      findsNothing,
-    );
-    // Qator mahsulot 3-4 qatoridan keyin, 5-dan oldin.
-    final railTop = tester
-        .getTopLeft(find.byKey(const ValueKey('catalog-similar-3')))
-        .dy;
-    expect(tester.getTopLeft(find.text('Mahsulot 4')).dy, lessThan(railTop));
-    expect(tester.getTopLeft(find.text('Mahsulot 5')).dy, greaterThan(railTop));
-
-    // Boshqa do'kon signali va takror — qo'shilmaydi.
-    container
-        .read(lastProductViewProvider.notifier)
-        .set(
-          ProductViewSignal(
-            productId: '4',
-            name: 'Mahsulot 4',
-            storeType: StoreType.household,
-            at: DateTime.now(),
-          ),
-        );
-    await tester.pump();
-    expect(find.byKey(const ValueKey('catalog-similar-4')), findsNothing);
-  });
+      // Minimalizm: katalog ichida o'xshashlar qatori endi qo'shilmaydi —
+      // o'xshashlar faqat mahsulot sahifasida.
+      expect(find.byKey(const ValueKey('catalog-similar-3')), findsNothing);
+      expect(find.text('«Mahsulot 3»ga o‘xshashlar'), findsNothing);
+      expect(find.byKey(const ValueKey('catalog-similar-4')), findsNothing);
+    },
+  );
 
   testWidgets('katalog dark theme’da ham xatosiz chiziladi', (tester) async {
     await pumpCatalog(tester, ThemeMode.dark);
@@ -556,38 +763,6 @@ void main() {
       Brightness.dark,
     );
   });
-
-  testWidgets(
-    'household root real category product ribbons replace category collages',
-    (tester) async {
-      final harness = await pumpCatalog(
-        tester,
-        ThemeMode.light,
-        searchOnly: false,
-      );
-
-      expect(find.text('Xozmak'), findsOneWidget);
-      expect(find.text('Asboblar'), findsNWidgets(2));
-      expect(find.text('Bo‘sh kategoriya'), findsNothing);
-      expect(find.byType(ProductCard), findsNothing);
-      expect(
-        find.byKey(const ValueKey('household-preview-preview')),
-        findsOneWidget,
-      );
-      expect(
-        find.byKey(const ValueKey('household-category-card-category-1')),
-        findsNothing,
-      );
-      expect(
-        find.byKey(const ValueKey('household-search-entry')),
-        findsOneWidget,
-      );
-      expect(find.byKey(const ValueKey('catalog-search-field')), findsNothing);
-      verifyNever(
-        () => harness.catalogApi.fetchProducts(storeType: 'household'),
-      );
-    },
-  );
 
   for (final size in [
     const Size(320, 640),
@@ -692,62 +867,56 @@ void main() {
     ).called(1);
   });
 
-  testWidgets(
-    'Xozmak category orders banner, search, recommendations then grid',
-    (tester) async {
-      final previousVisibilityInterval =
-          VisibilityDetectorController.instance.updateInterval;
-      VisibilityDetectorController.instance.updateInterval = Duration.zero;
-      addTearDown(
-        () => VisibilityDetectorController.instance.updateInterval =
-            previousVisibilityInterval,
-      );
-      tester.view.physicalSize = const Size(430, 1400);
-      tester.view.devicePixelRatio = 1;
-      addTearDown(tester.view.resetPhysicalSize);
-      addTearDown(tester.view.resetDevicePixelRatio);
-      final ad = CategoryProductBanner.fromJson({
-        'id': 'ad',
-        'title': 'Hafta reklamasi',
-        'subtitle': 'Sifatli asbob',
-        'badge': 'Taklif',
-        'product': {
-          'id': 'ad-product',
-          'name': 'Drel',
-          'price': '120000',
-          'store_type': 'household',
-        },
-      });
-      await pumpCatalog(
-        tester,
-        ThemeMode.light,
-        initialCategoryId: 'category-1',
-        categoryBanners: [ad],
-        categoryRecommendations: [_product('recommended')],
-      );
-      expect(find.byType(CategoryProductBanners), findsOneWidget);
-      expect(
-        tester.getTopLeft(find.text('Hafta reklamasi')).dy,
-        lessThan(
-          tester
-              .getTopLeft(find.byKey(const ValueKey('catalog-search-field')))
-              .dy,
-        ),
-      );
-      expect(
+  testWidgets('Xozmak category orders banner, search then grid', (
+    tester,
+  ) async {
+    final previousVisibilityInterval =
+        VisibilityDetectorController.instance.updateInterval;
+    VisibilityDetectorController.instance.updateInterval = Duration.zero;
+    addTearDown(
+      () => VisibilityDetectorController.instance.updateInterval =
+          previousVisibilityInterval,
+    );
+    tester.view.physicalSize = const Size(430, 1400);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    final ad = CategoryProductBanner.fromJson({
+      'id': 'ad',
+      'title': 'Hafta reklamasi',
+      'subtitle': 'Sifatli asbob',
+      'badge': 'Taklif',
+      'product': {
+        'id': 'ad-product',
+        'name': 'Drel',
+        'price': '120000',
+        'store_type': 'household',
+      },
+    });
+    await pumpCatalog(
+      tester,
+      ThemeMode.light,
+      initialCategoryId: 'category-1',
+      categoryBanners: [ad],
+    );
+    expect(find.byType(CategoryProductBanners), findsOneWidget);
+    expect(
+      tester.getTopLeft(find.text('Hafta reklamasi')).dy,
+      lessThan(
         tester
             .getTopLeft(find.byKey(const ValueKey('catalog-search-field')))
             .dy,
-        lessThan(tester.getTopLeft(find.text('Sizga tavsiya etamiz')).dy),
-      );
-      expect(
-        tester.getTopLeft(find.text('Sizga tavsiya etamiz')).dy,
-        lessThan(tester.getTopLeft(find.text('Kategoriya mahsulotlari')).dy),
-      );
-      expect(tester.takeException(), isNull);
-      await tester.pumpWidget(const SizedBox.shrink());
-    },
-  );
+      ),
+    );
+    expect(
+      tester.getTopLeft(find.byKey(const ValueKey('catalog-search-field'))).dy,
+      lessThan(tester.getTopLeft(find.text('Kategoriya mahsulotlari')).dy),
+    );
+    // Kategoriya tavsiyasi qatori olib tashlangan.
+    expect(find.text('Sizga tavsiya etamiz'), findsNothing);
+    expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
 
   testWidgets(
     'category search hides ads/recs, fallback has category label; clear restores',
@@ -773,7 +942,6 @@ void main() {
         ThemeMode.light,
         initialCategoryId: 'category-1',
         categoryBanners: [ad],
-        categoryRecommendations: [_product('recommended')],
       );
       when(
         () => harness.catalogApi.fetchProducts(
@@ -818,7 +986,6 @@ void main() {
       await tester.tap(find.byTooltip(l10n.commonClose));
       await tester.pumpAndSettle();
       expect(find.byType(CategoryProductBanners), findsOneWidget);
-      expect(find.text('Sizga tavsiya etamiz'), findsOneWidget);
       expect(tester.takeException(), isNull);
       await tester.pumpWidget(const SizedBox.shrink());
     },
@@ -910,7 +1077,6 @@ void main() {
         ThemeMode.light,
         initialCategoryId: 'category-1',
         categoryBanners: [ad],
-        categoryRecommendations: [_product('recommended')],
         textScale: 2,
       );
       for (var i = 0; i < 8; i++) {
@@ -1022,7 +1188,7 @@ void main() {
       );
 
       expect(find.byKey(const ValueKey('catalog-search-field')), findsNothing);
-      expect(find.byType(ChoiceChip), findsNothing);
+      expect(find.byKey(const ValueKey('shashlik-search')), findsOneWidget);
       expect(find.byType(ProductCard), findsNothing);
       expect(find.byType(ShashlikSectionSelector), findsOneWidget);
       expect(
@@ -1137,16 +1303,23 @@ void main() {
 
       expect(find.byKey(const ValueKey('catalog-search-field')), findsNothing);
       expect(find.text('KERAKSIZ MEAT HERO'), findsNothing);
-      expect(find.byType(ChoiceChip), findsNothing);
+      expect(find.byKey(const ValueKey('meat-search')), findsOneWidget);
+      expect(find.byKey(const ValueKey('meat-filter-liver')), findsOneWidget);
       expect(find.byType(ProductCard), findsNothing);
       expect(find.byType(MeatProductCard), findsWidgets);
-      expect(find.text('Qo‘y go‘shti'), findsOneWidget);
+      expect(find.text("Qo'y go'shti"), findsOneWidget);
+      expect(
+        tester.getTopLeft(find.byKey(const ValueKey('meat-add-beef'))).dy,
+        lessThan(
+          tester.getTopLeft(find.byKey(const ValueKey('meat-add-lamb'))).dy,
+        ),
+      );
       expect(find.byKey(const ValueKey('meat-add-lamb')), findsOneWidget);
       final picture = find.descendant(
         of: find.byKey(const ValueKey('meat-preview-lamb')),
         matching: find.byType(AspectRatio),
       );
-      expect(tester.widget<AspectRatio>(picture.first).aspectRatio, 2);
+      expect(tester.widget<AspectRatio>(picture.first).aspectRatio, 1);
       final assets = tester
           .widgetList<Image>(find.byType(Image))
           .map((image) => image.image)
@@ -1160,6 +1333,65 @@ void main() {
       expect(tester.takeException(), isNull);
     },
   );
+
+  testWidgets('meat filters and multilingual search include imageless cuts', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(320, 640);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    await pumpCatalog(
+      tester,
+      ThemeMode.light,
+      storeType: StoreType.meat,
+      landing: _landingFor(StoreType.meat),
+      textScale: 2,
+      catalogProducts: [
+        for (final e in const {
+          'beef': 'Mol go‘shti',
+          'qazi': 'Qazi',
+          'b': 'Mol jigar',
+          'l': 'Qo‘y jigar',
+        }.entries)
+          _product(
+            e.key,
+            name: e.value,
+            storeType: StoreType.meat,
+            withImage: false,
+          ),
+      ],
+    );
+    Finder card(String id) => find.byKey(ValueKey('meat-add-$id'));
+    final liver = find.byKey(const ValueKey('meat-filter-liver'));
+    await tester.ensureVisible(liver);
+    await tester.tap(liver);
+    await tester.pumpAndSettle();
+    expect(card('beef'), findsNothing);
+    expect(card('b'), findsOneWidget);
+    final search = find.byKey(const ValueKey('meat-search'));
+    await tester.enterText(search, 'қўй жигар');
+    await tester.pumpAndSettle();
+    expect(card('l'), findsOneWidget);
+    expect(card('b'), findsNothing);
+    final all = find.byKey(const ValueKey('meat-filter-all'));
+    await tester.ensureVisible(all);
+    await tester.tap(all);
+    await tester.pumpAndSettle();
+    for (final e in const {
+      'печень': 'b',
+      'говядина': 'beef',
+      'qazi': 'qazi',
+    }.entries) {
+      await tester.enterText(search, e.key);
+      await tester.pumpAndSettle();
+      expect(card(e.value), findsOneWidget, reason: e.key);
+    }
+    await tester.enterText(search, 'zzz');
+    await tester.pumpAndSettle();
+    expect(find.byType(MeatProductCard), findsNothing);
+    expect(tester.takeException(), isNull);
+  });
 
   testWidgets('go‘sht mini-savatchasi listni yopmaydi va scroll saqlanadi', (
     tester,
@@ -1211,7 +1443,7 @@ void main() {
 
     await tester.drag(list, const Offset(0, -3000));
     await tester.pumpAndSettle();
-    expect(find.text('Qo‘y jigar'), findsOneWidget);
+    expect(find.text("Qo'y jigar"), findsOneWidget);
   });
 
   testWidgets(
@@ -1365,9 +1597,9 @@ void main() {
     );
 
     expect(find.byKey(const ValueKey('catalog-mini-cart')), findsOneWidget);
-    expect(find.text("Savatga o'tish"), findsOneWidget);
+    expect(find.text('Savatga o‘tish'), findsOneWidget);
     expect(find.text('2 ta'), findsOneWidget);
-    expect(find.text("30\u00a0000 so'm"), findsOneWidget);
+    expect(find.text('30\u00a0000 so‘m'), findsOneWidget);
   });
 
   testWidgets(
@@ -1422,7 +1654,12 @@ void main() {
           '63000',
         );
       }
-      final list = find.byType(Scrollable).first;
+      final list = find
+          .descendant(
+            of: find.byType(ShashlikCatalogList),
+            matching: find.byType(Scrollable),
+          )
+          .first;
       final position = tester.state<ScrollableState>(list).position;
       position.jumpTo(300);
       await tester.pumpAndSettle();
@@ -1463,7 +1700,7 @@ void main() {
             quantity: quantity,
             selectedAddons: const [],
             note: '',
-            subtotal: '0',
+            subtotal: '${num.parse(product.price) * quantity}',
           ),
       ],
       totalItems: lines.length,
@@ -1495,7 +1732,7 @@ void main() {
     );
 
     testWidgets(
-      'shashlik qo‘shilganda Ko‘mir qutisi yonadi va tepadan tavsiya chiqadi',
+      'shashlik miqdori kartada, ko‘mir tavsiyasi yo‘q, kirillcha qidiruv ishlaydi',
       (tester) async {
         await pumpCatalog(
           tester,
@@ -1511,37 +1748,20 @@ void main() {
 
         await setServerCart(tester, cartWith([(kebab, 10)]));
         await tester.pump(const Duration(milliseconds: 900));
-        expect(
-          tester
-              .widget<ShashlikSectionSelector>(
-                find.byType(ShashlikSectionSelector),
-              )
-              .charcoalNudge,
-          1,
-        );
-        expect(
-          find.byKey(const ValueKey('shashlik-charcoal-nudge')),
-          findsOneWidget,
-        );
-        expect(find.text('Ko‘mir ham kerakmi?'), findsOneWidget);
-
-        await tester.tap(
-          find.byKey(const ValueKey('shashlik-charcoal-nudge-action')),
+        expect(find.text('Ko‘mir ham kerakmi?'), findsNothing);
+        expect(find.text('✓ 10 dona'), findsOneWidget);
+        await tester.enterText(
+          find.byKey(const ValueKey('shashlik-search')),
+          'кўмир',
         );
         await tester.pumpAndSettle();
-        expect(
-          find.byKey(const ValueKey('shashlik-charcoal-nudge')),
-          findsNothing,
-        );
-        expect(
-          tester
-              .widget<ShashlikCatalogList>(find.byType(ShashlikCatalogList))
-              .section,
-          ShashlikSection.charcoal,
-        );
+        expect(find.byType(ShashlikFamilyCard), findsNothing);
         expect(find.byType(ShashlikProductRow), findsOneWidget);
-
-        // Bildirishnoma bir marta: keyingi qo'shishda faqat quti yonadi.
+        await tester.enterText(
+          find.byKey(const ValueKey('shashlik-search')),
+          '',
+        );
+        await tester.pumpAndSettle();
         await setServerCart(tester, cartWith([(kebab, 20)]));
         await tester.pumpAndSettle();
         expect(
@@ -1567,17 +1787,52 @@ void main() {
         find.byKey(const ValueKey('shashlik-charcoal-nudge')),
         findsNothing,
       );
-      expect(
-        tester
-            .widget<ShashlikSectionSelector>(
-              find.byType(ShashlikSectionSelector),
-            )
-            .charcoalNudge,
-        0,
-      );
     });
 
-    testWidgets('bo‘limlar ikonali qutida chiqadi', (tester) async {
+    testWidgets('qidiruv mos SKU ni tanlaydi, dona va kg qo‘shilmaydi', (
+      tester,
+    ) async {
+      const type = StoreType.shashlik;
+      final stick = _product('stick', name: 'Qo‘y jazz', storeType: type);
+      final kg = _product(
+        'kg',
+        name: 'Qo‘y jazz kilolik',
+        storeType: type,
+        price: '200000',
+      );
+      await pumpCatalog(
+        tester,
+        ThemeMode.light,
+        storeType: type,
+        landing: _landingFor(type),
+        catalogProducts: [stick, kg, kebab, coal],
+        cart: cartWith([(stick, 10), (kg, 2)]),
+      );
+      expect(find.text('10 dona · 2 kg'), findsOneWidget);
+      for (final q in ['qoy', 'qo‘y', 'қўй']) {
+        await tester.enterText(
+          find.byKey(const ValueKey('shashlik-search')),
+          q,
+        );
+        await tester.pumpAndSettle();
+        expect(find.byType(ShashlikFamilyCard), findsOneWidget);
+        expect(
+          find.byKey(const ValueKey('shashlik-price-stick')),
+          findsOneWidget,
+        );
+      }
+      await tester.enterText(
+        find.byKey(const ValueKey('shashlik-search')),
+        'qoy kg',
+      );
+      await tester.pumpAndSettle();
+      expect(find.byKey(const ValueKey('shashlik-price-stick')), findsNothing);
+      await tester.tap(find.byKey(const ValueKey('shashlik-price-kg')));
+      await tester.pumpAndSettle();
+      expect(find.textContaining('2 kg · 400'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    });
+    testWidgets('uchala bo‘lim ham ko‘rinadi', (tester) async {
       await pumpCatalog(
         tester,
         ThemeMode.light,
@@ -1585,18 +1840,8 @@ void main() {
         landing: _landingFor(StoreType.shashlik),
         catalogProducts: [kebab, coal],
       );
-      for (final icon in [
-        Icons.outdoor_grill,
-        Icons.local_fire_department,
-        Icons.restaurant_menu,
-      ]) {
-        expect(
-          find.descendant(
-            of: find.byType(ShashlikSectionSelector),
-            matching: find.byIcon(icon),
-          ),
-          findsOneWidget,
-        );
+      for (final name in ['kebabs', 'charcoal', 'other']) {
+        expect(find.byKey(ValueKey('shashlik-section-$name')), findsOneWidget);
       }
     });
   });

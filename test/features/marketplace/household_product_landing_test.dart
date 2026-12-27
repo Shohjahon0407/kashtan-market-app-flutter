@@ -22,6 +22,7 @@ ProductSummary _product(
   String id, {
   bool configured = false,
   bool available = true,
+  int? stockLeft,
 }) => ProductSummary.fromJson({
   'id': id,
   'name': 'Mahsulot $id',
@@ -31,6 +32,7 @@ ProductSummary _product(
   'main_image': 'https://example.test/$id.jpg',
   'is_purchasable': available,
   'requires_configuration': configured,
+  'stock_left': ?stockLeft,
 });
 const _categories = [
   ProductCategory(
@@ -498,5 +500,89 @@ void main() {
         },
       );
     }
+  }
+
+  final stockItems = {
+    'tools': [
+      _product('hammer', stockLeft: 3),
+      _product('driver', stockLeft: 0, available: false),
+      _product('pliers', stockLeft: 12),
+    ],
+    'parts': [_product('carburetor', stockLeft: 1)],
+  };
+
+  testWidgets(
+    'Xozmak vitrinasida kam qoldiq narx ostida, tugagan mahsulot yashiriladi',
+    (tester) async {
+      await _open(tester, size: const Size(430, 900), items: stockItems);
+      final price = find.descendant(
+        of: find.byKey(const ValueKey('household-preview-hammer')),
+        matching: find.textContaining('50'),
+      );
+      final stock = find.byKey(const ValueKey('product-stock-left-hammer'));
+      expect(tester.widget<Text>(stock).data, 'Qoldiq: 3 ta');
+      // Ko'p qoldiq (12) kartochkani shovqinga to'ldirmaydi.
+      expect(
+        find.byKey(const ValueKey('product-stock-left-pliers')),
+        findsNothing,
+      );
+      expect(
+        tester.getTopLeft(stock).dy,
+        greaterThanOrEqualTo(tester.getBottomLeft(price).dy),
+      );
+      expect(
+        find.byKey(const ValueKey('household-preview-pliers')),
+        findsOneWidget,
+      );
+      expect(
+        find.byKey(const ValueKey('household-preview-driver')),
+        findsNothing,
+      );
+      expect(
+        find.byKey(const ValueKey('product-card-buy-driver')),
+        findsNothing,
+      );
+      final add = find.byKey(const ValueKey('product-card-buy-hammer'));
+      expect(
+        tester.getRect(add).bottom,
+        lessThanOrEqualTo(
+          tester
+              .getRect(find.byKey(const ValueKey('household-preview-hammer')))
+              .bottom,
+        ),
+      );
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  for (final locale in AppLocalizations.supportedLocales) {
+    testWidgets('qoldiq qatori bilan ribbon 200% da sig‘adi ($locale)', (
+      tester,
+    ) async {
+      final h = await _open(
+        tester,
+        locale: locale,
+        size: const Size(320, 640),
+        scale: 2,
+        items: stockItems,
+      );
+      final add = find.byKey(const ValueKey('product-card-buy-hammer'));
+      final viewport = tester.getRect(find.byType(CustomScrollView));
+      final offset =
+          h.scroll.offset + tester.getCenter(add).dy - viewport.center.dy;
+      h.scroll.jumpTo(offset.clamp(0.0, h.scroll.position.maxScrollExtent));
+      await tester.pumpAndSettle();
+      expect(
+        find.byKey(const ValueKey('product-stock-left-hammer')),
+        findsOneWidget,
+      );
+      await tester.tap(add);
+      await tester.pumpAndSettle();
+      expect(
+        find.byKey(const ValueKey('product-card-stepper-hammer')),
+        findsOneWidget,
+      );
+      expect(tester.takeException(), isNull);
+    });
   }
 }

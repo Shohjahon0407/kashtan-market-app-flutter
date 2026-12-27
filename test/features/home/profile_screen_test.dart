@@ -1,6 +1,6 @@
 import 'package:beshkashtan_customer/core/localization/locale_controller.dart';
+import 'package:beshkashtan_customer/core/routing/routes.dart';
 import 'package:beshkashtan_customer/core/storage/prefs_store.dart';
-import 'package:beshkashtan_customer/core/store_scope/store_type.dart';
 import 'package:beshkashtan_customer/core/ui/theme/app_theme.dart';
 import 'package:beshkashtan_customer/features/auth/data/auth_models.dart';
 import 'package:beshkashtan_customer/features/auth/domain/auth_controller.dart';
@@ -11,6 +11,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:go_router/go_router.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 class _FakeAuthController extends AuthController {
@@ -48,27 +49,41 @@ class _FakeAuthController extends AuthController {
 
 void main() {
   _deleteAccountTests();
-  testWidgets('profil faqat real menu qatorlari va store pickerni ko‘rsatadi', (
+  testWidgets('profil buyurtmalar va sevimlilarni to‘g‘ridan-to‘g‘ri ochadi', (
     tester,
   ) async {
     SharedPreferences.setMockInitialValues({});
     final prefs = await PrefsStore.load();
+    final router = GoRouter(
+      routes: [
+        GoRoute(path: '/', builder: (_, _) => const ProfileScreen()),
+        GoRoute(
+          path: Routes.allOrders,
+          builder: (_, _) => const Text('all-orders'),
+        ),
+        GoRoute(
+          path: Routes.allFavorites,
+          builder: (_, _) => const Text('all-favorites'),
+        ),
+      ],
+    );
+    addTearDown(router.dispose);
     await tester.pumpWidget(
       ProviderScope(
         overrides: [
           prefsStoreProvider.overrideWithValue(prefs),
           authControllerProvider.overrideWith(_FakeAuthController.new),
         ],
-        child: const MaterialApp(
-          locale: Locale('uz'),
-          supportedLocales: [Locale('uz')],
-          localizationsDelegates: [
+        child: MaterialApp.router(
+          routerConfig: router,
+          locale: const Locale('uz'),
+          supportedLocales: const [Locale('uz')],
+          localizationsDelegates: const [
             AppLocalizations.delegate,
             GlobalMaterialLocalizations.delegate,
             GlobalCupertinoLocalizations.delegate,
             GlobalWidgetsLocalizations.delegate,
           ],
-          home: ProfileScreen(),
         ),
       ),
     );
@@ -80,33 +95,19 @@ void main() {
     expect(find.text('Buyurtmalar'), findsOneWidget);
     expect(find.text('Bildirishnomalar'), findsOneWidget);
     expect(find.text('Sevimlilar'), findsOneWidget);
-    expect(find.text("Yo'q tovarlar uchun zakaz berish"), findsOneWidget);
+    expect(find.text('Topilmagan mahsulotni so‘rash'), findsOneWidget);
     expect(find.text('Bonus'), findsNothing);
     expect(find.text("To'lov kartalari"), findsNothing);
 
     await tester.tap(find.text('Buyurtmalar'));
     await tester.pumpAndSettle();
-    expect(find.text("Do'konni tanlang"), findsOneWidget);
-    for (final type in StoreType.values) {
-      expect(
-        find.byKey(ValueKey('profile-store-${type.wire}')),
-        findsOneWidget,
-        reason: 'har do‘kon turi uchun tanlov bo‘lishi kerak: ${type.wire}',
-      );
-    }
-
-    // Sevimlilar restoranda yo'q — tanlovda restoran chiqmaydi.
-    await tester.tapAt(const Offset(5, 5));
+    expect(find.text('all-orders'), findsOneWidget);
+    router.go('/');
     await tester.pumpAndSettle();
     await tester.ensureVisible(find.text('Sevimlilar'));
     await tester.tap(find.text('Sevimlilar'));
     await tester.pumpAndSettle();
-    expect(find.text("Do'konni tanlang"), findsOneWidget);
-    expect(
-      find.byKey(const ValueKey('profile-store-restaurant')),
-      findsNothing,
-    );
-    expect(find.byKey(const ValueKey('profile-store-grocery')), findsOneWidget);
+    expect(find.text('all-favorites'), findsOneWidget);
   });
 }
 
@@ -148,6 +149,11 @@ void _deleteAccountTests() {
     await tester.pumpAndSettle();
 
     final row = find.byKey(const ValueKey('profile-delete-account'));
+    await tester.scrollUntilVisible(
+      row,
+      220,
+      scrollable: find.byType(Scrollable).first,
+    );
     expect(row, findsOneWidget);
 
     await tester.ensureVisible(row);
@@ -156,7 +162,7 @@ void _deleteAccountTests() {
     await tester.pumpAndSettle();
 
     // 1-bosqich: ogohlantirish, kod maydoni hali yo'q.
-    expect(find.text("Hisobni butunlay o'chirish"), findsOneWidget);
+    expect(find.text('Hisobni butunlay o‘chirish'), findsOneWidget);
     expect(find.byKey(const ValueKey('otp-box-0')), findsNothing);
     expect(tester.takeException(), isNull);
 
@@ -169,6 +175,6 @@ void _deleteAccountTests() {
     // Bekor qilish hech narsani o'chirmaydi.
     await tester.tap(find.text('Bekor qilish'));
     await tester.pumpAndSettle();
-    expect(find.text("Hisobni butunlay o'chirish"), findsNothing);
+    expect(find.text('Hisobni butunlay o‘chirish'), findsNothing);
   });
 }

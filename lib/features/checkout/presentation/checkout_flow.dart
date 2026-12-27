@@ -9,6 +9,7 @@ import '../../../core/network/api_failure.dart';
 import '../../../core/routing/back_navigation.dart';
 import '../../../core/routing/routes.dart';
 import '../../../core/store_scope/store_type.dart';
+import '../../../core/ui/lifecycle/background_resume.dart';
 import '../../../core/ui/offline/offline_banner.dart';
 import '../../../generated/l10n/app_localizations.dart';
 import '../../auth/domain/auth_controller.dart';
@@ -53,6 +54,8 @@ mixin CheckoutFlow<T extends ConsumerStatefulWidget>
   bool _preparing = false;
   bool _submittingPreflight = false;
   bool _orderOpened = false;
+  bool _choosingAddress = false;
+  final _backgroundResume = BackgroundResume();
 
   bool get checkoutEntryCheckComplete => _entryCheckComplete;
   bool get checkoutPreparing => _preparing;
@@ -87,9 +90,15 @@ mixin CheckoutFlow<T extends ConsumerStatefulWidget>
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
-    if (state == AppLifecycleState.resumed &&
+    // Faqat ilova haqiqatan fonda bo'lgan bo'lsa (ruxsat/GPS oynasidan
+    // keyin emas) — aks holda manzil tanlash ochilayotganda butun checkout
+    // qayta yuklanardi.
+    if (_backgroundResume.shouldRefresh(state) &&
         mounted &&
         ModalRoute.of(context)?.isCurrent == true &&
+        // Yashirin shell tabida (masalan, buyurtma ochilgach Payme'dan
+        // qaytilganda) checkout qayta tayyorlanmaydi.
+        TickerMode.valuesOf(context).enabled &&
         !ref.read(checkoutControllerProvider(checkoutStoreType)).isSubmitting) {
       if (!mayPrepareCheckout) {
         unawaited(
@@ -186,6 +195,7 @@ mixin CheckoutFlow<T extends ConsumerStatefulWidget>
         orderHandoffActive ||
         !_entryCheckComplete ||
         ModalRoute.of(context)?.isCurrent != true ||
+        !TickerMode.valuesOf(context).enabled ||
         GoRouter.maybeOf(context) == null) {
       return;
     }
@@ -219,6 +229,8 @@ mixin CheckoutFlow<T extends ConsumerStatefulWidget>
     final router = GoRouter.maybeOf(context);
     final autoPay =
         order.paymentMethod == 'payme' && method == PaymentMethod.payme;
+    // Izoh keyingi buyurtmaga o'tib ketmasin (ekran tabda tirik qoladi).
+    checkoutNoteController.clear();
     ref.read(orderDraftProvider(checkoutStoreType).notifier).clear();
     if (router != null) {
       AppBackCoordinator.of(router).discardCheckout();
@@ -283,6 +295,26 @@ mixin CheckoutFlow<T extends ConsumerStatefulWidget>
 
   /// `build` boshida chaqiriladi: yaratilgan buyurtma kelishi bilan uni ochadi.
   void listenForCreatedOrder() {
+    // Savat ekrani tab ildizi bo'lsa (restoran) buyurtmadan keyin ham tirik
+    // qoladi. Savat bo'shab, qayta to'ldirilganda oldingi buyurtma holati
+    // tozalanadi — aks holda ikkinchi buyurtma tugmasi abadiy o'chiq qolardi.
+    ref.listen(cartControllerProvider(checkoutStoreType), (previous, next) {
+      if (!next.isLoading &&
+          !next.hasError &&
+          next.value?.cart.items.isEmpty == true &&
+          !orderHandoffActive &&
+          checkoutNoteController.text.isNotEmpty) {
+        checkoutNoteController.clear();
+      }
+      if (!_orderOpened) return;
+      final before = previous?.value?.cart.items.length ?? 0;
+      final now = next.value?.cart.items.length ?? 0;
+      if (before == 0 && now > 0) {
+        _orderOpened = false;
+        _redirectScheduled = false;
+        ref.invalidate(checkoutControllerProvider(checkoutStoreType));
+      }
+    });
     ref.listen(checkoutControllerProvider(checkoutStoreType), (previous, next) {
       final order = next.lastOrder;
       if (order == null || previous?.lastOrder?.id == order.id) return;
@@ -436,17 +468,27 @@ mixin CheckoutFlow<T extends ConsumerStatefulWidget>
   /// "Boshqasini tanlash" — manzil xaritasi/ro'yxati; tanlangach narx shu
   /// ekranda qayta hisoblanadi.
   Future<void> chooseAddress() async {
-    final controller = ref.read(orderDraftProvider(checkoutStoreType).notifier);
-    final result = await pickCartDeliveryAddress(
-      context,
-      ref,
-      checkoutStoreType,
-      initialAddressId: ref
-          .read(orderDraftProvider(checkoutStoreType))
-          .addressId,
-    );
-    if (!mounted || result == null) return;
-    await controller.acceptAddress(result);
+    // Ruxsat tekshiruvi tugaguncha sahifa ochilmaydi — sekin telefonda
+    // ikkinchi bosish ikkita manzil oynasini ochib yuborardi.
+    if (_choosingAddress) return;
+    _choosingAddress = true;
+    try {
+      final controller = ref.read(
+        orderDraftProvider(checkoutStoreType).notifier,
+      );
+      final result = await pickCartDeliveryAddress(
+        context,
+        ref,
+        checkoutStoreType,
+        initialAddressId: ref
+            .read(orderDraftProvider(checkoutStoreType))
+            .addressId,
+      );
+      if (!mounted || result == null) return;
+      await controller.acceptAddress(result);
+    } finally {
+      _choosingAddress = false;
+    }
   }
 
   Future<void> choosePickupBranch(
@@ -485,7 +527,10 @@ mixin CheckoutFlow<T extends ConsumerStatefulWidget>
               key: ValueKey('checkout-pickup-option-${branch.id}'),
               leading: const Icon(Icons.storefront_outlined),
               title: Text(branch.name),
-              subtitle: Text(branch.address),
+              // Manzili kiritilmagan filialda bo'sh qator qoldirmaymiz.
+              subtitle: branch.address.trim().isEmpty
+                  ? null
+                  : Text(branch.address),
               trailing: const Icon(Icons.chevron_right),
               onTap: () => Navigator.pop(context, branch.id),
             ),
@@ -561,7 +606,30 @@ mixin CheckoutFlow<T extends ConsumerStatefulWidget>
   Future<void> submitCheckout(String? pickupBranchId) async {
     if (_preparing || _submittingPreflight) return;
     if (!OfflineGate.check(ref)) return;
-    _submittingPreflight = true;
+    final keys = ref.read(checkoutIdempotencyStoreProvider);
+    if (keys.isDamaged(checkoutStoreType)) {
+      final l = AppLocalizations.of(context);
+      final reset = await showDialog<bool>(
+        context: context,
+        builder: (ctx) => AlertDialog(
+          content: Text(l.orderDamaged),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(ctx, false),
+              child: Text(l.commonCancel),
+            ),
+            TextButton(
+              onPressed: () => Navigator.pop(ctx, true),
+              child: Text(l.orderChecked),
+            ),
+          ],
+        ),
+      );
+      if (reset == true && mounted) await keys.acknowledge(checkoutStoreType);
+      return;
+    }
+    // setState — tugma darhol spinner ko'rsatsin va qayta bosilmasin.
+    setState(() => _submittingPreflight = true);
     try {
       if (ref
               .read(checkoutIdempotencyStoreProvider)
@@ -627,6 +695,11 @@ mixin CheckoutFlow<T extends ConsumerStatefulWidget>
       final order = await ref
           .read(checkoutControllerProvider(checkoutStoreType).notifier)
           .submit(
+            expectedDeliveryFee: draft.fulfillment == FulfillmentType.delivery
+                ? draft
+                      .quoteFor(cart.cart, addresses ?? const [])
+                      ?.deliveryPrice
+                : null,
             fulfillmentType: draft.fulfillment,
             paymentMethod: draft.paymentMethod,
             addressId: draft.addressId,

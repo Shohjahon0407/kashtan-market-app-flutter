@@ -27,9 +27,24 @@ final beef = ProductSummary.fromJson({
   'is_purchasable': true,
 });
 
+final lamb = ProductSummary.fromJson({
+  'id': 'lamb',
+  'name': "Qo'y go'shti",
+  'price': '140000',
+  'store_type': 'meat',
+  'unit': 'kg',
+  'unit_display': 'kilogram',
+  'is_purchasable': true,
+});
+
 class _MeatCart extends CartController {
-  _MeatCart({this.quantity = 0}) : super(StoreType.meat);
+  /// [maxWeightKg] — server `max_weight_kg`; [otherKg] — savatdagi boshqa
+  /// (qo'y go'shti) qatori, og'irlik chegarasini band qiladi.
+  _MeatCart({this.quantity = 0, this.maxWeightKg, this.otherKg = 0})
+    : super(StoreType.meat);
   final int quantity;
+  final double? maxWeightKg;
+  final int otherKg;
   final added = <int>[];
   final updated = <int>[];
   bool fail = false;
@@ -39,20 +54,29 @@ class _MeatCart extends CartController {
       id: 'meat',
       storeTypeWire: 'meat',
       subtotal: '${quantity * 120000}',
-      totalItems: quantity > 0 ? 1 : 0,
-      totalQuantity: quantity,
-      items: quantity == 0
-          ? []
-          : [
-              CartItem(
-                id: 'line',
-                product: beef,
-                quantity: quantity,
-                selectedAddons: const [],
-                note: '',
-                subtotal: '${quantity * 120000}',
-              ),
-            ],
+      totalItems: (quantity > 0 ? 1 : 0) + (otherKg > 0 ? 1 : 0),
+      totalQuantity: quantity + otherKg,
+      maxWeightKg: maxWeightKg,
+      items: [
+        if (quantity > 0)
+          CartItem(
+            id: 'line',
+            product: beef,
+            quantity: quantity,
+            selectedAddons: const [],
+            note: '',
+            subtotal: '${quantity * 120000}',
+          ),
+        if (otherKg > 0)
+          CartItem(
+            id: 'other',
+            product: lamb,
+            quantity: otherKg,
+            selectedAddons: const [],
+            note: '',
+            subtotal: '${otherKg * 140000}',
+          ),
+      ],
     ),
   );
   @override
@@ -85,6 +109,7 @@ class _MeatCart extends CartController {
 Future<void> _open(
   WidgetTester tester,
   _MeatCart cart, {
+  ProductSummary? product,
   Size size = const Size(390, 800),
   double scale = 1,
   Locale locale = const Locale('uz'),
@@ -113,7 +138,7 @@ Future<void> _open(
         home: Builder(
           builder: (context) => Scaffold(
             body: TextButton(
-              onPressed: () => showMeatQuantityEditor(context, beef),
+              onPressed: () => showMeatQuantityEditor(context, product ?? beef),
               child: const Text('Open'),
             ),
           ),
@@ -226,9 +251,9 @@ void main() {
       food('cut', "Mol go'shti lahm"),
     ];
     expect(sortMeatProducts(products).map((p) => p.id), [
-      'lamb',
       'beef',
       'cut',
+      'lamb',
       'qazi',
     ]);
   });
@@ -243,13 +268,45 @@ void main() {
     expect(find.byKey(const ValueKey('shashlik-preset-200')), findsNothing);
     await tester.tap(find.byKey(const ValueKey('shashlik-preset-3')));
     await tester.pump();
-    expect(find.textContaining('3 kilogram'), findsOneWidget);
+    expect(find.textContaining('3 kg ·'), findsOneWidget);
     await tester.ensureVisible(save);
     await tester.tap(save);
     await tester.pumpAndSettle();
     expect(cart.added, [3]);
     expect(cart.updated, isEmpty);
   });
+
+  for (final (code, quantity, unit) in [
+    ('gr', 250, 'g'),
+    ('piece', 2, 'dona'),
+  ]) {
+    testWidgets('meat $code presets, weight allowance and submitted amount', (
+      tester,
+    ) async {
+      final cart = _MeatCart(maxWeightKg: 10, otherKg: 1);
+      final product = ProductSummary.fromJson({
+        'id': 'qazi',
+        'name': 'Qazi',
+        'store_type': 'meat',
+        'unit': code,
+        'price': '150',
+        'is_purchasable': true,
+      });
+      await _open(tester, cart, product: product);
+      await tester.tap(find.byKey(ValueKey('shashlik-preset-$quantity')));
+      await tester.pumpAndSettle();
+      expect(find.textContaining('$quantity $unit ·'), findsOneWidget);
+      if (code == 'gr') {
+        expect(find.textContaining('1.25 / 10'), findsOneWidget);
+      } else {
+        expect(find.textContaining('3 / 10'), findsNothing);
+      }
+      await tester.ensureVisible(save);
+      await tester.tap(save);
+      await tester.pumpAndSettle();
+      expect(cart.added, [quantity]);
+    });
+  }
 
   testWidgets('meat 2 to 5 updates absolute total, never adds five', (
     tester,
@@ -301,17 +358,92 @@ void main() {
   for (final locale in AppLocalizations.supportedLocales) {
     for (final size in const [Size(320, 640), Size(430, 850), Size(800, 360)]) {
       testWidgets('meat quantity fits $locale $size at 200%', (tester) async {
-        final cart = _MeatCart();
+        // Haqiqiy go'sht savati: 10 kg chegarasi va uning izohi bilan.
+        final cart = _MeatCart(maxWeightKg: 10);
         await _open(tester, cart, locale: locale, size: size, scale: 2);
+        expect(find.byKey(const ValueKey('meat-weight-meter')), findsOneWidget);
         await tester.ensureVisible(input);
-        await tester.enterText(input, '37');
+        await tester.enterText(input, '7');
         await tester.pump();
+        expect(find.textContaining('7 / 10'), findsOneWidget);
         await tester.ensureVisible(save);
         await tester.tap(save);
         await tester.pumpAndSettle();
-        expect(cart.added, [37]);
+        expect(cart.added, [7]);
         expect(tester.takeException(), isNull);
       });
     }
   }
+
+  final plus = find.byKey(const ValueKey('shashlik-selector-plus'));
+  final quantityError = find.byKey(const ValueKey('shashlik-quantity-error'));
+
+  testWidgets(
+    '10 kg chegarasi: 11 kg kiritilsa sababi chiqadi va saqlanmaydi',
+    (tester) async {
+      final cart = _MeatCart(maxWeightKg: 10);
+      await _open(tester, cart);
+      expect(find.text('Buyurtma vazni: 1 / 10 kg'), findsOneWidget);
+      expect(find.text('Yana 9 kg qo‘shish mumkin'), findsOneWidget);
+      await tester.enterText(input, '11');
+      await tester.pump();
+      expect(
+        tester.widget<Text>(quantityError).data,
+        'Bir buyurtmada ko‘pi bilan 10 kg go‘sht olish mumkin',
+      );
+      expect(tester.widget<FilledButton>(save).onPressed, isNull);
+      await tester.ensureVisible(save);
+      await tester.tap(save);
+      await tester.pumpAndSettle();
+      expect(cart.added, isEmpty);
+
+      // Chegaraning o'zi ruxsat, undan keyin "+" o'chadi.
+      await tester.enterText(input, '10');
+      await tester.pump();
+      expect(quantityError, findsNothing);
+      expect(tester.widget<IconButton>(plus).onPressed, isNull);
+      await tester.ensureVisible(save);
+      await tester.tap(save);
+      await tester.pumpAndSettle();
+      expect(cart.added, [10]);
+    },
+  );
+
+  testWidgets(
+    'boshqa go‘sht qatorlari chegarani band qilsa faqat qolgani tanlanadi',
+    (tester) async {
+      final cart = _MeatCart(maxWeightKg: 10, otherKg: 9);
+      await _open(tester, cart);
+      // 9 kg band: faqat 1 kg qoldi — 2/3/5 tezkor tugmalari chiqmaydi.
+      expect(find.text('Vazn chegarasiga yetdingiz'), findsOneWidget);
+      expect(find.byKey(const ValueKey('shashlik-preset-1')), findsOneWidget);
+      expect(find.byKey(const ValueKey('shashlik-preset-2')), findsNothing);
+      expect(tester.widget<IconButton>(plus).onPressed, isNull);
+      await tester.enterText(input, '2');
+      await tester.pump();
+      expect(quantityError, findsOneWidget);
+      expect(tester.widget<FilledButton>(save).onPressed, isNull);
+      await tester.enterText(input, '1');
+      await tester.pump();
+      await tester.ensureVisible(save);
+      await tester.tap(save);
+      await tester.pumpAndSettle();
+      expect(cart.added, [1]);
+    },
+  );
+
+  testWidgets('chegara to‘lgan: sabab ko‘rinadi, miqdor va saqlash o‘chiq', (
+    tester,
+  ) async {
+    final cart = _MeatCart(maxWeightKg: 10, otherKg: 10);
+    await _open(tester, cart);
+    expect(
+      tester.widget<Text>(find.byKey(const ValueKey('meat-weight-limit'))).data,
+      'Bir buyurtmada ko‘pi bilan 10 kg go‘sht olish mumkin',
+    );
+    expect(tester.widget<TextField>(input).enabled, isFalse);
+    expect(tester.widget<FilledButton>(save).onPressed, isNull);
+    expect(find.byKey(const ValueKey('shashlik-preset-1')), findsNothing);
+    expect(tester.takeException(), isNull);
+  });
 }

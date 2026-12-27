@@ -34,6 +34,59 @@ class AuthApi {
     return SendOtpResult.fromJson(data);
   }
 
+  /// Kodni Telegram'dagi @beshkashtan_bot orqali olish havolasi.
+  ///
+  /// Bot o'chiq bo'lsa server `503 telegram_unavailable` qaytaradi —
+  /// mijoz SMS bilan kiraveradi.
+  Future<TelegramOtpResult> requestTelegramOtp(String normalizedPhone) async {
+    final data = await _client.post(
+      Api.telegramOtp,
+      body: {'phone_number': normalizedPhone, 'client_type': _clientType},
+    );
+    if (data is! Map<String, dynamic>) {
+      throw const UnknownFailure.malformed('telegram-otp javobi obyekt emas');
+    }
+    return TelegramOtpResult.fromJson(data);
+  }
+
+  /// «Telegram orqali kirish» (OpenID Connect) — 1-qadam. [platform]:
+  /// `android` (BotFather’da ro‘yxatdan o‘tgan ilova). [signingCerts] —
+  /// ilova imzosi: server shu bo‘yicha qaytish domenini tanlaydi. Usul o‘chiq
+  /// bo‘lsa server `503 telegram_unavailable` qaytaradi.
+  Future<TelegramLoginStart> startTelegramLogin({
+    required String platform,
+    List<String> signingCerts = const [],
+  }) async {
+    final data = await _client.post(
+      Api.telegramLoginStart,
+      body: {'platform': platform, 'signing_certs': signingCerts},
+    );
+    if (data is! Map<String, dynamic>) {
+      throw const UnknownFailure.malformed(
+        'telegram-login/start javobi obyekt emas',
+      );
+    }
+    return TelegramLoginStart.fromJson(data);
+  }
+
+  /// 2-qadam: Telegram qaytargan `code` → `verify-otp` bilan bir xil javob
+  /// (raqamni Telegram tasdiqlagan, SMS kodi yo‘q).
+  Future<VerifyOtpResult> completeTelegramLogin({
+    required String loginState,
+    required String code,
+  }) async {
+    final data = await _client.post(
+      Api.telegramLoginComplete,
+      body: {'state': loginState, 'code': code},
+    );
+    if (data is! Map<String, dynamic>) {
+      throw const UnknownFailure.malformed(
+        'telegram-login/complete javobi obyekt emas',
+      );
+    }
+    return VerifyOtpResult.fromJson(data);
+  }
+
   /// Kodni tekshirish. Yangi foydalanuvchini backend o'zi yaratadi.
   Future<VerifyOtpResult> verifyOtp({
     required String normalizedPhone,

@@ -12,6 +12,13 @@ abstract final class Api {
   // ── Auth ───────────────────────────────────────────────────────────────────
   static const String sendOtp = '/auth/send-otp/';
   static const String verifyOtp = '/auth/verify-otp/';
+
+  /// Kirish kodini Telegram bot orqali olish havolasi (SMS'ga muqobil).
+  static const String telegramOtp = '/auth/telegram-otp/';
+
+  /// «Telegram orqali kirish» (OpenID Connect, SMS’siz): boshlash va yakun.
+  static const String telegramLoginStart = '/auth/telegram-login/start/';
+  static const String telegramLoginComplete = '/auth/telegram-login/complete/';
   static const String tokenRefresh = '/auth/token/refresh/';
   static const String logout = '/auth/logout/';
 
@@ -28,6 +35,9 @@ abstract final class Api {
   /// urinilmaydi — aks holda rekursiya bo'ladi.
   static const Set<String> authExempt = {
     sendOtp,
+    telegramOtp,
+    telegramLoginStart,
+    telegramLoginComplete,
     verifyOtp,
     tokenRefresh,
     androidAppRelease,
@@ -68,6 +78,8 @@ abstract final class Api {
   // ── Shaxsiy tavsiyalar ─────────────────────────────────────────────────────
   static const String recoEvents = '/recommendations/events/';
   static const String recoForYou = '/recommendations/for-you/';
+  static const String recoSections = '/recommendations/sections/';
+  static const String searchSuggestions = '/catalog/search/suggestions/';
   static String recoSimilar(String productId) =>
       '/recommendations/similar/$productId/';
 
@@ -100,6 +112,7 @@ abstract final class Api {
   static String orderCancel(String id) => '/orders/$id/cancel/';
 
   // ── Yetkazib berish ────────────────────────────────────────────────────────
+  static const String promotion = '/delivery/free-deliveries/';
   static const String deliveryEstimate = '/delivery/estimate/';
   static const String deliveryCoverage = '/delivery/coverage/';
 
@@ -129,6 +142,9 @@ abstract final class Api {
   static const String promotions = '/promotions/';
   static const String promotionBanners = '/promotions/banners/';
   static const String storeTopBanners = '/store-top-banners/';
+
+  /// Ilova ochilganda chiqadigan to'liq ekranli kartalar (story).
+  static const String launchStories = '/launch-stories/';
 
   // ── Yordam ─────────────────────────────────────────────────────────────────
   static const String supportTickets = '/support/tickets/';

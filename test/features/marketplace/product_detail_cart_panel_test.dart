@@ -230,4 +230,136 @@ void main() {
       '/store/household/cart',
     );
   });
+
+  group('Xozmak ombor qoldig‘i', () {
+    ProductSummary stocked(int stockLeft) => ProductSummary.fromJson({
+      'id': 'product-1',
+      'name': 'Temir choynak',
+      'price': '120000.00',
+      'unit_display': 'dona',
+      'is_purchasable': stockLeft > 0,
+      'store_type': 'household',
+      'stock_left': stockLeft,
+    });
+
+    Future<_MockCartApi> pumpDetail(
+      WidgetTester tester,
+      ProductSummary product, {
+      int inCart = 0,
+    }) async {
+      final catalogApi = _MockCatalogApi();
+      final cartApi = _MockCartApi();
+      when(() => catalogApi.fetchDetail('product-1')).thenAnswer(
+        (_) async => ProductDetail(
+          product: product,
+          images: const [],
+          addonGroups: const [],
+          relatedProducts: const [],
+        ),
+      );
+      when(() => cartApi.fetch('household')).thenAnswer(
+        (_) async => _cart(inCart).copyWith(
+          items: [
+            if (inCart > 0)
+              CartItem(
+                id: 'line-1',
+                product: product,
+                quantity: inCart,
+                selectedAddons: const [],
+                note: '',
+                subtotal: '${120000 * inCart}.00',
+              ),
+          ],
+        ),
+      );
+      final router = GoRouter(
+        initialLocation: '/product',
+        routes: [
+          GoRoute(
+            path: '/product',
+            builder: (_, _) => const ProductDetailScreen(
+              storeType: StoreType.household,
+              productId: 'product-1',
+            ),
+          ),
+        ],
+      );
+      addTearDown(router.dispose);
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            prefsStoreProvider.overrideWithValue(_reliabilityPrefs),
+            apiLangProvider.overrideWithValue('uz'),
+            catalogApiProvider.overrideWithValue(catalogApi),
+            cartApiProvider.overrideWithValue(cartApi),
+          ],
+          child: MaterialApp.router(
+            routerConfig: router,
+            locale: const Locale('uz'),
+            supportedLocales: const [Locale('uz')],
+            localizationsDelegates: AppLocalizations.localizationsDelegates,
+          ),
+        ),
+      );
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 500));
+      return cartApi;
+    }
+
+    testWidgets('"Omborda: 2 ta"; qoldiqqa yetganda "+" o‘chiq', (
+      tester,
+    ) async {
+      final cartApi = await pumpDetail(tester, stocked(2), inCart: 2);
+      expect(find.text('Omborda: 2 ta'), findsOneWidget);
+      final plus = find.byKey(const ValueKey('product-detail-increment'));
+      expect(tester.widget<IconButton>(plus).onPressed, isNull);
+      await tester.tap(plus);
+      await tester.pump(const Duration(milliseconds: 500));
+      verifyNever(() => cartApi.updateQuantity(any(), any()));
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('sold-out flag wins over stale purchasable flag', (
+      tester,
+    ) async {
+      final sold = ProductSummary.fromJson({
+        'id': 'product-1',
+        'name': 'Temir choynak',
+        'price': '120000.00',
+        'is_purchasable': true,
+        'is_sold_out': true,
+        'store_type': 'household',
+      });
+      await pumpDetail(tester, sold);
+      expect(
+        find.byKey(const ValueKey('product-detail-unavailable')),
+        findsOneWidget,
+      );
+      expect(
+        tester
+            .widget<FilledButton>(
+              find.byKey(const ValueKey('product-detail-add-to-cart')),
+            )
+            .onPressed,
+        isNull,
+      );
+      expect(_cart(0).canIncrease(sold), isFalse);
+    });
+
+    testWidgets('qoldiq 0: «omborda qolmagan» kartasi va o‘chiq tugma', (
+      tester,
+    ) async {
+      await pumpDetail(tester, stocked(0));
+      expect(find.text('Bu mahsulot omborda qolmagan.'), findsOneWidget);
+      expect(find.textContaining('Omborda:'), findsNothing);
+      expect(
+        tester
+            .widget<FilledButton>(
+              find.byKey(const ValueKey('product-detail-add-to-cart')),
+            )
+            .onPressed,
+        isNull,
+      );
+    });
+  });
 }

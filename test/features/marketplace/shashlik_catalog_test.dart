@@ -109,21 +109,18 @@ void main() {
     expect(liver.measureOf(liver.products.last), ShashlikMeasure.kilogram);
   });
 
-  test(
-    'bir xil nomli Jigar narx bo‘yicha zixlangan va kilolikka tartiblanadi',
-    () {
-      final groups = ShashlikCatalogGroups.fromProducts([
-        _product('kilo', 'Jigar', '115000.00'),
-        _product('stick', 'Jigar', '12000.00'),
-      ]);
-
-      expect(groups.families.single.products.map((item) => item.id), [
-        'stick',
-        'kilo',
-      ]);
-    },
-  );
-
+  test('Jigar narxi birlikni o‘zgartirmaydi; unit birinchi o‘rinda', () {
+    final group = ShashlikCatalogGroups.fromProducts([
+      _product('a', 'Jigar', '115000.00'),
+      _product('b', 'Jigar', '12000.00'),
+    ]).families.single;
+    expect(
+      group.products.map(group.measureOf),
+      everyElement(ShashlikMeasure.piece),
+    );
+    expect(shashlikUnit(_product('x', 'Kilolik qiyma', '10', 'dona')), 'dona');
+    expect(shashlikUnit(_product('x', 'Kilolik qiyma', '10', '')), 'kg');
+  });
   test(
     'noma’lum mahsulot Boshqa bo‘limida qoladi va duplicate ID yo‘qoladi',
     () {

@@ -130,6 +130,7 @@ void main() {
         ),
       );
       expect(await controller.setQuantity(item, 0), isFalse);
+      expect(await controller.setQuantity(item, 1000), isFalse);
       expect(await controller.setQuantity(item, 1000000), isFalse);
       verifyNever(() => api.updateQuantity(any(), any()));
     },
@@ -430,4 +431,168 @@ void main() {
       verify(() => api.deleteItem('item-1')).called(1);
     },
   );
+
+  group('server rad etadigan oshirish yuborilmaydi', () {
+    void verifyNoAdd(_MockCartApi api) => verifyNever(
+      () => api.addItem(
+        storeType: any(named: 'storeType'),
+        configuration: any(named: 'configuration'),
+        quantity: any(named: 'quantity'),
+        idempotencyKey: any(named: 'idempotencyKey'),
+      ),
+    );
+
+    test(
+      'household: qoldiqdan oshmaydi, mutationFailure qo‘yilmaydi, kamaytirish mumkin',
+      () async {
+        final limited = ProductSummary.fromJson({
+          'id': 'product-1',
+          'name': 'Sovun',
+          'price': '12000.00',
+          'is_purchasable': true,
+          'store_type': 'household',
+          'stock_left': 2,
+        });
+        final api = _MockCartApi();
+        var quantity = 2;
+        when(() => api.fetch('household')).thenAnswer(
+          (_) async => _cartWithQuantity(quantity).copyWith(
+            items: [
+              CartItem(
+                id: 'item-1',
+                product: limited,
+                quantity: quantity,
+                selectedAddons: const [],
+                note: '',
+                subtotal: '${12000 * quantity}.00',
+              ),
+            ],
+          ),
+        );
+        when(() => api.updateQuantity('item-1', any())).thenAnswer((
+          invocation,
+        ) async {
+          quantity = invocation.positionalArguments[1] as int;
+        });
+        final container = await containerWith(api);
+        final provider = cartControllerProvider(StoreType.household);
+        final sub = container.listen(provider, (_, _) {});
+        addTearDown(sub.close);
+        await container.read(provider.future);
+        final controller = container.read(provider.notifier);
+        final item = container.read(provider).value!.cart.items.single;
+
+        await controller.increment(item);
+        expect(await controller.addProduct(limited), isFalse);
+        expect(await controller.setQuantity(item, 3), isFalse);
+        final held = container.read(provider).value!;
+        expect(held.cart.items.single.quantity, 2);
+        // Checkoutni to'smasligi uchun xato yozilmaydi.
+        expect(held.mutationFailure, isNull);
+        expect(held.busyKeys, isEmpty);
+        verifyNever(() => api.updateQuantity(any(), any()));
+        verifyNoAdd(api);
+
+        expect(await controller.setQuantity(item, 1), isTrue);
+        verify(() => api.updateQuantity('item-1', 1)).called(1);
+      },
+    );
+
+    test(
+      'go‘sht: jami og‘irlik max_weight_kg dan oshmaydi (gr → kg)',
+      () async {
+        ProductSummary meat(String id, String unit) => ProductSummary.fromJson({
+          'id': id,
+          'name': id,
+          'price': '100000',
+          'unit': unit,
+          'is_purchasable': true,
+          'store_type': 'meat',
+        });
+        final beef = meat('beef', 'kg');
+        final mince = meat('mince', 'gr');
+        final lamb = meat('lamb', 'kg');
+        var beefKg = 8;
+        CartItem line(ProductSummary product, int quantity) => CartItem(
+          id: '${product.id}-line',
+          product: product,
+          quantity: quantity,
+          selectedAddons: const [],
+          note: '',
+          subtotal: '0',
+        );
+        final api = _MockCartApi();
+        when(() => api.fetch('meat')).thenAnswer(
+          (_) async => CartData(
+            id: 'meat-cart',
+            storeTypeWire: 'meat',
+            items: [line(beef, beefKg), line(mince, 999)],
+            totalItems: 2,
+            totalQuantity: beefKg + 999,
+            subtotal: '0',
+            maxWeightKg: 10,
+          ),
+        );
+        when(() => api.updateQuantity('beef-line', any())).thenAnswer((
+          invocation,
+        ) async {
+          beefKg = invocation.positionalArguments[1] as int;
+        });
+        final container = await containerWith(api);
+        final provider = cartControllerProvider(StoreType.meat);
+        final sub = container.listen(provider, (_, _) {});
+        addTearDown(sub.close);
+        await container.read(provider.future);
+        final controller = container.read(provider.notifier);
+
+        // 8 kg + 999 gr: yana 1 kg sig'adi, 2 kg sig'maydi.
+        expect(await controller.addProduct(lamb, quantity: 2), isFalse);
+        verifyNoAdd(api);
+        await controller.increment(
+          container.read(provider).value!.cart.items.first,
+        );
+        verify(() => api.updateQuantity('beef-line', 9)).called(1);
+
+        // 9.999 kg: endi hech qaysi kg qatori oshmaydi.
+        final full = container.read(provider).value!;
+        expect(full.cart.items.first.quantity, 9);
+        await controller.increment(full.cart.items.first);
+        expect(await controller.addProduct(lamb), isFalse);
+        verifyNever(() => api.updateQuantity('beef-line', 10));
+        verifyNoAdd(api);
+        expect(container.read(provider).value!.mutationFailure, isNull);
+        expect(container.read(provider).value!.cart.items.first.quantity, 9);
+      },
+    );
+
+    test('bitta qator 999 dan oshmaydi', () async {
+      final api = _MockCartApi();
+      var quantity = 999;
+      when(
+        () => api.fetch('household'),
+      ).thenAnswer((_) async => _cartWithQuantity(quantity));
+      when(() => api.updateQuantity('item-1', any())).thenAnswer((
+        invocation,
+      ) async {
+        quantity = invocation.positionalArguments[1] as int;
+      });
+      final container = await containerWith(api);
+      final provider = cartControllerProvider(StoreType.household);
+      final sub = container.listen(provider, (_, _) {});
+      addTearDown(sub.close);
+      await container.read(provider.future);
+      final controller = container.read(provider.notifier);
+      final item = container.read(provider).value!.cart.items.single;
+
+      expect(maxCartLineQuantity, 999);
+      await controller.increment(item);
+      expect(await controller.addProduct(_product), isFalse);
+      expect(await controller.setQuantity(item, 1000), isFalse);
+      verifyNever(() => api.updateQuantity(any(), any()));
+      verifyNoAdd(api);
+      expect(container.read(provider).value!.mutationFailure, isNull);
+      expect(await controller.setQuantity(item, 998), isTrue);
+      verify(() => api.updateQuantity('item-1', 998)).called(1);
+    });
+  });
 }

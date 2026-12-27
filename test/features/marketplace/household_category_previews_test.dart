@@ -41,6 +41,8 @@ class _Api extends Fake implements CatalogApi {
     String? categoryId,
     String query = '',
     String? nextUrl,
+    bool preview = false,
+    CatalogOptions options = defaultCatalogOptions,
   }) async {
     calls.add((storeType, categoryId));
     if (failRequests) throw const NetworkFailure();

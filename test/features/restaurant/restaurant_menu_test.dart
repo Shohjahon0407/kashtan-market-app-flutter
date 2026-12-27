@@ -36,6 +36,23 @@ ProductSummary _dish(
 );
 
 void main() {
+  test('Queries rank the name before aliases and match localized sizes', () {
+    final menu = buildRestaurantMenu(
+      storeName: 'Ofiyat',
+      categories: const [],
+      dishes: [
+        _dish('p', 'Palov'),
+        _dish('o', 'Osh 1 kg'),
+        _dish('s', 'Sho‘rva'),
+        _dish('h', 'Halim 0.7'),
+        _dish('g', 'Go‘sht'),
+      ],
+    );
+    expect(menu.search('osh').map((d) => d.id), ['o', 'p']);
+    expect(menu.search('плов 1kg').single.id, 'o');
+    expect(menu.search('shurpa').single.id, 's');
+    expect(menu.search('xalim 0,7').single.id, 'h');
+  });
   final first = _category('c1', '1-TAOMLAR');
   final osh = _category('c2', 'Oshlar');
   final empty = _category('c3', 'Muzqaymoq');

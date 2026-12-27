@@ -6,16 +6,15 @@ import '../../../core/routing/auth_gate.dart';
 import '../../../core/routing/back_navigation.dart';
 import '../../../core/routing/routes.dart';
 import '../../../generated/l10n/app_localizations.dart';
+import '../../cart/domain/main_cart_overview_provider.dart';
 import '../../checkout/domain/checkout_controller.dart';
 import '../../orders/domain/orders_controller.dart';
 import '../../restaurant/presentation/widgets/ofiyat_navigation_decoration.dart';
+import '../domain/home_controller.dart';
 import '../domain/home_tab_controller.dart';
+import 'home_palette.dart';
 
-/// Bosh sahifa qobig'i: Asosiy | Videolar | Do'konlar | Buyurtmalar.
-///
-/// `StoreShell` naqshi: `NavigationBar`, himoyalangan tab (Buyurtmalar)
-/// bosilganda avval `requireAuthentication`. Tab holati (scroll joyi, reels
-/// sahifasi) `indexedStack` tufayli saqlanadi.
+/// Branches are kept alive so cart, feed and profile keep their scroll position.
 class HomeShell extends ConsumerStatefulWidget {
   const HomeShell({required this.navigationShell, super.key});
 
@@ -27,6 +26,16 @@ class HomeShell extends ConsumerStatefulWidget {
 
 class _HomeShellState extends ConsumerState<HomeShell> {
   int? _publishedIndex;
+  bool _showCartBadge = false;
+
+  @override
+  void initState() {
+    super.initState();
+    // Wait for the initial route and any auth/guest cart transition to settle.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) setState(() => _showCartBadge = true);
+    });
+  }
 
   void _publishTab(int index) {
     if (_publishedIndex == index) return;
@@ -46,66 +55,130 @@ class _HomeShellState extends ConsumerState<HomeShell> {
         if (mounted) _publishTab(shell.currentIndex);
       });
     }
+    // Let the store directory finish first on a cold start.
+    final ready = ref.watch(
+      homeControllerProvider.select((h) => h.hasValue || h.hasError),
+    );
+    final lines = _showCartBadge && (ready || index == HomeTab.cart.index)
+        ? ref.watch(homeCartLineCountProvider)
+        : 0;
     final activeOrders = ref.watch(activeOrdersCountProvider);
     final pendingCheckout = ref.watch(pendingCheckoutProvider).value;
+    final screenWidth = MediaQuery.sizeOf(context).width;
+    final compact = screenWidth < 400;
+    final theme = Theme.of(context);
     return BackNavigationGuard(
-      child: Scaffold(
-        body: Column(
-          children: [
-            if (pendingCheckout != null)
-              SafeArea(
-                bottom: false,
-                child: MaterialBanner(
-                  content: Text(l10n.checkoutResumePending),
-                  actions: [
-                    TextButton(
-                      onPressed: () =>
-                          context.push(Routes.checkout(pendingCheckout.wire)),
-                      child: Text(l10n.commonContinue),
-                    ),
-                  ],
-                ),
+      child: Theme(
+        data: theme.copyWith(
+          appBarTheme: theme.appBarTheme.copyWith(
+            titleTextStyle: theme.textTheme.titleLarge?.copyWith(
+              color: HomePalette.title,
+              fontWeight: FontWeight.w800,
+            ),
+          ),
+          navigationBarTheme: theme.navigationBarTheme.copyWith(
+            iconTheme: WidgetStateProperty.resolveWith(
+              (states) => IconThemeData(
+                size: 24,
+                color: states.contains(WidgetState.selected)
+                    ? HomePalette.deepGreen
+                    : HomePalette.subtitle,
               ),
-            Expanded(child: shell),
-          ],
+            ),
+          ),
         ),
-        bottomNavigationBar: NavigationBar(
-          indicatorShape: const OfiyatNavIndicator(),
-          selectedIndex: index,
-          onDestinationSelected: (target) async {
-            if (target == HomeTab.orders.index &&
-                !await requireAuthentication(context, ref)) {
-              return;
-            }
-            if (!context.mounted) return;
-            _switchTo(target);
-          },
-          destinations: [
-            NavigationDestination(
-              key: const ValueKey('home-nav-home'),
-              icon: const Icon(Icons.home_outlined),
-              selectedIcon: const Icon(Icons.home),
-              label: l10n.navHome,
+        child: Scaffold(
+          body: Column(
+            children: [
+              if (pendingCheckout != null)
+                SafeArea(
+                  bottom: false,
+                  child: MaterialBanner(
+                    content: Text(l10n.checkoutResumePending),
+                    actions: [
+                      TextButton(
+                        onPressed: () =>
+                            context.push(Routes.checkout(pendingCheckout.wire)),
+                        child: Text(l10n.commonContinue),
+                      ),
+                    ],
+                  ),
+                ),
+              Expanded(child: shell),
+            ],
+          ),
+          bottomNavigationBar: DecoratedBox(
+            decoration: const BoxDecoration(
+              border: Border(top: BorderSide(color: HomePalette.outline)),
             ),
-            NavigationDestination(
-              key: const ValueKey('home-nav-videos'),
-              icon: const Icon(Icons.play_circle_outline),
-              selectedIcon: const Icon(Icons.play_circle),
-              label: l10n.navVideos,
+            child: Padding(
+              padding: const EdgeInsets.only(top: 1),
+              child: NavigationBar(
+                height: 66,
+                labelPadding: const EdgeInsets.only(top: 4),
+                labelTextStyle: WidgetStateProperty.resolveWith((states) {
+                  final selected = states.contains(WidgetState.selected);
+                  return TextStyle(
+                    fontFamily: compact ? 'RobotoCondensed' : null,
+                    fontSize: screenWidth < 350 ? 11 : 12,
+                    letterSpacing: -.32,
+                    fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
+                    color: selected
+                        ? HomePalette.deepGreen
+                        : HomePalette.subtitle,
+                  );
+                }),
+                backgroundColor: HomePalette.card,
+                indicatorColor: HomePalette.sage,
+                indicatorShape: const OfiyatNavIndicator(),
+                selectedIndex: index,
+                onDestinationSelected: (target) async {
+                  if ((target == HomeTab.orders.index ||
+                          target == HomeTab.profile.index) &&
+                      !await requireAuthentication(context, ref)) {
+                    return;
+                  }
+                  if (!context.mounted) return;
+                  _switchTo(target);
+                },
+                destinations: [
+                  NavigationDestination(
+                    key: const ValueKey('home-nav-home'),
+                    icon: const Icon(Icons.home_outlined),
+                    selectedIcon: const Icon(Icons.home),
+                    label: l10n.navHome,
+                  ),
+                  NavigationDestination(
+                    key: const ValueKey('home-nav-videos'),
+                    icon: const Icon(Icons.play_circle_outline),
+                    selectedIcon: const Icon(Icons.play_circle),
+                    label: l10n.navVideos,
+                  ),
+                  NavigationDestination(
+                    key: const ValueKey('home-nav-cart'),
+                    icon: _CartIcon(count: lines, selected: false),
+                    selectedIcon: _CartIcon(count: lines, selected: true),
+                    label: l10n.navCart,
+                  ),
+                  NavigationDestination(
+                    key: const ValueKey('home-nav-orders'),
+                    icon: _OrdersIcon(count: activeOrders, selected: false),
+                    selectedIcon: _OrdersIcon(
+                      count: activeOrders,
+                      selected: true,
+                    ),
+                    label: l10n.navOrders,
+                  ),
+                  NavigationDestination(
+                    key: const ValueKey('home-nav-profile'),
+                    icon: const Icon(Icons.person_outline_rounded),
+                    selectedIcon: const Icon(Icons.person_rounded),
+                    label: l10n.profileTitle,
+                  ),
+                ],
+              ),
             ),
-            NavigationDestination(
-              key: const ValueKey('home-nav-stores'),
-              icon: const Icon(Icons.storefront_outlined),
-              selectedIcon: const Icon(Icons.storefront),
-              label: l10n.homeStoresTitle,
-            ),
-            NavigationDestination(
-              key: const ValueKey('home-nav-orders'),
-              icon: _OrdersIcon(count: activeOrders, selected: false),
-              selectedIcon: _OrdersIcon(count: activeOrders, selected: true),
-              label: l10n.navOrders,
-            ),
-          ],
+          ),
         ),
       ),
     );
@@ -113,10 +186,14 @@ class _HomeShellState extends ConsumerState<HomeShell> {
 
   void _switchTo(int target) {
     if (target != widget.navigationShell.currentIndex) {
-      AppBackCoordinator.of(GoRouter.of(context)).remember();
+      final back = AppBackCoordinator.of(GoRouter.of(context));
+      if (target == HomeTab.home.index) {
+        back.clear();
+      } else {
+        back.remember();
+      }
     }
-    // Provider darhol yangilanadi — Asosiy'dagi video tab almashishi bilanoq
-    // to'xtaydi (branch o'zi bir kadr kechikishi mumkin).
+    // Video tab almashishi bilanoq to'xtaydi (branch bir kadr kechikishi mumkin).
     _publishTab(target);
     widget.navigationShell.goBranch(
       target,
@@ -124,6 +201,24 @@ class _HomeShellState extends ConsumerState<HomeShell> {
       initialLocation: target == widget.navigationShell.currentIndex,
     );
   }
+}
+
+class _CartIcon extends StatelessWidget {
+  const _CartIcon({required this.count, required this.selected});
+  final int count;
+  final bool selected;
+  @override
+  Widget build(BuildContext context) => Badge(
+    key: ValueKey('home-nav-cart-badge-$count'),
+    backgroundColor: HomePalette.alert,
+    isLabelVisible: count > 0,
+    label: Text(count > 99 ? '99+' : '$count'),
+    child: Icon(
+      selected ? Icons.shopping_bag_rounded : Icons.shopping_bag_outlined,
+      color: HomePalette.deepGreen,
+      size: 26,
+    ),
+  );
 }
 
 class _OrdersIcon extends StatelessWidget {
@@ -135,6 +230,7 @@ class _OrdersIcon extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Badge(
     key: ValueKey('home-nav-orders-badge-$count'),
+    backgroundColor: HomePalette.alert,
     isLabelVisible: count > 0,
     label: Text(count > 99 ? '99+' : '$count'),
     child: Icon(selected ? Icons.receipt_long : Icons.receipt_long_outlined),

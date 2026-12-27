@@ -29,23 +29,9 @@ done
 
 [[ "$BACKEND_ORIGIN_VALUE" == https://* ]] || \
   fail "BACKEND_ORIGIN must use HTTPS for a Play release."
-# Mapbox token — production xarita uchun tavsiya etilgan yo'l. Token hali
-# olinmagan bo'lsa ALLOW_OSM_TILES=1 bilan ataylab OSM zaxirasida qurish
-# mumkin (ilova tokensiz o'zi OSM'ga tushadi). Bu VAQTINCHA: OSM tile-server
-# SLA bermaydi; caching, attribution va identifikatsiya siyosati bajarilishi shart.
 MAP_PROVIDER="Mapbox"
-if [[ "$MAPBOX_TOKEN_VALUE" == pk.* && ${#MAPBOX_TOKEN_VALUE} -ge 20 ]]; then
-  :
-elif [[ "${ALLOW_OSM_TILES:-}" == "1" ]]; then
-  # Release yozuvi haqiqatni ko'rsatsin: bu build OSM tile'lari bilan ketadi.
-  MAP_PROVIDER="OpenStreetMap (vaqtinchalik zaxira, Mapbox tokeni yo'q)"
-  printf 'WARNING: Building WITHOUT a Mapbox token — maps use the public OSM
-' >&2
-  printf 'WARNING: tile server (temporary; add MAPBOX_ACCESS_TOKEN before scale).
-' >&2
-else
-  fail "Set a restricted public MAPBOX_ACCESS_TOKEN (pk.*) before building, or pass ALLOW_OSM_TILES=1 to accept the temporary OSM fallback."
-fi
+[[ "$MAPBOX_TOKEN_VALUE" == pk.* && ${#MAPBOX_TOKEN_VALUE} -ge 20 ]] || \
+  fail "Set a restricted public MAPBOX_ACCESS_TOKEN (pk.*) before building."
 
 cd "$PROJECT_DIR"
 
@@ -162,9 +148,6 @@ BUILD_DEFINES=(
   "--dart-define=PAYME_ENABLED=true"
   "--dart-define=PAYME_ALLOW_SANDBOX=false"
 )
-if [[ "${ALLOW_OSM_TILES:-}" == "1" ]]; then
-  BUILD_DEFINES+=("--dart-define=ALLOW_OSM_TILES=true")
-fi
 
 log "Signed release AAB"
 flutter --suppress-analytics build appbundle \

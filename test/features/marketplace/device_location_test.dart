@@ -169,11 +169,11 @@ void main() {
     expect(precise, 1, reason: 'ketma-ket ikkinchi oyna chiqmaydi');
     await service.checkAccess();
     expect(precise, 1, reason: 'jim tekshiruv so\'ramaydi');
-    now = now.add(const Duration(minutes: 1));
+    now = now.add(const Duration(minutes: 11));
     await service.prepare();
     expect(precise, 2);
     accuracy = LocationAccuracyStatus.precise;
-    now = now.add(const Duration(minutes: 1));
+    now = now.add(const Duration(minutes: 11));
     await service.prepare();
     expect(precise, 2, reason: 'aniq ruxsat bo\'lsa so\'ralmaydi');
   });
@@ -192,6 +192,77 @@ void main() {
     );
     await service.prepare();
     expect(prompts, 1);
+  });
+
+  test('yangi va aniq oxirgi joy bo\'lsa GPS kutilmaydi', () async {
+    final now = DateTime(2026, 11, 27, 12);
+    var fixes = 0;
+    final service = DeviceLocationService(
+      checkPermission: () async => LocationPermission.whileInUse,
+      locationAccuracy: () async => LocationAccuracyStatus.precise,
+      serviceEnabled: () async => true,
+      lastKnownPosition: () async => fix(
+        timestamp: now.subtract(const Duration(seconds: 5)),
+        accuracy: 12,
+      ),
+      currentPosition: () async {
+        fixes++;
+        return fix(timestamp: now);
+      },
+      now: () => now,
+    );
+    final position = await service.resolve();
+    expect(position.accuracy, 12);
+    expect(fixes, 0);
+  });
+
+  test('eski yoki noaniq oxirgi joy e\'tiborsiz — yangi GPS fix', () async {
+    final now = DateTime(2026, 11, 27, 12);
+    for (final last in [
+      fix(timestamp: now.subtract(const Duration(minutes: 5)), accuracy: 10),
+      fix(timestamp: now, accuracy: 800),
+      null,
+    ]) {
+      var fixes = 0;
+      final service = DeviceLocationService(
+        checkPermission: () async => LocationPermission.whileInUse,
+        locationAccuracy: () async => LocationAccuracyStatus.precise,
+        serviceEnabled: () async => true,
+        lastKnownPosition: () async => last,
+        currentPosition: () async {
+          fixes++;
+          return fix(accuracy: 7);
+        },
+        now: () => now,
+      );
+      expect((await service.resolve()).accuracy, 7);
+      expect(fixes, 1);
+    }
+  });
+
+  testWidgets('GPS o\'chiq bo\'lsa (yoqish oynasi) 15 s emas, 45 s kutiladi', (
+    tester,
+  ) async {
+    final pending = Completer<Position>();
+    final service = DeviceLocationService(
+      checkPermission: () async => LocationPermission.whileInUse,
+      locationAccuracy: () async => LocationAccuracyStatus.precise,
+      android: true,
+      serviceEnabled: () async => false,
+      currentPosition: () => pending.future,
+    );
+    var failed = false;
+    final result = service.resolve().catchError((Object _) {
+      failed = true;
+      return fix();
+    });
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 20));
+    expect(failed, isFalse, reason: 'foydalanuvchi oynani o\'qiyapti');
+    await tester.pump(const Duration(seconds: 30));
+    await result;
+    expect(failed, isTrue);
+    pending.complete(fix());
   });
 
   test('checkout and address form share a single in-flight fix', () async {
@@ -228,7 +299,9 @@ void main() {
     },
   );
 
-  testWidgets('one-shot GPS acquisition is bounded to 15 seconds', (
+  // Haqiqiy qurilmada native `timeLimit` 15 s; bu himoya chegarasi esa
+  // undan 2 s ko'proq (soxta manbada native limit yo'q).
+  testWidgets('one-shot GPS acquisition is bounded to 15 (+2) seconds', (
     tester,
   ) async {
     final pending = Completer<Position>();
@@ -243,7 +316,9 @@ void main() {
       failsWith(DeviceLocationFailure.timeout),
     );
     await tester.pump();
-    await tester.pump(const Duration(seconds: 15));
+    await tester.pump(
+      DeviceLocationService.fixTimeout + const Duration(seconds: 2),
+    );
     await assertion;
     pending.complete(fix());
   });

@@ -69,4 +69,36 @@ void main() {
       }
     }
   }
+
+  testWidgets('onIncrement null — "+" o‘chiq, "−" ishlayveradi', (
+    tester,
+  ) async {
+    var decrement = 0;
+    await tester.pumpWidget(
+      MaterialApp(
+        locale: const Locale('uz'),
+        localizationsDelegates: AppLocalizations.localizationsDelegates,
+        supportedLocales: AppLocalizations.supportedLocales,
+        home: Scaffold(
+          body: Center(
+            child: CartQuantityStepper(
+              quantity: 3,
+              semanticLabel: 'Quantity',
+              onDecrement: () => decrement++,
+              onIncrement: null,
+            ),
+          ),
+        ),
+      ),
+    );
+    IconButton button(IconData icon) => tester.widget<IconButton>(
+      find.ancestor(of: find.byIcon(icon), matching: find.byType(IconButton)),
+    );
+    expect(button(Icons.add).onPressed, isNull);
+    expect(button(Icons.remove).onPressed, isNotNull);
+    await tester.tap(find.byIcon(Icons.add));
+    await tester.tap(find.byIcon(Icons.remove));
+    expect(decrement, 1);
+    expect(tester.takeException(), isNull);
+  });
 }

@@ -10,7 +10,9 @@ import '../../../core/routing/store_navigation.dart';
 import '../../../core/store_scope/store_type.dart';
 import '../../../core/ui/formatters/uzs.dart';
 import '../../../core/ui/theme/app_colors.dart';
+import '../../../core/ui/theme/shashlik_theme.dart';
 import '../../../core/ui/widgets/marketplace_background.dart';
+import '../../../core/ui/widgets/ornament_loading.dart';
 import '../../../generated/l10n/app_localizations.dart';
 import '../../cart/domain/cart_controller.dart';
 import '../../checkout/presentation/widgets/store_minimum_panel.dart';
@@ -18,7 +20,6 @@ import '../../favorites/domain/favorites_controller.dart';
 import '../../store/presentation/widgets/store_state_views.dart';
 import '../data/product_models.dart';
 import '../domain/catalog_controller.dart';
-import 'widgets/catalog_loading_skeleton.dart';
 import 'widgets/product_image.dart';
 import 'widgets/shashlik_catalog.dart';
 import 'widgets/shashlik_feedback.dart';
@@ -71,7 +72,7 @@ class ShashlikFamilyScreen extends ConsumerWidget {
           icon: Icons.inventory_2_outlined,
           title: l10n.catalogEmpty,
         ),
-        _ => const CatalogRowsSkeleton(itemCount: 3),
+        _ => const OrnamentLoading(),
       }).withMarketplaceBackground(storeType: StoreType.shashlik),
     );
   }
@@ -252,7 +253,7 @@ class _FamilyPageState extends ConsumerState<_FamilyPage> {
                 icon: Icon(
                   isFavorite ? Icons.favorite : Icons.favorite_border,
                   color: isFavorite
-                      ? AppColors.primary
+                      ? ShashlikTheme.primary
                       : AppColors.lightTextPrimary,
                 ),
               ),
@@ -261,8 +262,8 @@ class _FamilyPageState extends ConsumerState<_FamilyPage> {
                 tooltip: l10n.navCart,
                 onPressed: goCart,
                 icon: Badge(
-                  isLabelVisible: (cart?.totalQuantity ?? 0) > 0,
-                  label: Text('${cart?.totalQuantity ?? 0}'),
+                  isLabelVisible: (cart?.items.length ?? 0) > 0,
+                  label: Text('${cart?.items.length ?? 0}'),
                   child: const Icon(Icons.shopping_bag_outlined),
                 ),
               ),
@@ -379,7 +380,7 @@ class _FamilyPageState extends ConsumerState<_FamilyPage> {
                   style: const TextStyle(
                     fontSize: 30,
                     fontWeight: FontWeight.w900,
-                    color: AppColors.primary,
+                    color: ShashlikTheme.primary,
                   ),
                 ),
                 Padding(
@@ -414,7 +415,7 @@ class _FamilyPageState extends ConsumerState<_FamilyPage> {
                                 color:
                                     (_images[product.id] ?? actual.imageUrl) ==
                                         imageUrls[index]
-                                    ? AppColors.primary
+                                    ? ShashlikTheme.primary
                                     : Colors.transparent,
                                 width: 2,
                               ),
@@ -514,7 +515,7 @@ class _FamilyPageState extends ConsumerState<_FamilyPage> {
                           style: const TextStyle(
                             fontSize: 20,
                             fontWeight: FontWeight.w800,
-                            color: AppColors.primary,
+                            color: ShashlikTheme.primary,
                           ),
                         ),
                         FilledButton.icon(
@@ -529,7 +530,7 @@ class _FamilyPageState extends ConsumerState<_FamilyPage> {
                               ? goCart
                               : () => _editQuantity(actual, configuration),
                           style: FilledButton.styleFrom(
-                            backgroundColor: AppColors.primary,
+                            backgroundColor: ShashlikTheme.primary,
                             foregroundColor: Colors.white,
                             minimumSize: const Size(48, 52),
                             padding: const EdgeInsets.symmetric(

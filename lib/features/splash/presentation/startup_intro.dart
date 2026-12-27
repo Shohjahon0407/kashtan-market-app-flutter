@@ -1,6 +1,19 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+/// Brend intro tugadimi — ishga tushishdagi oynalar (yangilanish, ochilish
+/// kartalari) intro ustiga chiqmasin.
+final startupIntroFinishedProvider =
+    NotifierProvider<StartupIntroFinished, bool>(StartupIntroFinished.new);
+
+class StartupIntroFinished extends Notifier<bool> {
+  @override
+  bool build() => false;
+
+  void markFinished() => state = true;
+}
 
 /// Cold start paytida router ustida bir marta ko'rinadigan brend intro.
 ///
@@ -14,9 +27,11 @@ class StartupIntro extends StatefulWidget {
     super.key,
   });
 
-  static const entryDuration = Duration(milliseconds: 650);
-  static const holdDuration = Duration(milliseconds: 900);
-  static const exitDuration = Duration(milliseconds: 950);
+  // Jami ~1.7 s (avval 2.5 s): har ishga tushishda foydalanuvchi kutmasin.
+  // Kontent baribir ostida parallel quriladi.
+  static const entryDuration = Duration(milliseconds: 220);
+  static const holdDuration = Duration(milliseconds: 0);
+  static const exitDuration = Duration(milliseconds: 160);
   static const brandColor = Color(0xFF24C93B);
 
   final bool isAppReady;

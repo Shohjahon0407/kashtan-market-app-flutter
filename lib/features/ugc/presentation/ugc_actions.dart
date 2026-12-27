@@ -21,6 +21,8 @@ Future<bool> ensureUgcPolicyAccepted(
   try {
     policy = await ref.read(ugcPolicyProvider.future);
   } on Object catch (error) {
+    // Xato keshlanib qolmasin — keyingi urinish qayta so'raydi.
+    ref.invalidate(ugcPolicyProvider);
     if (context.mounted) _showFailure(context, error);
     return false;
   }

@@ -51,11 +51,11 @@ void main() {
 
     expect(find.byType(ChoiceChip), findsNWidgets(2));
     expect(find.text('Taklif yuborish'), findsOneWidget);
-    expect(find.text("Yordam so'rash"), findsOneWidget);
-    expect(find.text("Yo'q tovarlar uchun zakaz berish"), findsOneWidget);
+    expect(find.text('Yordam so‘rash'), findsOneWidget);
+    expect(find.text('Topilmagan mahsulotni so‘rash'), findsOneWidget);
     expect(find.text('Bolalar shampuni kerak'), findsOneWidget);
-    expect(find.text("Ko'rib chiqilmoqda"), findsOneWidget);
-    expect(find.text("Rasm qo'shish"), findsOneWidget);
+    expect(find.text('Ko‘rib chiqilmoqda'), findsOneWidget);
+    expect(find.text('Rasm qo‘shish'), findsOneWidget);
     expect(find.text('Ovoz yozish'), findsOneWidget);
   });
 
@@ -87,7 +87,7 @@ void main() {
     expect(find.text('01 · MATN'), findsOneWidget);
     expect(find.text('02 · RASM'), findsOneWidget);
     expect(find.text('03 · OVOZ'), findsOneWidget);
-    expect(find.text("04 · QAYSI DO'KONDAN?"), findsOneWidget);
+    expect(find.text('04 · QAYSI DO‘KONDAN?'), findsOneWidget);
     expect(find.byType(ChoiceChip), findsNWidgets(StoreType.values.length));
     final household = tester.widget<ChoiceChip>(
       find.byKey(const ValueKey('missing-product-store-household')),

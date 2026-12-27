@@ -4,6 +4,7 @@ import 'package:beshkashtan_customer/core/routing/routes.dart';
 import 'package:beshkashtan_customer/core/storage/prefs_store.dart';
 import 'package:beshkashtan_customer/core/store_scope/store_type.dart';
 import 'package:beshkashtan_customer/core/ui/theme/app_theme.dart';
+import 'package:beshkashtan_customer/core/ui/theme/ofiyat_theme.dart';
 import 'package:beshkashtan_customer/core/ui/widgets/ofiyat_background.dart';
 import 'package:beshkashtan_customer/features/auth/data/auth_models.dart';
 import 'package:beshkashtan_customer/features/auth/domain/auth_controller.dart';
@@ -16,6 +17,9 @@ import 'package:beshkashtan_customer/features/checkout/domain/addresses_controll
 import 'package:beshkashtan_customer/features/orders/data/order_models.dart';
 import 'package:beshkashtan_customer/features/orders/data/orders_api.dart';
 import 'package:beshkashtan_customer/features/orders/domain/orders_controller.dart';
+import 'package:beshkashtan_customer/features/payments/data/payment_models.dart';
+import 'package:beshkashtan_customer/features/payments/data/payments_api.dart';
+import 'package:beshkashtan_customer/features/payments/domain/payment_availability.dart';
 import 'package:beshkashtan_customer/features/restaurant/presentation/restaurant_cart_screen.dart';
 import 'package:beshkashtan_customer/generated/l10n/app_localizations.dart';
 import 'package:flutter/material.dart';
@@ -117,7 +121,14 @@ class _CheckoutApi extends Fake implements CheckoutApi {
 
 class _OrdersApi extends Fake implements OrdersApi {
   final created =
-      <({FulfillmentType type, String? pickupBranchId, String note})>[];
+      <
+        ({
+          FulfillmentType type,
+          String? pickupBranchId,
+          String note,
+          String payment,
+        })
+      >[];
 
   @override
   Future<OrderData> create({
@@ -130,12 +141,14 @@ class _OrdersApi extends Fake implements OrdersApi {
     String? recipientName,
     String? recipientPhone,
     String? idempotencyKey,
+    String? expectedDeliveryFee,
     int? expectedCartRevision,
   }) async {
     created.add((
       type: fulfillmentType,
       pickupBranchId: pickupBranchId,
       note: note,
+      payment: paymentMethod,
     ));
     return OrderData.fromJson({
       'id': 'order-1',
@@ -143,7 +156,7 @@ class _OrdersApi extends Fake implements OrdersApi {
       'store_type': 'restaurant',
       'fulfillment_type': fulfillmentType.name,
       'status': 'pending',
-      'payment_method': 'cash',
+      'payment_method': paymentMethod,
       'payment_status': 'pending',
       'subtotal': '35000.00',
       'delivery_fee': '5000.00',
@@ -155,6 +168,20 @@ class _OrdersApi extends Fake implements OrdersApi {
 
   @override
   Future<OrderData?> byCheckoutKey(String key) async => null;
+}
+
+class _PaymentsApi extends Fake implements PaymentsApi {
+  _PaymentsApi(this.restaurantLive);
+  final ValueNotifier<bool> restaurantLive;
+
+  @override
+  Future<PaymentCapabilities> availability() async => PaymentCapabilities(
+    stores: const {'household': true, 'restaurant': true},
+    productionReadyByStore: {
+      'household': true,
+      'restaurant': restaurantLive.value,
+    },
+  );
 }
 
 class _Harness {
@@ -179,6 +206,7 @@ Future<_Harness> _mount(
   bool guest = false,
   List<ProductSummary> items = const [],
   int pickupBranches = 0,
+  ValueNotifier<bool>? restaurantLive,
 }) async {
   tester.view.physicalSize = const Size(400, 900);
   tester.view.devicePixelRatio = 1;
@@ -207,8 +235,12 @@ Future<_Harness> _mount(
       ),
       GoRoute(
         path: '${Routes.storeOrders('restaurant')}/:orderId',
-        builder: (_, state) =>
-            Scaffold(body: Text('Order ${state.pathParameters['orderId']}')),
+        builder: (_, state) => Scaffold(
+          body: Text(
+            'Order ${state.pathParameters['orderId']}'
+            '${state.uri.queryParameters['autopay'] == '1' ? ' payme' : ''}',
+          ),
+        ),
       ),
     ],
   );
@@ -228,9 +260,15 @@ Future<_Harness> _mount(
         cartApiProvider.overrideWithValue(cart),
         checkoutApiProvider.overrideWithValue(checkout),
         ordersApiProvider.overrideWithValue(orders),
+        if (restaurantLive != null) ...[
+          paymeEnabledProvider.overrideWithValue(true),
+          paymeAllowsSandboxProvider.overrideWithValue(false),
+          paymentsApiProvider.overrideWithValue(_PaymentsApi(restaurantLive)),
+        ],
       ],
       child: MaterialApp.router(
         theme: AppTheme.light(),
+        builder: (context, child) => OfiyatTheme.wrap(context, child!),
         routerConfig: router,
         locale: const Locale('uz'),
         supportedLocales: AppLocalizations.supportedLocales,
@@ -322,6 +360,63 @@ void main() {
     expect(harness.orders.created, isEmpty);
   });
 
+  testWidgets(
+    'live Ofiyat checkout submits Payme and opens order with auto-pay',
+    (tester) async {
+      final live = ValueNotifier(true);
+      addTearDown(live.dispose);
+      final harness = await _mount(
+        tester,
+        items: [_lagmon],
+        restaurantLive: live,
+      );
+      final payme = find.byKey(const ValueKey('checkout-payment-payme'));
+      await tester.ensureVisible(payme);
+      await tester.tap(payme);
+      await tester.pumpAndSettle();
+      final paymentCard = tester.widget<Material>(
+        find.descendant(of: payme, matching: find.byType(Material)),
+      );
+      expect(
+        (paymentCard.shape! as RoundedRectangleBorder).side.color,
+        OfiyatTheme.primary,
+      );
+      expect(_submitLabel(tester), contains('Payme'));
+      await tester.tap(_submit);
+      await tester.pumpAndSettle();
+      expect(harness.orders.created.single.payment, 'payme');
+      expect(find.text('Order order-1 payme'), findsOneWidget);
+    },
+  );
+
+  testWidgets('Ofiyat readiness revocation is not a silent cash order', (
+    tester,
+  ) async {
+    final live = ValueNotifier(true);
+    addTearDown(live.dispose);
+    final harness = await _mount(
+      tester,
+      items: [_lagmon],
+      restaurantLive: live,
+    );
+    final payme = find.byKey(const ValueKey('checkout-payment-payme'));
+    await tester.ensureVisible(payme);
+    await tester.tap(payme);
+    await tester.pumpAndSettle();
+    live.value = false;
+    await tester.tap(_submit);
+    await tester.pumpAndSettle();
+    expect(harness.orders.created, isEmpty);
+    expect(_submitButton(tester).onPressed, isNull);
+    final cash = find.byKey(const ValueKey('checkout-payment-cash'));
+    await tester.ensureVisible(cash);
+    await tester.tap(cash);
+    await tester.pumpAndSettle();
+    await tester.tap(_submit);
+    await tester.pumpAndSettle();
+    expect(harness.orders.created.single.payment, 'cash_to_courier');
+  });
+
   testWidgets('olib ketish: filial bo\'lsa tanlanadi va yuboriladi', (
     tester,
   ) async {
@@ -335,7 +430,7 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('Ofiyat filiali'), findsOneWidget);
-    expect(find.text("Do'konda naqd"), findsOneWidget);
+    expect(find.text('Do‘konda naqd'), findsOneWidget);
     // Olib ketishda minimal summa talab qilinmaydi.
     expect(_submitButton(tester).onPressed, isNotNull);
 
@@ -362,7 +457,7 @@ void main() {
     expect(
       find.descendant(
         of: find.byKey(const ValueKey('restaurant-cart-total')),
-        matching: find.text("75 000 so'm"),
+        matching: find.text('75 000 so‘m'),
       ),
       findsOneWidget,
     );

@@ -83,9 +83,9 @@ class _BannerCard extends StatelessWidget {
     height: 1.2,
     fontWeight: FontWeight.w800,
   );
-  static const bodyStyle = TextStyle(fontSize: 12, height: 1.35);
+  static const bodyStyle = TextStyle(fontSize: 13, height: 1.35);
   static const labelStyle = TextStyle(
-    fontSize: 12,
+    fontSize: 13,
     height: 1.2,
     fontWeight: FontWeight.w700,
   );

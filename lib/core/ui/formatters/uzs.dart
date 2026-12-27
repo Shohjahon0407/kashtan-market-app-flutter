@@ -13,7 +13,7 @@ abstract final class Uzs {
   static String suffix = suffixFor(AppLocale.uz);
 
   static String suffixFor(AppLocale locale) => switch (locale) {
-    AppLocale.uz => "so'm",
+    AppLocale.uz => 'so‘m',
     AppLocale.uzCyrl => 'сўм',
     AppLocale.ru => 'сум',
   };

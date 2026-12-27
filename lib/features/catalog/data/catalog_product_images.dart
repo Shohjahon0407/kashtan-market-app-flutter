@@ -1,20 +1,38 @@
 import '../../../core/localization/uzbek_transliterator.dart';
 import 'product_models.dart';
 
-enum MeatProductKind { lamb, beef, horse, qazi, beefLiver, lambLiver, other }
+enum MeatProductKind { beef, lamb, horse, qazi, beefLiver, lambLiver, other }
 
-MeatProductKind meatProductKind(ProductSummary product) {
-  final name = UzbekTransliterator.toLatin(product.name)
-      .toLowerCase()
-      .replaceAll(RegExp("['‘’`ʻʼ]"), '')
-      .replaceAll(RegExp(r'[^a-zа-яё0-9]+'), ' ')
-      .trim();
-  final liver = name.contains('jigar') || name.contains('pechen');
+final _meatApostrophes = RegExp("['‘’`ʻʼ´]");
+final _meatSeparators = RegExp(r'[^a-zа-яё0-9]+');
+
+/// Mahsulot obyekti bo'yicha kesh: saralash va rasm tekshiruvi har
+/// qurilishda nomni qayta transliteratsiya qilib, regex yurgizmasin.
+final _meatKindCache = Expando<MeatProductKind>('meatProductKind');
+
+MeatProductKind meatProductKind(ProductSummary product) =>
+    _meatKindCache[product] ??= _meatProductKind(product);
+
+String normalizeMeatText(String value) => UzbekTransliterator.toLatin(value)
+    .toLowerCase()
+    .replaceAll('ö', 'o')
+    .replaceAll('ó', 'o')
+    .replaceAll('ı', 'i')
+    .replaceAll(_meatApostrophes, '')
+    .replaceAll(_meatSeparators, ' ')
+    .trim();
+MeatProductKind _meatProductKind(ProductSummary product) {
+  final name = normalizeMeatText(product.name);
+  final liver =
+      name.contains('jigar') ||
+      name.contains('pechen') ||
+      name.contains('pechyon');
   final lamb = name.contains('qoy') || name.contains('baran');
   final beef =
-      name.contains('mol') || name.contains('govyad') || name.contains('korov');
-  final horse =
-      name.contains('ot go') || name.contains('konin') || name == 'ot';
+      name.split(' ').contains('mol') ||
+      name.contains('govyad') ||
+      name.contains('korov');
+  final horse = name.split(' ').contains('ot') || name.contains('konin');
   if (liver && lamb) return MeatProductKind.lambLiver;
   if (liver && beef) return MeatProductKind.beefLiver;
   if (name.contains('qazi') || name.contains('kazi') || name.contains('kazy')) {

@@ -14,6 +14,7 @@ import '../../../core/routing/back_navigation.dart';
 import '../../../core/store_scope/store_type.dart';
 import '../../../core/ui/theme/app_buttons.dart';
 import '../../../core/ui/theme/app_dimens.dart';
+import '../../../core/ui/widgets/ornament_loading.dart';
 import '../../../generated/l10n/app_localizations.dart';
 import '../../auth/domain/auth_controller.dart';
 import '../../auth/domain/uzbek_phone.dart';
@@ -396,7 +397,6 @@ class _SupportCenterScreenState extends ConsumerState<SupportCenterScreen> {
                         l10n.supportOneAttachment,
                         style: theme.textTheme.labelSmall?.copyWith(
                           color: colors.onSurfaceVariant,
-                          fontSize: 9,
                         ),
                       ),
                       child: _media?.kind == SupportMediaKind.image
@@ -521,7 +521,6 @@ class _SupportCenterScreenState extends ConsumerState<SupportCenterScreen> {
                         l10n.supportResponseHint,
                         style: theme.textTheme.labelSmall?.copyWith(
                           color: colors.onSurfaceVariant,
-                          fontSize: 9,
                         ),
                       ),
                     ],
@@ -739,7 +738,7 @@ class _SupportCenterScreenState extends ConsumerState<SupportCenterScreen> {
                   child: Text(l10n.commonRetry),
                 ),
               ),
-              _ => const Center(child: CircularProgressIndicator()),
+              _ => const OrnamentLoading(),
             },
           ],
         ),
@@ -776,7 +775,6 @@ class _NumberedSection extends StatelessWidget {
                 '$number · ${title.toUpperCase()}',
                 style: theme.textTheme.labelSmall?.copyWith(
                   color: colors.primary,
-                  fontSize: 9,
                   fontWeight: FontWeight.w900,
                   letterSpacing: 1,
                 ),
@@ -836,7 +834,6 @@ class _UploadTile extends StatelessWidget {
                   label.toUpperCase(),
                   textAlign: TextAlign.center,
                   style: theme.textTheme.labelSmall?.copyWith(
-                    fontSize: 8,
                     fontWeight: FontWeight.w800,
                   ),
                 ),
@@ -879,6 +876,8 @@ class _DedicatedAttachment extends StatelessWidget {
               media.bytes,
               width: 72,
               height: 72,
+              // Kichik katakda to'liq rasm (1920 px, ~14 MB) dekodlanmasin.
+              cacheWidth: (72 * MediaQuery.devicePixelRatioOf(context)).round(),
               fit: BoxFit.cover,
             ),
           ),
@@ -1033,6 +1032,9 @@ class _MediaPreview extends StatelessWidget {
                   media.bytes,
                   width: 64,
                   height: 64,
+                  // Kichik katakda to'liq rasm (1920 px, ~14 MB) dekodlanmasin.
+                  cacheWidth: (64 * MediaQuery.devicePixelRatioOf(context))
+                      .round(),
                   fit: BoxFit.cover,
                 ),
               )
@@ -1137,7 +1139,11 @@ class _StatusBadge extends StatelessWidget {
         l10n.supportStatusInProgress,
         colors.tertiary,
       ),
-      SupportStatus.closed => (l10n.supportStatusClosed, colors.outline),
+      // `outline` (#E4E7EC) chegara rangi — matn sifatida 1,21:1, ko'rinmasdi.
+      SupportStatus.closed => (
+        l10n.supportStatusClosed,
+        colors.onSurfaceVariant,
+      ),
     };
     return DecoratedBox(
       decoration: BoxDecoration(

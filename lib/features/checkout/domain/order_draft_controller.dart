@@ -87,6 +87,14 @@ class OrderDraftState {
     return chosen.estimate;
   }
 
+  /// Olib ketish tanlangan bo'lsa ham saqlangan manzil uchun oxirgi yetkazish
+  /// narxi — "Kuryer" tugmasida "manzil tanlang" deb chalg'itmaslik uchun.
+  DeliveryEstimate? deliveryPreviewFor(
+    CartData cart,
+    List<UserAddress> addresses,
+  ) =>
+      copyWith(fulfillment: FulfillmentType.delivery).quoteFor(cart, addresses);
+
   OrderDraftState copyWith({
     FulfillmentType? fulfillment,
     DeliveryAddressSelection? Function()? selection,
@@ -158,12 +166,13 @@ class OrderDraftController extends Notifier<OrderDraftState> {
   Future<bool>? _prepareInFlight;
   _PreparedSnapshot? _lastPrepared;
 
-  /// "Davom etish" → checkout ochilishi → "Buyurtma berish" odatda bir necha
-  /// soniya ichida ketma-ket keladi. Shu muddat ichida va hech narsa
-  /// o'zgarmagan bo'lsa (savat revision'i, manzil, usul, narx) tekshiruv
-  /// zanjirini qayta yubormaymiz: server baribir `expected_cart_revision`ni
-  /// tekshiradi va narxni o'zi qayta hisoblaydi.
-  static const preparedReuseWindow = Duration(seconds: 30);
+  /// "Davom etish" → checkout ochilishi → "Buyurtma berish". Foydalanuvchi
+  /// checkout'da odatda 30 soniyadan ko'proq turadi (manzil, izoh, oluvchi).
+  /// Shu muddat ichida va hech narsa o'zgarmagan bo'lsa (savat revision'i,
+  /// manzil, usul, narx) tekshiruv zanjirini (savat + manzillar + narx — sekin
+  /// internetda o'nlab soniya) qayta yubormaymiz: server baribir
+  /// `expected_cart_revision`ni tekshiradi va narxni o'zi qayta hisoblaydi.
+  static const preparedReuseWindow = Duration(minutes: 3);
 
   @override
   OrderDraftState build() {

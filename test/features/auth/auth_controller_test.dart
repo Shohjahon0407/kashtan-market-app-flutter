@@ -156,6 +156,126 @@ void main() {
     );
   });
 
+  group('requestTelegramCode', () {
+    final telegramUrl = Uri.parse(
+      'https://t.me/beshkashtan_bot?start=login_0123456789abcdef0123456789abcdef',
+    );
+
+    test(
+      'telefon ekranidan: OTP bosqichi Telegram kanalida ochiladi',
+      () async {
+        await setUpContainer();
+        when(
+          () => api.requestTelegramOtp(any()),
+        ).thenAnswer((_) async => TelegramOtpResult(telegramUrl: telegramUrl));
+
+        final ok = await notifier().requestTelegramCode('901234567');
+
+        expect(ok, isTrue);
+        expect(state().status, AuthStatus.codeSent);
+        expect(state().phone, '+998901234567');
+        expect(state().codeSentAt, isNotNull);
+        expect(state().channel, OtpChannel.telegram);
+        expect(state().telegramUrl, telegramUrl);
+        verify(() => api.requestTelegramOtp('+998901234567')).called(1);
+        verifyNever(() => api.sendOtp(any()));
+      },
+    );
+
+    test('Telegram kodi oddiy verify-otp bilan tasdiqlanadi', () async {
+      await setUpContainer();
+      when(
+        () => api.requestTelegramOtp(any()),
+      ).thenAnswer((_) async => TelegramOtpResult(telegramUrl: telegramUrl));
+      when(
+        () => api.verifyOtp(
+          normalizedPhone: any(named: 'normalizedPhone'),
+          code: any(named: 'code'),
+        ),
+      ).thenAnswer((_) async => _verifyResult);
+
+      await notifier().requestTelegramCode('901234567');
+      await notifier().verifyCode('123456');
+
+      expect(state().isAuthenticated, isTrue);
+      verify(
+        () => api.verifyOtp(normalizedPhone: '+998901234567', code: '123456'),
+      ).called(1);
+    });
+
+    test('bot o‘chiq: telefon ekranida xato bilan qoladi', () async {
+      await setUpContainer();
+      when(() => api.requestTelegramOtp(any())).thenThrow(
+        const AuthCodeFailure('yo‘q', AuthErrorCode.telegramUnavailable),
+      );
+
+      final ok = await notifier().requestTelegramCode('901234567');
+
+      expect(ok, isFalse);
+      expect(state().status, AuthStatus.unauthenticated);
+      expect(state().codeSentAt, isNull);
+      expect(
+        (state().failure as AuthCodeFailure?)?.code,
+        AuthErrorCode.telegramUnavailable,
+      );
+    });
+
+    test(
+      'SMS OTP ekranidan: xatoda SMS holati va taymerlari qaytadi',
+      () async {
+        await setUpContainer();
+        when(
+          () => api.sendOtp(any()),
+        ).thenAnswer((_) async => const SendOtpResult(smsAppHash: false));
+        await notifier().sendCode('901234567');
+        final smsState = state();
+        when(
+          () => api.requestTelegramOtp(any()),
+        ).thenThrow(const NetworkFailure());
+
+        final ok = await notifier().requestTelegramCode();
+
+        expect(ok, isFalse);
+        expect(state().status, AuthStatus.codeSent);
+        expect(state().channel, OtpChannel.sms);
+        expect(state().codeSentAt, smsState.codeSentAt);
+        expect(state().codeExpiresAt, smsState.codeExpiresAt);
+        expect(state().failure, isA<NetworkFailure>());
+      },
+    );
+
+    test('Telegram\'dan SMS\'ga qaytish kanalni sms qiladi', () async {
+      await setUpContainer();
+      when(
+        () => api.requestTelegramOtp(any()),
+      ).thenAnswer((_) async => TelegramOtpResult(telegramUrl: telegramUrl));
+      when(
+        () => api.sendOtp(any()),
+      ).thenAnswer((_) async => const SendOtpResult(smsAppHash: false));
+
+      await notifier().requestTelegramCode('901234567');
+      await notifier().resendCode();
+
+      expect(state().channel, OtpChannel.sms);
+      expect(state().telegramUrl, isNull);
+      verify(() => api.sendOtp('+998901234567')).called(1);
+    });
+
+    test('raqamni o‘zgartirish Telegram holatini tozalaydi', () async {
+      await setUpContainer();
+      when(
+        () => api.requestTelegramOtp(any()),
+      ).thenAnswer((_) async => TelegramOtpResult(telegramUrl: telegramUrl));
+      await notifier().requestTelegramCode('901234567');
+
+      notifier().editPhone();
+
+      expect(state().channel, OtpChannel.sms);
+      expect(state().telegramUrl, isNull);
+      expect(state().phone, isNull);
+    });
+  });
+
   group('resendCode', () {
     test('muvaffaqiyatsiz resend eski codeSentAt ni SAQLAYDI', () async {
       await setUpContainer();

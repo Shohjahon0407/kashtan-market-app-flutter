@@ -58,6 +58,8 @@ class _ShashlikCartFlowState extends ConsumerState<_ShashlikCartFlow> {
   String? _focused;
   bool _choosing = false;
   StoreType get _type => widget.storeType;
+  bool get _household => _type == StoreType.household;
+  Color get _accent => _household ? XozmakTheme.primary : AppColors.primary;
   Future<void> _chooseAddress({bool useRestored = false}) async {
     if (_choosing || !await requireAuthentication(context, ref) || !mounted) {
       return;
@@ -111,7 +113,9 @@ class _ShashlikCartFlowState extends ConsumerState<_ShashlikCartFlow> {
           for (final branch in branches)
             ListTile(
               title: Text(branch.name),
-              subtitle: Text(branch.address),
+              subtitle: branch.address.trim().isEmpty
+                  ? null
+                  : Text(branch.address),
               onTap: () => Navigator.pop(context, branch.id),
             ),
         ],
@@ -222,7 +226,7 @@ class _ShashlikCartFlowState extends ConsumerState<_ShashlikCartFlow> {
         !pickup &&
         quote != null &&
         cart != null &&
-        !cart.meetsDeliveryMinimumIncluding(quote.deliveryPrice);
+        !cart.meetsDeliveryMinimumIncluding(quote.minimumFee);
     final noLocation = pickup ? branch == null : address == null;
     final total = cart == null
         ? null
@@ -280,12 +284,12 @@ class _ShashlikCartFlowState extends ConsumerState<_ShashlikCartFlow> {
           : null,
       style: FilledButton.styleFrom(
         minimumSize: const Size.fromHeight(52),
-        backgroundColor: AppColors.primary,
+        backgroundColor: _accent,
         disabledBackgroundColor: missing && !busy
-            ? const Color(0xFFBEE7D3)
+            ? (_household ? XozmakTheme.soft : const Color(0xFFBEE7D3))
             : null,
         disabledForegroundColor: missing && !busy
-            ? const Color(0xFF174C37)
+            ? (_household ? XozmakTheme.ink : const Color(0xFF174C37))
             : null,
       ),
       child: busy
@@ -315,10 +319,28 @@ class _ShashlikCartFlowState extends ConsumerState<_ShashlikCartFlow> {
                 if (!pickup)
                   DeliveryMinimumProgress(
                     cart: cart,
-                    deliveryFee: quote?.deliveryPrice,
+                    deliveryFee: quote?.minimumFee,
                     isConfirmed: !busy && !unconfirmed && failure == null,
                     onAddProducts: () => widget.onFocus('recommendations'),
                   ),
+                // Yetkazish narxi ma'lum bo'lsa hisob ochiq ko'rsatiladi:
+                // mahsulotlar + yetkazish = jami (avval faqat jami turardi va
+                // 20 000 lik mahsulotga 45 000 chiqishi tushunarsiz edi).
+                if (total != null &&
+                    !pickup &&
+                    quote?.deliveryPrice != null) ...[
+                  _AmountRow(
+                    label: l10n.cartSubtotal,
+                    value: Uzs.format(cart.subtotal),
+                  ),
+                  _AmountRow(
+                    key: const ValueKey('cart-footer-delivery'),
+                    label: l10n.cartDeliveryFee,
+                    value: Uzs.format(quote!.minimumFee),
+                  ),
+                  if (quote.discounted) DeliverySavings(quote),
+                  const SizedBox(height: 4),
+                ],
                 Row(
                   children: [
                     Expanded(
@@ -326,18 +348,27 @@ class _ShashlikCartFlowState extends ConsumerState<_ShashlikCartFlow> {
                         total == null
                             ? l10n.cartItemsLine(cart.totalQuantity)
                             : l10n.cartTotal,
+                        style: total == null
+                            ? null
+                            : const TextStyle(
+                                fontSize: 16,
+                                fontWeight: FontWeight.w700,
+                              ),
                       ),
                     ),
                     Flexible(
+                      fit: FlexFit.tight,
                       child: Text(
                         total == null
                             ? Uzs.format(cart.subtotal)
                             : Uzs.formatWithFraction(total),
                         key: const ValueKey('cart-footer-total'),
-                        style: const TextStyle(
+                        // O'ng chetga: tepadagi summalar bilan bir ustunda.
+                        textAlign: TextAlign.end,
+                        style: TextStyle(
                           fontWeight: FontWeight.w800,
                           fontSize: 20,
-                          color: AppColors.primary,
+                          color: _accent,
                         ),
                       ),
                     ),
@@ -378,6 +409,7 @@ class _ShashlikCartFlowState extends ConsumerState<_ShashlikCartFlow> {
       appBar: AppBar(
         backgroundColor: MarketplaceSurface.canvas,
         leading: IconButton(
+          tooltip: MaterialLocalizations.of(context).backButtonTooltip,
           onPressed: () => appBack(context),
           icon: const Icon(Icons.arrow_back),
         ),
@@ -396,7 +428,6 @@ class _ShashlikCartFlowState extends ConsumerState<_ShashlikCartFlow> {
           ],
         ),
         actions: [
-          StoreSwitchButton(storeType: _type, enabled: !busy),
           if (cart?.items.isNotEmpty == true)
             IconButton(
               key: const ValueKey('cart-clear'),
@@ -420,7 +451,7 @@ class _ShashlikCartFlowState extends ConsumerState<_ShashlikCartFlow> {
                                 : l10n.errorUnknown,
                             onRetry: () => unawaited(widget.onRefresh()),
                           )
-                        : const Center(child: CircularProgressIndicator())
+                        : const OrnamentLoading()
                   : LayoutBuilder(
                       builder: (context, constraints) {
                         final wide =
@@ -432,23 +463,14 @@ class _ShashlikCartFlowState extends ConsumerState<_ShashlikCartFlow> {
                             key: PageStorageKey('cart-${_type.wire}'),
                             controller: widget.scroll,
                             physics: const AlwaysScrollableScrollPhysics(),
-                            padding: const EdgeInsets.all(16),
+                            padding: _household
+                                ? const EdgeInsets.fromLTRB(8, 12, 8, 16)
+                                : const EdgeInsets.all(16),
                             child: Column(
                               crossAxisAlignment: CrossAxisAlignment.stretch,
                               children: [
                                 if (cart.items.isEmpty)
                                   EmptyCartView(
-                                    storeLabel:
-                                        _orderedStores(
-                                              ref
-                                                  .watch(homeControllerProvider)
-                                                  .value,
-                                              l10n,
-                                            )
-                                            .firstWhere(
-                                              (store) => store.type == _type,
-                                            )
-                                            .label,
                                     onBrowse: () => goToStoreTab(
                                       context,
                                       _type,
@@ -493,7 +515,7 @@ class _ShashlikCartFlowState extends ConsumerState<_ShashlikCartFlow> {
                                                       backgroundColor:
                                                           draft.fulfillment ==
                                                               mode
-                                                          ? AppColors.primary
+                                                          ? _accent
                                                           : Colors.white,
                                                       foregroundColor:
                                                           draft.fulfillment ==
@@ -546,7 +568,7 @@ class _ShashlikCartFlowState extends ConsumerState<_ShashlikCartFlow> {
                                             pickup
                                                 ? Icons.storefront_outlined
                                                 : Icons.location_on_outlined,
-                                            color: AppColors.primary,
+                                            color: _accent,
                                           ),
                                           title: Text(
                                             pickup
@@ -555,28 +577,25 @@ class _ShashlikCartFlowState extends ConsumerState<_ShashlikCartFlow> {
                                                 : address?.displayTitle(l10n) ??
                                                       l10n.checkoutChooseAddressAction,
                                           ),
-                                          subtitle: Text(
-                                            pickup
-                                                ? branch?.address ??
-                                                      l10n.checkoutPickupFree
-                                                : address == null
-                                                ? l10n.cartDeliveryUnknown
-                                                : [
-                                                        address
-                                                            .formattedAddress,
-                                                        if (quote
-                                                                ?.deliveryPrice !=
-                                                            null)
-                                                          Uzs.format(
-                                                            quote!
-                                                                .deliveryPrice,
-                                                          ),
-                                                      ]
-                                                      .where(
-                                                        (s) => s.isNotEmpty,
-                                                      )
-                                                      .join(' · '),
-                                          ),
+                                          // Koordinata emas: joy nomi va
+                                          // do'kondan masofa. Yetkazish narxi
+                                          // pastdagi hisobda alohida qatorda.
+                                          subtitle: pickup || address == null
+                                              ? Text(
+                                                  pickup
+                                                      ? branch?.address ??
+                                                            l10n.checkoutPickupFree
+                                                      : l10n.cartDeliveryUnknown,
+                                                )
+                                              : AddressLineText(
+                                                  address,
+                                                  trailing: [
+                                                    ?distanceFromStoreLabel(
+                                                      l10n,
+                                                      quote?.distanceKm,
+                                                    ),
+                                                  ],
+                                                ),
                                           trailing: const Icon(
                                             Icons.chevron_right,
                                           ),
@@ -601,28 +620,41 @@ class _ShashlikCartFlowState extends ConsumerState<_ShashlikCartFlow> {
                                     key: widget.productsKey,
                                     child: Column(
                                       children: [
-                                        for (final item in cart.items)
+                                        for (final (index, item)
+                                            in cart.items.indexed) ...[
+                                          if (_household && index > 0)
+                                            const Divider(
+                                              height: 1,
+                                              indent: 14,
+                                              endIndent: 14,
+                                              color: XozmakTheme.canvas,
+                                            ),
                                           _CartItemRow(
                                             item: item,
                                             storeType: _type,
                                           ),
+                                        ],
                                       ],
                                     ),
                                   ),
                                   const SizedBox(height: 12),
                                 ],
-                                CartRecommendations(
-                                  key: widget.recommendationsKey,
-                                  storeType: _type,
-                                  minimumMode: missing,
-                                  showFallback: true,
-                                  grid: true,
-                                  onBrowse: () => goToStoreTab(
-                                    context,
-                                    _type,
-                                    StoreTab.catalog,
+                                // Tavsiya faqat minimal summaga yetmaganda:
+                                // «Mahsulot qo'shish» shu yerga olib keladi.
+                                // Boshqa paytda savat toza — faqat tovarlar.
+                                if (missing)
+                                  CartRecommendations(
+                                    key: widget.recommendationsKey,
+                                    storeType: _type,
+                                    minimumMode: missing,
+                                    showFallback: true,
+                                    grid: true,
+                                    onBrowse: () => goToStoreTab(
+                                      context,
+                                      _type,
+                                      StoreTab.catalog,
+                                    ),
                                   ),
-                                ),
                               ],
                             ),
                           ),
@@ -648,7 +680,47 @@ class _ShashlikCartFlowState extends ConsumerState<_ShashlikCartFlow> {
                         );
                       },
                     ))
-              .withMarketplaceBackground(storeType: _type),
+              .withMarketplaceBackground(
+                storeType: _type,
+                canvasColor: _household
+                    ? XozmakTheme.canvas
+                    : MarketplaceSurface.canvas,
+              ),
+    );
+  }
+}
+
+/// Pastki hisobdagi ikkilamchi qator ("Mahsulotlar", "Yetkazib berish").
+class _AmountRow extends StatelessWidget {
+  const _AmountRow({required this.label, required this.value, super.key});
+
+  final String label;
+  final String value;
+
+  @override
+  Widget build(BuildContext context) {
+    final style = Theme.of(context).textTheme.bodyMedium?.copyWith(
+      color: Theme.of(context).colorScheme.onSurfaceVariant,
+    );
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 2),
+      child: Row(
+        children: [
+          Expanded(child: Text(label, style: style)),
+          const SizedBox(width: 8),
+          // O'ng chetga tekislangan; katta shriftda tor ekranda summa
+          // kesilmaydi, kichrayadi.
+          Expanded(
+            child: Align(
+              alignment: AlignmentDirectional.centerEnd,
+              child: FittedBox(
+                fit: BoxFit.scaleDown,
+                child: Text(value, maxLines: 1, style: style),
+              ),
+            ),
+          ),
+        ],
+      ),
     );
   }
 }

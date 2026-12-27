@@ -3,15 +3,19 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/config/api_endpoints.dart';
 import '../../../core/network/api_client.dart';
 import '../../../core/network/network_providers.dart';
+import '../../../core/storage/account_scope.dart';
 import 'ugc_models.dart';
 
 final ugcApiProvider = Provider<UgcApi>(
   (ref) => UgcApi(ref.watch(apiClientProvider)),
 );
 
-final ugcPolicyProvider = FutureProvider.autoDispose<UgcPolicy>(
-  (ref) => ref.watch(ugcApiProvider).fetchPolicy(),
-);
+/// Hisob bo'yicha bir marta so'raladi (qabul qilingach invalidate qilinadi):
+/// ilgari har izoh yuborishda qayta GET ketib, "yuborish" sekinlashardi.
+final ugcPolicyProvider = FutureProvider<UgcPolicy>((ref) {
+  ref.watch(accountScopeProvider);
+  return ref.watch(ugcApiProvider).fetchPolicy();
+}, retry: (_, _) => null);
 
 final blockedUsersProvider = FutureProvider.autoDispose<List<UgcBlockedUser>>(
   (ref) => ref.watch(ugcApiProvider).fetchBlockedUsers(),

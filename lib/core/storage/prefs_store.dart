@@ -35,6 +35,22 @@ class PrefsStore {
   Future<void> setNotificationsAsked({required bool value}) =>
       _prefs.setBool(_kNotificationsAsked, value);
 
+  Future<void> clearAccountData(String owner) async {
+    final keys = _prefs
+        .getKeys()
+        .where(
+          (key) =>
+              key.startsWith('checkout.pending.v1.$owner.') ||
+              key == 'cart.offline_queue.v2.$owner' ||
+              key == 'reco.event_queue.v2.$owner' ||
+              key == 'search.recent.v1.$owner' ||
+              key == 'auth.telegram_login.pending' ||
+              key == 'reco.event_queue',
+        )
+        .toList();
+    await Future.wait(keys.map(remove));
+  }
+
   Future<void> clearSessionScoped() async {
     await _prefs.remove(_kLastStoreType);
   }

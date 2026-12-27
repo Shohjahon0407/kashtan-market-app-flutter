@@ -5,13 +5,39 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/localization/locale_controller.dart';
 import '../../../core/network/network_providers.dart';
+import '../../../core/storage/account_scope.dart';
 import '../../../core/storage/prefs_store.dart';
 import '../../../core/store_scope/store_type.dart';
+import '../../analytics/domain/app_session.dart';
+import '../../analytics/domain/device_info.dart';
 import '../data/recommendations_api.dart';
 
 final recommendationsApiProvider = Provider<RecommendationsApi>(
   (ref) => RecommendationsApi(ref.watch(apiClientProvider)),
 );
+
+/// Analitika konteksti: mahsulot kartasi qayerda va nechanchi o'rinda
+/// turibdi. Berilsa — karta ko'rsatilishi (`impression`) va bosilishi
+/// (`click` / qidiruvda `search_click`) serverga yoziladi.
+class ProductTrack {
+  const ProductTrack({
+    required this.source,
+    this.position,
+    this.collectionId,
+    this.query,
+  });
+
+  /// `grid`, `shelf`, `for_you`, `search`, `category`, `collection`, …
+  final String source;
+  final int? position;
+
+  /// Vitrina bo'limi (`landing.sections[].id`) — qaysi bo'lim ishlayotganini
+  /// o'lchash uchun.
+  final String? collectionId;
+
+  /// Qidiruv natijasi bo'lsa — so'rov matni.
+  final String? query;
+}
 
 /// Oxirgi ochib ko'rilgan mahsulot — katalog shu signal bilan "«X»ga
 /// o'xshashlar" qatorini qo'yadi.
@@ -36,7 +62,10 @@ final lastProductViewProvider =
 
 class LastProductViewController extends Notifier<ProductViewSignal?> {
   @override
-  ProductViewSignal? build() => null;
+  ProductViewSignal? build() {
+    ref.watch(accountScopeProvider);
+    return null;
+  }
 
   void set(ProductViewSignal signal) => state = signal;
 }
@@ -54,15 +83,26 @@ class RecoActivityController extends Notifier<int> {
   void bump() => state++;
 }
 
-final interactionTrackerProvider = Provider<InteractionTracker>((ref) {
+// Tur ochiq yozilgan: `appSessionProvider` bilan o'zaro murojaat (ikkalasi
+// ham yopilma ichida) tur chiqarishda sikl bermasin.
+final Provider<InteractionTracker> interactionTrackerProvider = Provider((ref) {
   PrefsStore? prefs;
   try {
     prefs = ref.watch(prefsStoreProvider);
   } on Object {
     prefs = null; // ba'zi testlar prefs ulamaydi — navbat faqat xotirada
   }
+  final owner = ref.watch(accountScopeProvider);
+  if (prefs?.getString('reco.event_queue') != null) {
+    unawaited(prefs?.remove('reco.event_queue'));
+  }
   final tracker = InteractionTracker(
-    send: (events) => ref.read(recommendationsApiProvider).postEvents(events),
+    owner: owner,
+    isCurrent: () => ref.mounted && ref.read(accountScopeProvider) == owner,
+    send: (events) => ref
+        .read(recommendationsApiProvider)
+        .postEvents(events, device: ref.read(deviceInfoProvider)),
+    sessionId: () => ref.mounted ? ref.read(appSessionProvider).id : null,
     prefs: prefs,
     onActivity: (signal) {
       if (!ref.mounted) return;
@@ -85,10 +125,14 @@ final interactionTrackerProvider = Provider<InteractionTracker>((ref) {
 class InteractionTracker {
   InteractionTracker({
     required Future<void> Function(List<Map<String, Object?>>) send,
+    this.owner = 'guest',
+    this.isCurrent,
+    String? Function()? sessionId,
     PrefsStore? prefs,
     void Function(ProductViewSignal? signal)? onActivity,
     DateTime Function()? clock,
   }) : _send = send,
+       _sessionId = sessionId,
        _prefs = prefs,
        _onActivity = onActivity,
        _clock = clock ?? DateTime.now {
@@ -97,18 +141,55 @@ class InteractionTracker {
   }
 
   static const batchSize = 8;
+
+  /// Ko'rsatilishlar (impression) ko'p bo'ladi: ular navbatni tez to'ldiradi,
+  /// lekin shoshilinch emas — shuncha yig'ilganda yoki [minInterval] o'tganda
+  /// ketadi (har scroll'da so'rov yubormaslik uchun).
+  static const quietBatchSize = 40;
+
+  /// Muhim hodisalar (ko'rish, qidiruv, bosish, savat…) navbati.
   static const maxQueue = 100;
+
+  /// Ko'rsatilishlar alohida chegaralanadi — ular ko'payib, muhim
+  /// hodisalarni navbatdan siqib chiqarmasin.
+  static const maxImpressions = 200;
+
+  /// Ilova faolligi (sessiya, ekran, harakat) ham alohida navbatda: uzoq
+  /// oflayn sessiya ko'rish/qidiruv hodisalarini siqib chiqarmasin.
+  static const maxActivity = 200;
+  static const _activityTypes = {
+    'session_start',
+    'app_background',
+    'app_foreground',
+    'screen_view',
+    'action',
+  };
+
+  /// Server bitta so'rovda shuncha hodisa qabul qiladi.
+  static const sendLimit = 100;
+  static const _maxSeen = 4000;
   static const minInterval = Duration(seconds: 15);
   static const _searchMergeWindow = Duration(seconds: 20);
-  static const _prefsKey = 'reco.event_queue';
+  final String owner;
+  final bool Function()? isCurrent;
+  String get _prefsKey => 'reco.event_queue.v2.$owner';
 
   final Future<void> Function(List<Map<String, Object?>>) _send;
+
+  /// Joriy ilova sessiyasi (`AppSessionController.id`) — har hodisaga
+  /// qo'shiladi, server shu bo'yicha sessiyani yig'adi.
+  final String? Function()? _sessionId;
   final PrefsStore? _prefs;
   final void Function(ProductViewSignal? signal)? _onActivity;
   final DateTime Function() _clock;
   final List<Map<String, Object?>> _queue = [];
+
+  /// Shu sessiyada allaqachon yozilgan ko'rsatilish/ochilishlar — bitta karta
+  /// har rebuild yoki qayta scroll'da takror yozilmaydi.
+  final Set<String> _seen = {};
   late DateTime _lastFlushAt;
   bool _sending = false;
+  bool _flushAgain = false;
 
   List<Map<String, Object?>> get pending => List.unmodifiable(_queue);
 
@@ -120,6 +201,7 @@ class InteractionTracker {
     String name = '',
     StoreType? storeType,
     String source = 'detail',
+    bool notify = true,
   }) {
     if (productId.isEmpty) return;
     final now = _clock();
@@ -133,20 +215,139 @@ class InteractionTracker {
       'source': source,
       'at': now.toUtc().toIso8601String(),
     });
-    _onActivity?.call(
-      ProductViewSignal(
-        productId: productId,
-        name: name,
-        storeType: storeType,
-        at: now,
+    // [notify] = false: faqat analitika (restoran taomi) — «Siz uchun» va
+    // "o'xshashlar" qatori bu ko'rishdan qayta qurilmaydi.
+    if (notify) {
+      _onActivity?.call(
+        ProductViewSignal(
+          productId: productId,
+          name: name,
+          storeType: storeType,
+          at: now,
+        ),
+      );
+    }
+    _maybeFlush();
+  }
+
+  /// Karta ro'yxatda ko'rsatildi (sessiyada bir joyda bir marta).
+  void recordImpression(
+    String productId,
+    ProductTrack track, {
+    StoreType? storeType,
+  }) {
+    if (productId.isEmpty) return;
+    final key = 'i:${track.source}:${track.collectionId ?? ''}:$productId';
+    if (!_markSeen(key)) return;
+    _enqueue(_interaction('impression', productId, track, storeType));
+    _maybeFlush(quiet: true);
+  }
+
+  /// Karta bosildi. Qidiruv natijasi bo'lsa — `search_click`, va o'sha
+  /// qidiruv "yakuniy" deb belgilanadi (yozish paytidagi yarim so'z emas).
+  void recordClick(
+    String productId,
+    ProductTrack track, {
+    StoreType? storeType,
+  }) {
+    if (productId.isEmpty) return;
+    final query = track.query?.trim() ?? '';
+    if (query.isNotEmpty) _markSearchFinal(query);
+    _enqueue(
+      _interaction(
+        query.isEmpty ? 'click' : 'search_click',
+        productId,
+        track,
+        storeType,
       ),
     );
     _maybeFlush();
   }
 
+  /// Savatga qo'shildi / sevimlilarga qo'shildi — kuchli qiziqish belgisi.
+  void recordCartAdd(String productId, {StoreType? storeType}) =>
+      _recordIntent('add_to_cart', productId, storeType);
+
+  void recordFavorite(String productId, {StoreType? storeType}) =>
+      _recordIntent('favorite', productId, storeType);
+
+  void _recordIntent(String type, String productId, StoreType? storeType) {
+    if (productId.isEmpty) return;
+    _enqueue({
+      'type': type,
+      'product_id': productId,
+      'store_type': ?storeType?.wire,
+      'at': _clock().toUtc().toIso8601String(),
+    });
+    _onActivity?.call(null);
+    _maybeFlush();
+  }
+
+  /// Kategoriya sahifasi ochildi (sessiyada bir marta).
+  void recordCategoryView(String categoryId, {StoreType? storeType}) {
+    if (categoryId.isEmpty || !_markSeen('c:$categoryId')) return;
+    _enqueue({
+      'type': 'category_view',
+      'category_id': categoryId,
+      'store_type': ?storeType?.wire,
+      'at': _clock().toUtc().toIso8601String(),
+    });
+    _maybeFlush();
+  }
+
+  /// Vitrina bo'limining to'liq ro'yxati ochildi («Barchasi»).
+  void recordCollectionView(String collectionId, {StoreType? storeType}) {
+    final id = int.tryParse(collectionId);
+    if (id == null || !_markSeen('s:$collectionId')) return;
+    _enqueue({
+      'type': 'collection_view',
+      'collection_id': id,
+      'store_type': ?storeType?.wire,
+      'at': _clock().toUtc().toIso8601String(),
+    });
+    _maybeFlush();
+  }
+
+  Map<String, Object?> _interaction(
+    String type,
+    String productId,
+    ProductTrack track,
+    StoreType? storeType,
+  ) {
+    final query = track.query?.trim() ?? '';
+    return {
+      'type': type,
+      'product_id': productId,
+      'source': track.source,
+      'position': ?track.position,
+      'collection_id': ?int.tryParse(track.collectionId ?? ''),
+      if (query.isNotEmpty) 'query': query,
+      'store_type': ?storeType?.wire,
+      'at': _clock().toUtc().toIso8601String(),
+    };
+  }
+
+  bool _markSeen(String key) {
+    if (_seen.length >= _maxSeen) _seen.clear();
+    return _seen.add(key);
+  }
+
+  void _markSearchFinal(String query) {
+    final lower = query.toLowerCase();
+    for (final event in _queue.reversed) {
+      if (event['type'] != 'search') continue;
+      if ((event['query'] as String? ?? '').toLowerCase() == lower) {
+        event['final'] = true;
+        _persist();
+      }
+      return;
+    }
+  }
+
   /// Qidiruv so'zi. Debounce ketma-ketligi ("cho" → "choy" → "choynak")
-  /// bitta hodisaga birlashadi.
-  void recordSearch(String query, {StoreType? storeType}) {
+  /// bitta hodisaga birlashadi. [resultCount] — nechta natija chiqdi
+  /// (0 — mijoz so'ragan narsa topilmadi).
+  void recordSearch(String query, {StoreType? storeType, int? resultCount}) {
     final trimmed = query.trim();
     if (trimmed.length < 2) return;
     final now = _clock();
@@ -166,46 +367,116 @@ class InteractionTracker {
       'type': 'search',
       'query': trimmed,
       'store_type': ?storeType?.wire,
+      'result_count': ?resultCount,
       'at': now.toUtc().toIso8601String(),
     });
     _onActivity?.call(null);
     _maybeFlush();
   }
 
-  void _enqueue(Map<String, Object?> event) {
-    _queue.add(event);
-    while (_queue.length > maxQueue) {
-      _queue.removeAt(0);
-    }
-    _persist();
+  /// Sessiya boshlandi / ilova fonga ketdi / qaytdi (`AppSessionController`).
+  void recordLifecycle(String type, {Map<String, Object?> props = const {}}) {
+    _enqueue({
+      'type': type,
+      if (props.isNotEmpty) 'props': props,
+      'at': _clock().toUtc().toIso8601String(),
+    });
+    // Fonga ketishda `flush()`ni chaqiruvchi o'zi bajaradi.
+    if (type == 'session_start') _maybeFlush();
   }
 
-  void _maybeFlush() {
-    if (_queue.length >= batchSize ||
+  /// Ekran ochildi. [name] — `home`, `catalog`, `product_detail`, `cart`…
+  void recordScreen(String name, {Map<String, Object?> props = const {}}) {
+    if (name.isEmpty) return;
+    _enqueue({
+      'type': 'screen_view',
+      'name': name,
+      if (props.isNotEmpty) 'props': props,
+      'at': _clock().toUtc().toIso8601String(),
+    });
+    _maybeFlush(quiet: true);
+  }
+
+  /// Ekran bo'lmagan harakat: `order_placed`, `banner_click`, `store_switch`…
+  /// [name] — faqat kichik lotin harflari, raqam va `_` (40 belgigacha).
+  void recordAction(String name, {Map<String, Object?> props = const {}}) {
+    if (name.isEmpty) return;
+    _enqueue({
+      'type': 'action',
+      'name': name,
+      if (props.isNotEmpty) 'props': props,
+      'at': _clock().toUtc().toIso8601String(),
+    });
+    _maybeFlush();
+  }
+
+  static bool _isImpression(Map<String, Object?> event) =>
+      event['type'] == 'impression';
+
+  /// Navbat sinfi: 0 — muhim hodisalar, 1 — ko'rsatilish, 2 — ilova faolligi.
+  static int _classOf(Map<String, Object?> event) {
+    if (_isImpression(event)) return 1;
+    return _activityTypes.contains(event['type']) ? 2 : 0;
+  }
+
+  void _enqueue(Map<String, Object?> event) {
+    final sessionId = _sessionId?.call();
+    if (sessionId != null) event['session_id'] = sessionId;
+    _queue.add(event);
+    final kind = _classOf(event);
+    final limit = const [maxQueue, maxImpressions, maxActivity][kind];
+    var count = _queue.where((e) => _classOf(e) == kind).length;
+    while (count > limit) {
+      _queue.removeAt(_queue.indexWhere((e) => _classOf(e) == kind));
+      count--;
+    }
+    // Ko'rsatilish har kartada keladi — har safar diskka yozish qimmat;
+    // ular keyingi muhim hodisa bilan birga saqlanadi (yo'qolsa ham zarar yo'q).
+    if (kind != 1) _persist();
+  }
+
+  void _maybeFlush({bool quiet = false}) {
+    if (_queue.length >= (quiet ? quietBatchSize : batchSize) ||
         _clock().difference(_lastFlushAt) >= minInterval) {
-      unawaited(flush());
+      unawaited(_flush());
     }
   }
 
   /// Navbatni yuboradi (ilova fonga ketganda ham chaqiriladi).
   Future<void> flush() async {
-    if (_sending || _queue.isEmpty) return;
+    if (_sending) {
+      // Yuborish ketayotganda ilova fonga ketsa, shu orada kelgan hodisalar
+      // ("fonga ketdi" ham) keyingi ochilishni kutib qolmasin.
+      _flushAgain = true;
+      return;
+    }
+    await _flush();
+  }
+
+  Future<void> _flush() async {
+    if (isCurrent?.call() == false || _sending || _queue.isEmpty) return;
     _sending = true;
-    final batch = _queue.take(50).toList();
+    var delivered = false;
+    final batch = _queue.take(sendLimit).toList();
     try {
       await _send(batch);
       _queue.removeRange(0, batch.length.clamp(0, _queue.length));
       _lastFlushAt = _clock();
       _persist();
+      delivered = true;
     } on Object {
       // Oflayn/eski backend — navbatda qoladi, keyingi safar.
       _lastFlushAt = _clock();
     } finally {
       _sending = false;
     }
+    final again = _flushAgain;
+    _flushAgain = false;
+    if (again && delivered) await _flush();
   }
 
   void _persist() {
+    if (isCurrent?.call() == false) return;
     final prefs = _prefs;
     if (prefs == null) return;
     try {
@@ -228,7 +499,7 @@ class InteractionTracker {
       for (final item in decoded) {
         if (item is Map) _queue.add(Map<String, Object?>.from(item));
       }
-      while (_queue.length > maxQueue) {
+      while (_queue.length > maxQueue + maxImpressions + maxActivity) {
         _queue.removeAt(0);
       }
     } on Object {

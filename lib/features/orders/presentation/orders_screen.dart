@@ -1,5 +1,3 @@
-import 'dart:async';
-
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -13,19 +11,18 @@ import '../../../core/store_scope/store_type.dart';
 import '../../../core/ui/formatters/uzs.dart';
 import '../../../core/ui/theme/app_dimens.dart';
 import '../../../core/ui/widgets/marketplace_background.dart';
+import '../../../core/ui/widgets/ornament_loading.dart';
+import '../../../core/utils/async_value_x.dart';
 import '../../../generated/l10n/app_localizations.dart';
-import '../../catalog/data/product_models.dart';
-import '../../catalog/presentation/widgets/catalog_loading_skeleton.dart';
-import '../../catalog/presentation/widgets/product_card.dart';
 import '../../catalog/presentation/widgets/product_image.dart';
 import '../../home/data/home_models.dart';
 import '../../home/domain/home_controller.dart';
-import '../../recommendations/domain/recommendations_controller.dart';
+import '../../home/presentation/home_palette.dart';
 import '../../store/presentation/widgets/store_state_views.dart';
-import '../../store/presentation/widgets/store_switch_button.dart';
 import '../data/order_models.dart';
 import '../domain/orders_controller.dart';
 import 'widgets/order_status_badge.dart';
+import 'widgets/reorder_button.dart';
 
 /// [storeType] `null` — barcha do'konlardan buyurtmalar (Home'dagi
 /// Buyurtmalar tabi); har kartada do'kon nomi ko'rsatiladi.
@@ -45,10 +42,19 @@ class OrdersScreen extends StatelessWidget {
           backgroundColor: MarketplaceSurface.canvas,
           leading: const AppBackButton(),
           title: Text(l10n.ordersTitle),
-          actions: [
-            if (storeType != null) StoreSwitchButton(storeType: storeType!),
-          ],
           bottom: TabBar(
+            dividerColor: Colors.transparent,
+            indicatorSize: TabBarIndicatorSize.tab,
+            padding: const EdgeInsets.fromLTRB(16, 2, 16, 8),
+            indicator: BoxDecoration(
+              color: HomePalette.sage,
+              borderRadius: BorderRadius.circular(15),
+            ),
+            labelColor: HomePalette.deepGreen,
+            unselectedLabelColor: HomePalette.subtitle,
+            labelStyle: Theme.of(
+              context,
+            ).textTheme.labelLarge?.copyWith(fontWeight: FontWeight.w800),
             tabs: [
               Tab(text: l10n.ordersToday),
               Tab(text: l10n.ordersHistory),
@@ -103,20 +109,12 @@ class _OrdersPeriodViewState extends ConsumerState<_OrdersPeriodView>
     super.dispose();
   }
 
-  /// Home'dagi (barcha do'kon) Buyurtmalar tabi: ro'yxat ostida tavsiya
-  /// kartalari — ekran bo'sh turmaydi.
-  bool get _showsRecommendations => widget.storeType == null;
-
   void _loadMore() {
     if (!_scroll.hasClients || _scroll.position.extentAfter >= 400) return;
     final orders = ref.read(ordersControllerProvider(_query)).value;
-    if (orders != null && orders.hasMore) {
+    // Xatodan keyin har scroll'da qayta so'ralmaydi — "Qayta urinish" bor.
+    if (orders != null && orders.hasMore && orders.loadMoreFailure == null) {
       ref.read(ordersControllerProvider(_query).notifier).loadMore();
-      return;
-    }
-    // Buyurtmalar tugadi — pastdagi tavsiyalar davom etadi.
-    if (_showsRecommendations) {
-      unawaited(ref.read(forYouControllerProvider.notifier).loadMore());
     }
   }
 
@@ -139,160 +137,22 @@ class _OrdersPeriodViewState extends ConsumerState<_OrdersPeriodView>
     ),
   );
 
-  /// Buyurtmalar + "Sizga yoqishi mumkin" (avval shaxsiy tavsiyalar, keyin
-  /// mashhurlar — server tartibi) bitta scroll'da.
-  Widget _ordersWithRecommendations(
-    BuildContext context,
-    OrdersState value,
-    Map<String, String> storeLabels,
-  ) {
-    final l10n = AppLocalizations.of(context);
-    final theme = Theme.of(context);
-    final feed = ref.watch(forYouControllerProvider).value;
-    final products = [
-      for (final product in feed?.items ?? const <ProductSummary>[])
-        if (product.storeType != null) product,
-    ];
-    return CustomScrollView(
-      key: PageStorageKey('orders-all-${widget.period.wire}'),
-      controller: _scroll,
-      physics: const AlwaysScrollableScrollPhysics(),
-      slivers: [
-        if (value.items.isEmpty)
-          SliverToBoxAdapter(
-            child: Padding(
-              key: const ValueKey('orders-empty-compact'),
-              padding: const EdgeInsets.fromLTRB(
-                AppSpacing.screenH,
-                AppSpacing.xxl,
-                AppSpacing.screenH,
-                AppSpacing.md,
-              ),
-              child: Column(
-                children: [
-                  Icon(
-                    widget.period == OrdersPeriod.today
-                        ? Icons.receipt_long_outlined
-                        : Icons.history_rounded,
-                    size: 44,
-                    color: theme.colorScheme.outlineVariant,
-                  ),
-                  const SizedBox(height: AppSpacing.md),
-                  Text(
-                    widget.period == OrdersPeriod.today
-                        ? l10n.ordersTodayEmpty
-                        : l10n.ordersHistoryEmpty,
-                    textAlign: TextAlign.center,
-                    style: theme.textTheme.titleMedium?.copyWith(
-                      fontWeight: FontWeight.w700,
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          )
-        else
-          SliverPadding(
-            padding: const EdgeInsets.fromLTRB(
-              AppSpacing.screenH,
-              AppSpacing.screenH,
-              AppSpacing.screenH,
-              0,
-            ),
-            sliver: SliverList.separated(
-              itemCount:
-                  value.items.length +
-                  (value.isLoadingMore || value.loadMoreFailure != null
-                      ? 1
-                      : 0),
-              separatorBuilder: (_, _) => const SizedBox(height: AppSpacing.md),
-              itemBuilder: (context, index) {
-                if (index >= value.items.length) {
-                  return value.isLoadingMore
-                      ? const _OrderLoadingPlaceholder()
-                      : Center(
-                          child: TextButton(
-                            onPressed: () => ref
-                                .read(ordersControllerProvider(_query).notifier)
-                                .loadMore(),
-                            child: Text(l10n.ordersLoadMore),
-                          ),
-                        );
-                }
-                return _orderCard(context, value.items[index], storeLabels);
-              },
-            ),
-          ),
-        if (products.isNotEmpty) ...[
-          SliverToBoxAdapter(
-            child: Padding(
-              key: const ValueKey('orders-recommended-header'),
-              padding: const EdgeInsets.fromLTRB(
-                AppSpacing.screenH,
-                AppSpacing.xxl,
-                AppSpacing.screenH,
-                AppSpacing.md,
-              ),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    l10n.ordersRecommendedTitle,
-                    style: theme.textTheme.titleLarge?.copyWith(
-                      fontWeight: FontWeight.w800,
-                    ),
-                  ),
-                  const SizedBox(height: 2),
-                  Text(
-                    l10n.homeForYouSubtitle,
-                    style: theme.textTheme.bodySmall?.copyWith(
-                      color: theme.colorScheme.onSurfaceVariant,
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ),
-          SliverPadding(
-            padding: const EdgeInsets.symmetric(horizontal: AppSpacing.screenH),
-            sliver: SliverGrid(
-              gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-                crossAxisCount: 2,
-                crossAxisSpacing: AppSpacing.sm,
-                mainAxisSpacing: AppSpacing.sm,
-                childAspectRatio: 0.70,
-              ),
-              delegate: SliverChildBuilderDelegate(
-                (context, index) => KeyedSubtree(
-                  key: ValueKey('orders-recommended-${products[index].id}'),
-                  child: ProductCard(
-                    product: products[index],
-                    storeType: products[index].storeType!,
-                    catalogStyle: true,
-                  ),
-                ),
-                childCount: products.length,
-              ),
-            ),
-          ),
-          if (feed?.isLoadingMore ?? false)
-            const SliverToBoxAdapter(
-              child: Padding(
-                padding: EdgeInsets.all(AppSpacing.xl),
-                child: Center(child: CircularProgressIndicator()),
-              ),
-            ),
-        ],
-        const SliverToBoxAdapter(child: SizedBox(height: AppSpacing.xxl)),
-      ],
-    );
-  }
-
   @override
   Widget build(BuildContext context) {
     super.build(context);
     final l10n = AppLocalizations.of(context);
-    final orders = ref.watch(ordersControllerProvider(_query));
+    // Fon yangilanishida ro'yxat spinner bilan almashmaydi.
+    final orders = ref
+        .watch(ordersControllerProvider(_query))
+        .keepingShownValue;
+    final items = orders.value?.items ?? const <OrderData>[];
+    final display =
+        widget.storeType == null || widget.storeType == StoreType.restaurant
+        ? [
+            ...items.where(isActiveCustomerOrder),
+            ...items.where((item) => !isActiveCustomerOrder(item)),
+          ]
+        : items;
     // Barcha-do'kon ro'yxatida kartaga do'kon nomi (hub label) qo'shiladi.
     final storeLabels = widget.storeType == null
         ? {
@@ -303,24 +163,18 @@ class _OrdersPeriodViewState extends ConsumerState<_OrdersPeriodView>
           }
         : const <String, String>{};
     return RefreshIndicator(
-      onRefresh: () async {
-        await Future.wait([
+      onRefresh: () =>
           ref.read(ordersControllerProvider(_query).notifier).refresh(),
-          if (_showsRecommendations)
-            ref.read(forYouControllerProvider.notifier).refresh(),
-        ]);
-      },
       child: switch (orders) {
-        AsyncData(:final value) when _showsRecommendations =>
-          _ordersWithRecommendations(context, value, storeLabels),
-        AsyncData(:final value) when value.items.isEmpty => StoreEmptyView(
-          icon: widget.period == OrdersPeriod.today
-              ? Icons.receipt_long_outlined
-              : Icons.history_rounded,
-          title: widget.period == OrdersPeriod.today
-              ? l10n.ordersTodayEmpty
-              : l10n.ordersHistoryEmpty,
-        ),
+        AsyncData(:final value) when value.items.isEmpty && !value.stale =>
+          StoreEmptyView(
+            icon: widget.period == OrdersPeriod.today
+                ? Icons.receipt_long_outlined
+                : Icons.history_rounded,
+            title: widget.period == OrdersPeriod.today
+                ? l10n.ordersTodayEmpty
+                : l10n.ordersHistoryEmpty,
+          ),
         AsyncData(:final value) => ListView.separated(
           key: PageStorageKey(
             'orders-${widget.storeType?.wire ?? 'all'}-${widget.period.wire}',
@@ -329,10 +183,34 @@ class _OrdersPeriodViewState extends ConsumerState<_OrdersPeriodView>
           physics: const AlwaysScrollableScrollPhysics(),
           padding: const EdgeInsets.all(AppSpacing.screenH),
           itemCount:
+              (value.stale ? 1 : 0) +
               value.items.length +
               (value.isLoadingMore || value.loadMoreFailure != null ? 1 : 0),
           separatorBuilder: (_, _) => const SizedBox(height: AppSpacing.md),
           itemBuilder: (context, index) {
+            if (value.stale) {
+              if (index == 0) {
+                final date = value.updatedAt?.toLocal();
+                final local = MaterialLocalizations.of(context);
+                return ListTile(
+                  leading: const Icon(Icons.cloud_off_outlined),
+                  title: Text(l10n.orderStale),
+                  subtitle: date == null
+                      ? null
+                      : Text(
+                          '${l10n.orderLastSync}: ${local.formatShortDate(date)} · ${local.formatTimeOfDay(TimeOfDay.fromDateTime(date))}',
+                        ),
+                  trailing: IconButton(
+                    tooltip: l10n.commonRetry,
+                    onPressed: () => ref
+                        .read(ordersControllerProvider(_query).notifier)
+                        .refresh(),
+                    icon: const Icon(Icons.refresh),
+                  ),
+                );
+              }
+              index--;
+            }
             if (index >= value.items.length) {
               if (value.isLoadingMore) {
                 return const _OrderLoadingPlaceholder();
@@ -346,7 +224,7 @@ class _OrdersPeriodViewState extends ConsumerState<_OrdersPeriodView>
                 ),
               );
             }
-            return _orderCard(context, value.items[index], storeLabels);
+            return _orderCard(context, display[index], storeLabels);
           },
         ),
         AsyncError(:final error) => StoreErrorView(
@@ -356,7 +234,7 @@ class _OrdersPeriodViewState extends ConsumerState<_OrdersPeriodView>
           onRetry: () =>
               ref.read(ordersControllerProvider(_query).notifier).refresh(),
         ),
-        _ => const CatalogRowsSkeleton(itemCount: 4),
+        _ => const OrnamentLoading(),
       },
     );
   }
@@ -395,8 +273,13 @@ class OrderSummaryCard extends StatelessWidget {
     final l10n = AppLocalizations.of(context);
     final theme = Theme.of(context);
     final firstItem = order.items.firstOrNull;
+    final store = StoreType.fromWire(order.storeTypeWire);
     final remaining = order.items.length > 1 ? order.items.length - 1 : 0;
+    final active = storeLabel != null && isActiveCustomerOrder(order);
     return Card(
+      shape: HomePalette.cardShape,
+      elevation: active ? 2 : 0,
+      shadowColor: active ? MarketplaceSurface.shadow : null,
       margin: EdgeInsets.zero,
       clipBehavior: Clip.antiAlias,
       child: InkWell(
@@ -414,10 +297,23 @@ class OrderSummaryCard extends StatelessWidget {
                     child: SizedBox(
                       width: 76,
                       height: 84,
-                      child: ProductImageView(
-                        imageUrl: firstItem?.imageUrl,
-                        iconSize: 28,
-                      ),
+                      child:
+                          storeLabel != null &&
+                              store != null &&
+                              (firstItem?.imageUrl ?? '').isEmpty
+                          ? Image.asset(
+                              'assets/stores/${store.wire}.webp',
+                              fit: BoxFit.cover,
+                              cacheWidth: 260,
+                              excludeFromSemantics: true,
+                              errorBuilder: (_, _, _) =>
+                                  const Icon(Icons.storefront_outlined),
+                            )
+                          : ProductImageView(
+                              imageUrl: firstItem?.imageUrl,
+                              iconSize: 28,
+                              memCacheWidth: 260,
+                            ),
                     ),
                   ),
                   const SizedBox(width: AppSpacing.md),
@@ -442,7 +338,7 @@ class OrderSummaryCard extends StatelessWidget {
                         Text(
                           firstItem == null
                               ? l10n.orderItems
-                              : '${firstItem.productName} × ${firstItem.quantity}',
+                              : '${firstItem.productName} × ${firstItem.amount}',
                           maxLines: 2,
                           overflow: TextOverflow.ellipsis,
                           style: theme.textTheme.titleMedium?.copyWith(
@@ -472,40 +368,97 @@ class OrderSummaryCard extends StatelessWidget {
                   const Icon(Icons.chevron_right_rounded),
                 ],
               ),
-              const SizedBox(height: AppSpacing.md),
-              Row(
+              const Divider(height: 24, color: HomePalette.outline),
+              Wrap(
+                alignment: WrapAlignment.spaceBetween,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                runSpacing: 8,
+                spacing: 8,
                 children: [
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        OrderStatusBadge(stage: order.customerStage),
-                        if (order.isDelayedDelivery) ...[
-                          const SizedBox(height: AppSpacing.xs),
-                          Text(
-                            order.deliveryOption == 'one_day'
-                                ? AppLocalizations.of(
-                                    context,
-                                  ).orderDeliveryWithinOneDay
-                                : AppLocalizations.of(
-                                    context,
-                                  ).orderDeliveryWithinTwoDays,
-                            style: Theme.of(context).textTheme.labelSmall,
-                            overflow: TextOverflow.ellipsis,
+                  Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      OrderStatusBadge(stage: order.customerStage),
+                      if (order.isOverdue) ...[
+                        const SizedBox(height: AppSpacing.xs),
+                        Text(
+                          l10n.orderOverdueTitle,
+                          key: ValueKey('order-overdue-${order.id}'),
+                          style: theme.textTheme.labelMedium?.copyWith(
+                            color: theme.colorScheme.error,
+                            fontWeight: FontWeight.w700,
                           ),
-                        ],
+                        ),
                       ],
-                    ),
+                      if (order.isDelayedDelivery) ...[
+                        const SizedBox(height: AppSpacing.xs),
+                        Text(
+                          order.deliveryOption == 'one_day'
+                              ? AppLocalizations.of(
+                                  context,
+                                ).orderDeliveryWithinOneDay
+                              : AppLocalizations.of(
+                                  context,
+                                ).orderDeliveryWithinTwoDays,
+                          style: Theme.of(context).textTheme.labelSmall,
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                      ],
+                    ],
                   ),
-                  const SizedBox(width: AppSpacing.sm),
                   Text(
-                    Uzs.format(order.total),
+                    Uzs.formatWithFraction(order.total),
                     style: theme.textTheme.titleMedium?.copyWith(
                       fontWeight: FontWeight.w900,
                     ),
                   ),
                 ],
               ),
+              if (order.showsReorder && store != null)
+                Padding(
+                  padding: const EdgeInsets.only(top: AppSpacing.sm),
+                  child: SizedBox(
+                    width: double.infinity,
+                    child: ReorderButton(key: ValueKey(order.id), order: order),
+                  ),
+                ),
+              if (active) ...[
+                const SizedBox(height: 10),
+                Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 12,
+                    vertical: 12,
+                  ),
+                  decoration: BoxDecoration(
+                    color: HomePalette.sage,
+                    borderRadius: BorderRadius.circular(14),
+                  ),
+                  child: Row(
+                    children: [
+                      const Icon(
+                        Icons.route_outlined,
+                        size: 20,
+                        color: HomePalette.deepGreen,
+                      ),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: Text(
+                          l10n.homeTrackOrder,
+                          style: const TextStyle(
+                            color: HomePalette.deepGreen,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                      ),
+                      const Icon(
+                        Icons.chevron_right_rounded,
+                        color: HomePalette.deepGreen,
+                      ),
+                    ],
+                  ),
+                ),
+              ],
             ],
           ),
         ),

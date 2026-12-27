@@ -34,6 +34,19 @@ abstract final class JsonRead {
     _ => null,
   };
 
+  /// Butun son yoki raqamli satr → pastga yaxlitlangan butun son
+  /// (`"2.500"` → 2). `null`, bo'sh yoki buzuq qiymat → `null` (0 emas).
+  static int? nullableFloorInt(Object? value) {
+    final number = switch (value) {
+      final int n => n,
+      final num n => n,
+      final String s => num.tryParse(s.trim()),
+      _ => null,
+    };
+    if (number == null || !number.isFinite) return null;
+    return number is int ? number : number.floor();
+  }
+
   static Map<String, dynamic>? map(Object? value) =>
       value is Map<String, dynamic> ? value : null;
 

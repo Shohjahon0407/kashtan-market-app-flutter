@@ -13,14 +13,14 @@ import 'package:mocktail/mocktail.dart';
 
 class _MockNotificationsApi extends Mock implements NotificationsApi {}
 
-const _notification = CustomerNotification(
+final _notification = CustomerNotification(
   id: 'notification-1',
   title: 'Kuryer buyurtmani qabul qildi',
   body: '20 daqiqada yetib boradi',
   type: 'order_update',
   eventKey: 'order_accepted',
   isRead: false,
-  createdAt: null,
+  createdAt: DateTime(2026, 12, 17, 15, 40),
   data: {},
 );
 
@@ -30,8 +30,23 @@ void main() {
   ) async {
     final api = _MockNotificationsApi();
     when(() => api.fetch()).thenAnswer(
-      (_) async =>
-          const OffsetPage(items: [_notification], count: 1, nextUrl: null),
+      (_) async => OffsetPage(
+        items: [
+          _notification,
+          CustomerNotification(
+            id: '2',
+            title: 'Test',
+            body: '',
+            type: 'info',
+            eventKey: 'info',
+            isRead: true,
+            createdAt: DateTime(2026, 12, 17, 12),
+            data: const {},
+          ),
+        ],
+        count: 2,
+        nextUrl: null,
+      ),
     );
     when(() => api.unreadCount()).thenAnswer((_) async => 1);
     when(
@@ -59,6 +74,9 @@ void main() {
     );
     await tester.pumpAndSettle();
 
+    expect(find.text('17.12.2026'), findsOneWidget);
+    expect(find.text('15:40'), findsOneWidget);
+    expect(find.text('12:00'), findsOneWidget);
     expect(find.text('Bildirishnomalar'), findsOneWidget);
     expect(find.text('Kuryer buyurtmani qabul qildi'), findsOneWidget);
     expect(find.text('20 daqiqada yetib boradi'), findsOneWidget);
@@ -97,6 +115,6 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    expect(find.text("Hozircha bildirishnoma yo'q"), findsOneWidget);
+    expect(find.text('Hozircha bildirishnoma yo‘q'), findsOneWidget);
   });
 }

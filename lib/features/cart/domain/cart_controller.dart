@@ -10,6 +10,7 @@ import '../../../core/storage/account_scope.dart';
 import '../../../core/store_scope/store_type.dart';
 import '../../auth/domain/auth_controller.dart';
 import '../../catalog/data/product_models.dart';
+import '../../recommendations/domain/interaction_tracker.dart';
 import '../data/cart_api.dart';
 import '../data/cart_models.dart';
 import 'offline_cart_queue.dart';
@@ -115,6 +116,21 @@ class CartState {
   );
 }
 
+final cartCountsProvider = FutureProvider.autoDispose<Map<String, int>?>((
+  ref,
+) async {
+  ref.watch(accountScopeProvider);
+  try {
+    return await ref.watch(cartApiProvider).overview();
+  } on NotFoundFailure {
+    return null; // Pre-overview backend.
+  } on ApiFailure {
+    rethrow;
+  } on TypeError {
+    return null;
+  }
+});
+
 final cartControllerProvider = AsyncNotifierProvider.autoDispose
     .family<CartController, CartState, StoreType>(
       (storeType) => CartController(storeType),
@@ -141,6 +157,19 @@ class CartController extends AsyncNotifier<CartState> {
   Future<CartState> build() async {
     _generation++;
     ref.watch(accountScopeProvider);
+    ref.onDispose(
+      listenSelf((before, after) {
+        final current = after.value;
+        final old = before?.value;
+        if (old != null &&
+            current != null &&
+            !current.hasPendingMutation &&
+            (old.hasPendingMutation ||
+                old.cart.items.length != current.cart.items.length)) {
+          ref.invalidate(cartCountsProvider);
+        }
+      }),
+    );
     ref.onDispose(() {
       _generation++;
       _unconfirmedRetry?.cancel();
@@ -158,6 +187,7 @@ class CartController extends AsyncNotifier<CartState> {
       await refresh();
     });
     ref.watch(apiLangProvider);
+    ref.watch(uzScriptProvider);
     ref.watch(authControllerProvider.select((auth) => auth.isAuthenticated));
     final cart = await ref.watch(cartApiProvider).fetch(storeType.wire);
     return CartState(cart: cart);
@@ -213,12 +243,19 @@ class CartController extends AsyncNotifier<CartState> {
     try {
       final cart = await ref.read(cartApiProvider).fetch(storeType.wire);
       if (!ref.mounted || generation != _generation) return;
+      // GET ketayotganda foydalanuvchi +/- bosgan: eski javob optimistik
+      // miqdorni (va band kalitlarni) o'chirib yubormasin — mutatsiyaning
+      // o'zi tugagach savatni moslaydi.
+      if (_pending.isNotEmpty || _quantityIntents.isNotEmpty) return;
       _unconfirmedAttempt = 0;
       state = AsyncData(CartState(cart: cart));
     } on ApiFailure catch (failure) {
       if (!ref.mounted || generation != _generation) return;
-      state = AsyncData(previous.copyWith(mutationFailure: () => failure));
-      if (previous.unconfirmedKeys.isNotEmpty) _scheduleUnconfirmedRetry();
+      final shown = state.value ?? previous;
+      state = AsyncData(
+        shown.copyWith(busyKeys: {..._pending}, mutationFailure: () => failure),
+      );
+      if (shown.unconfirmedKeys.isNotEmpty) _scheduleUnconfirmedRetry();
     }
   }
 
@@ -247,9 +284,16 @@ class CartController extends AsyncNotifier<CartState> {
     int quantity = 1,
   }) {
     // inReview — admin tekshiruvidagi mahsulot (server ham checkoutda rad etadi).
-    if (!product.isPurchasable || product.inReview || quantity < 1) {
+    if (!product.isPurchasable ||
+        product.isSoldOut ||
+        product.inReview ||
+        quantity < 1) {
       return Future.value(false);
     }
+    // Analitika: savatga qo'shish — eng kuchli qiziqish belgilaridan biri.
+    ref
+        .read(interactionTrackerProvider)
+        .recordCartAdd(product.id, storeType: product.storeType);
     final configuration = CartConfiguration(
       productId: product.id,
       variantId: variant?.id,
@@ -270,13 +314,21 @@ class CartController extends AsyncNotifier<CartState> {
 
   Future<void> decrement(CartItem item) => _changeExisting(item, -1);
 
-  Future<void> remove(CartItem item) => _setExistingQuantity(item, 0);
+  Future<void> remove(CartItem item) {
+    ref
+        .read(interactionTrackerProvider)
+        .recordAction(
+          'cart_remove',
+          props: {'product_id': item.product.id, 'store_type': storeType.wire},
+        );
+    return _setExistingQuantity(item, 0);
+  }
 
   /// Absolute quantity for the exact configuration, not an additional amount.
   /// Reuses debouncing, offline persistence, rollback and reconciliation.
   Future<bool> setQuantity(CartItem item, int quantity) {
     if (quantity < 1 ||
-        quantity > 999999 ||
+        quantity > maxCartLineQuantity ||
         !item.product.isPurchasable ||
         item.product.inReview ||
         _findByIdentity(
@@ -289,13 +341,24 @@ class CartController extends AsyncNotifier<CartState> {
     return _setExistingQuantity(item, quantity);
   }
 
-  Future<void> clear() => _mutate(CartMutationKeys.clear, _clear);
+  Future<void> clear() {
+    ref
+        .read(interactionTrackerProvider)
+        .recordAction('cart_clear', props: {'store_type': storeType.wire});
+    return _mutate(CartMutationKeys.clear, _clear);
+  }
 
   Future<bool> _clear(CartState current) async {
     final generation = _generation;
     final previous = current;
     state = AsyncData(
-      CartState(cart: CartData.empty(storeType.wire), busyKeys: {..._pending}),
+      CartState(
+        cart: CartData.empty(
+          storeType.wire,
+          maxWeightKg: previous.cart.maxWeightKg,
+        ),
+        busyKeys: {..._pending},
+      ),
     );
     try {
       await ref.read(offlineCartQueueProvider).submitClear(storeType.wire);
@@ -395,6 +458,20 @@ class CartController extends AsyncNotifier<CartState> {
     final identity = configuration.identity;
     final visible = _findByIdentity(current.cart.items, identity);
     var intent = _quantityIntents[identity];
+    // Server rad etishi aniq bo'lgan oshirish (999, ombor qoldig'i, go'sht
+    // og'irligi) yuborilmaydi. `mutationFailure` ATAYLAB qo'yilmaydi — u
+    // checkoutni to'sib qo'yardi; UI esa "+" ni oldindan o'chirib turadi.
+    // Kamaytirish chegaradan oshgan savatda ham har doim mumkin.
+    final currentQuantity = intent?.desiredQuantity ?? visible?.quantity ?? 0;
+    if (delta > 0 &&
+        currentQuantity + delta >
+            current.cart.maxQuantityFor(
+              product,
+              variant: variant,
+              line: visible,
+            )) {
+      return Future.value(false);
+    }
     if (intent == null) {
       final isLocal = visible?.id.startsWith(_localCartItemPrefix) ?? false;
       final localId =
@@ -424,7 +501,10 @@ class CartController extends AsyncNotifier<CartState> {
       _quantityIntents[identity] = intent;
     }
 
-    intent.desiredQuantity = (intent.desiredQuantity + delta).clamp(0, 999999);
+    intent.desiredQuantity = (intent.desiredQuantity + delta).clamp(
+      0,
+      maxCartLineQuantity,
+    );
     intent.revision++;
     final waiter = Completer<bool>();
     intent.waiters.add(waiter);

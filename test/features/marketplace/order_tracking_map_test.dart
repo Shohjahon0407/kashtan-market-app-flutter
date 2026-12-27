@@ -109,7 +109,7 @@ void main() {
     );
     await tester.pump();
     await tester.pump();
-    expect(find.textContaining("Xarita bo'yicha: 5 daqiqa"), findsOneWidget);
+    expect(find.textContaining('Xarita bo‘yicha: 5 daqiqa'), findsOneWidget);
     expect(find.byType(PolylineLayer), findsNothing);
 
     directions.requests[0].complete(
@@ -121,7 +121,7 @@ void main() {
       ),
     );
     await tester.pump();
-    expect(find.textContaining("Xarita bo'yicha: 5 daqiqa"), findsOneWidget);
+    expect(find.textContaining('Xarita bo‘yicha: 5 daqiqa'), findsOneWidget);
     expect(find.textContaining('55 daqiqa'), findsNothing);
 
     // Marker yangi nuqtaga silliq siljiydi (900 ms).

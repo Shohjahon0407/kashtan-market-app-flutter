@@ -7,18 +7,15 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../../core/localization/failure_l10n.dart';
 import '../../../../core/store_scope/store_type.dart';
 import '../../../../core/ui/theme/app_dimens.dart';
+import '../../../../core/ui/theme/ofiyat_theme.dart';
 import '../../../../generated/l10n/app_localizations.dart';
 import '../../../cart/data/cart_models.dart';
 import '../../../cart/domain/cart_controller.dart';
 import '../../../catalog/data/product_models.dart';
+import '../../../catalog/presentation/widgets/product_card.dart'
+    show retryCartLoad;
 import 'restaurant_menu_layout.dart';
 
-/// Kartaning o'ngidagi ixcham "+" tugmasi.
-///
-/// Oddiy taom bir bosishda savatga tushadi va tugma `− n +` ga aylanadi
-/// (narx yuqorida alohida qatorda — tugma uni siqib qo'ymaydi). Variant yoki
-/// majburiy qo'shimchasi bor taomda [onConfigure] (taom oynasi) ochiladi.
-/// Balandligini ota widget beradi.
 class RestaurantAddButton extends ConsumerWidget {
   const RestaurantAddButton({
     required this.dish,
@@ -40,12 +37,15 @@ class RestaurantAddButton extends ConsumerWidget {
         return (
           line: _simpleLine(value?.cart.items ?? const []),
           ready: value != null,
+          failed: value == null && async.hasError,
         );
       }),
     );
     final controller = ref.read(provider.notifier);
     final line = view.line;
-    if (line != null && !dish.requiresConfiguration) {
+    // O'lchamli taom: o'lcham oynada tanlanadi (stepper qaysi o'lcham ekani noaniq).
+    final configure = dish.requiresConfiguration || dish.hasSizes;
+    if (line != null && !configure) {
       return _Stepper(
         key: ValueKey('restaurant-stepper-${dish.id}'),
         quantity: line.quantity,
@@ -54,16 +54,35 @@ class RestaurantAddButton extends ConsumerWidget {
       );
     }
     final VoidCallback? onPressed = !view.ready
-        ? null
-        : dish.requiresConfiguration
+        ? view.failed
+              ? () => retryCartLoad(context, ref, StoreType.restaurant)
+              : null
+        : configure
         ? onConfigure
         : () => unawaited(_add(context, ref, controller));
-    return Align(
-      alignment: AlignmentDirectional.centerEnd,
-      child: _AddButton(
-        key: ValueKey('restaurant-add-${dish.id}'),
-        label: AppLocalizations.of(context).productAddShort,
-        onPressed: onPressed,
+    final l10n = AppLocalizations.of(context);
+    return FilledButton(
+      key: ValueKey('restaurant-add-${dish.id}'),
+      style: FilledButton.styleFrom(
+        backgroundColor: OfiyatTheme.soft,
+        foregroundColor: OfiyatTheme.pressed,
+        padding: const EdgeInsets.symmetric(horizontal: 6),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(13)),
+      ),
+      onPressed: onPressed,
+      child: FittedBox(
+        fit: BoxFit.scaleDown,
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(configure ? Icons.tune_rounded : Icons.add_rounded, size: 20),
+            const SizedBox(width: 4),
+            Text(
+              configure ? l10n.productChooseOptions : l10n.productAddShort,
+              style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w700),
+            ),
+          ],
+        ),
       ),
     );
   }
@@ -117,45 +136,6 @@ class RestaurantAddButton extends ConsumerWidget {
   }
 }
 
-class _AddButton extends StatelessWidget {
-  const _AddButton({required this.label, required this.onPressed, super.key});
-
-  final String label;
-  final VoidCallback? onPressed;
-
-  @override
-  Widget build(BuildContext context) {
-    final colors = Theme.of(context).colorScheme;
-    return SizedBox.square(
-      dimension: AppSizes.touchTarget,
-      child: IconButton(
-        onPressed: onPressed,
-        padding: EdgeInsets.zero,
-        tooltip: label,
-        icon: DecoratedBox(
-          decoration: BoxDecoration(
-            color: onPressed == null
-                ? colors.surfaceContainerHighest
-                : colors.primary,
-            borderRadius: BorderRadius.circular(AppRadius.sm),
-          ),
-          child: Padding(
-            padding: const EdgeInsets.all(8),
-            child: Icon(
-              Icons.add,
-              size: 20,
-              color: onPressed == null
-                  ? colors.onSurfaceVariant
-                  : colors.onPrimary,
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-/// Ixcham `− n +` kapsulasi, 48 dp bosish maydonlari bilan.
 class _Stepper extends StatelessWidget {
   const _Stepper({
     required this.quantity,
@@ -168,8 +148,8 @@ class _Stepper extends StatelessWidget {
   final VoidCallback onDecrement;
   final VoidCallback onIncrement;
 
-  static const _width = 120.0;
-  static const _pillHeight = 34.0;
+  static const _width = double.infinity;
+  static const _pillHeight = 44.0;
 
   @override
   Widget build(BuildContext context) {
@@ -191,7 +171,7 @@ class _Stepper extends StatelessWidget {
                 height: _pillHeight,
                 child: Ink(
                   decoration: ShapeDecoration(
-                    color: theme.colorScheme.surface,
+                    color: OfiyatTheme.soft,
                     shape: StadiumBorder(
                       side: BorderSide(
                         color: theme.colorScheme.primary.withValues(alpha: .35),

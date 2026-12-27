@@ -13,32 +13,36 @@ import '../../../core/store_scope/store_type.dart';
 import '../../../core/ui/theme/app_dimens.dart';
 import '../../../core/ui/theme/contrast.dart';
 import '../../../core/ui/widgets/marketplace_background.dart';
+import '../../../core/ui/widgets/ornament_loading.dart';
 import '../../../core/utils/debouncer.dart';
 import '../../../generated/l10n/app_localizations.dart';
-import '../../cart/data/cart_models.dart';
 import '../../cart/domain/cart_controller.dart';
+import '../../cart/presentation/widgets/meat_weight.dart';
+import '../../home/data/home_models.dart';
+import '../../home/domain/home_controller.dart';
+import '../../home/presentation/widgets/store_hours_line.dart';
 import '../../recommendations/domain/interaction_tracker.dart';
-import '../../recommendations/presentation/similar_products_rail.dart';
+import '../../recommendations/domain/personal_sections_provider.dart';
 import '../../store/data/store_models.dart';
 import '../../store/domain/store_landing_controller.dart';
 import '../../store/presentation/widgets/store_state_views.dart';
-import '../../store/presentation/widgets/store_switch_button.dart';
+import '../data/catalog_api.dart';
 import '../data/category_banners.dart';
 import '../data/product_models.dart';
 import '../domain/catalog_controller.dart';
-import '../domain/household_category_previews.dart';
-import 'widgets/catalog_loading_skeleton.dart';
 import 'widgets/category_product_banners.dart';
 import 'widgets/household_catalog_navigation.dart';
-import 'widgets/household_product_landing.dart';
+import 'widgets/household_filters.dart';
+import 'widgets/household_shelf.dart';
+import 'widgets/household_showcase.dart';
+import 'widgets/household_subcategory_chips.dart';
 import 'widgets/imageless_reveal.dart';
 import 'widgets/meat_product_card.dart';
 import 'widgets/product_card.dart';
 import 'widgets/product_image.dart';
-import 'widgets/product_rail.dart';
+import 'widgets/search_suggestion_chips.dart';
 import 'widgets/shashlik_cart_bar.dart';
 import 'widgets/shashlik_catalog.dart';
-import 'widgets/shashlik_charcoal_nudge.dart';
 
 class CatalogScreen extends ConsumerStatefulWidget {
   const CatalogScreen({
@@ -69,79 +73,45 @@ class _CatalogScreenState extends ConsumerState<CatalogScreen> {
   var _initialCategoryLoading = false;
   var _shashlikSection = ShashlikSection.kebabs;
 
-  /// Ko'mir tavsiyasi: har shashlik qo'shilganda "Ko'mir" qutisi tebranadi,
-  /// tepadagi bildirishnoma esa shu ekran davomida bir marta chiqadi.
-  var _charcoalNudge = 0;
-  var _charcoalBannerShown = false;
-  ShashlikCharcoalNudge? _charcoalBanner;
-  String? _householdCategoryId;
-
-  /// User ochib qaytgan mahsulotlar — grid'da shu mahsulot qatoridan keyin
-  /// "«X»ga o'xshashlar" qatori chiqadi (keyingi scrollda ko'proq shunga
-  /// o'xshash narsalar).
-  final List<ProductViewSignal> _inlineSimilar = [];
-  static const _maxInlineRails = 4;
-  static const _minItemsBetweenRails = 12;
-  static const _gridColumns = 2;
-
-  void _onProductViewed(ProductViewSignal? signal) {
-    if (signal == null || signal.storeType != widget.storeType) return;
-    if (_isPhotoCategoryLanding || _isMeatCatalog || _isShashlikCatalog) return;
-    final state = ref.read(catalogControllerProvider(widget.storeType)).value;
-    if (state == null || state.query.isNotEmpty) return;
-    final index = state.items.indexWhere((p) => p.id == signal.productId);
-    if (index < 0) return;
-    if (_inlineSimilar.any((s) => s.productId == signal.productId)) return;
-    final tooClose = _inlineSimilar.any((existing) {
-      final other = state.items.indexWhere((p) => p.id == existing.productId);
-      return other >= 0 && (other - index).abs() < _minItemsBetweenRails;
-    });
-    if (tooClose) return;
-    setState(() {
-      _inlineSimilar.add(signal);
-      while (_inlineSimilar.length > _maxInlineRails) {
-        _inlineSimilar.removeAt(0);
-      }
-    });
+  void _resetShashlikScroll() {
+    if (_scrollController.hasClients) _scrollController.jumpTo(0);
   }
 
-  /// Grid'ni o'xshashlar qatorlari bilan bo'laklarga ajratadi.
-  List<Widget> _gridWithInlineRails(List<ProductSummary> items) {
-    final breaks = <int, ProductViewSignal>{};
-    for (final signal in _inlineSimilar) {
-      final index = items.indexWhere((p) => p.id == signal.productId);
-      if (index < 0) continue;
-      // Shu mahsulot turgan qatorning oxiridan keyin.
-      final rowEnd = ((index ~/ _gridColumns) + 1) * _gridColumns;
-      if (rowEnd >= items.length) continue;
-      breaks[rowEnd] = signal;
-    }
-    final cuts = breaks.keys.toList()..sort();
-    final slivers = <Widget>[];
-    var start = 0;
-    for (final cut in [...cuts, items.length]) {
-      if (cut > start) {
-        slivers.add(_gridChunk(items, start, cut));
-      }
-      final signal = breaks[cut];
-      if (signal != null) {
-        slivers.add(
-          SliverPadding(
-            padding: const EdgeInsets.symmetric(horizontal: AppSpacing.screenH),
-            sliver: SliverToBoxAdapter(
-              child: SimilarProductsRail(
-                productId: signal.productId,
-                productName: signal.name,
-                storeType: widget.storeType,
-                imagesOnly: true,
-              ),
-            ),
-          ),
+  CatalogOptions _options = defaultCatalogOptions;
+
+  void _changeOptions(CatalogOptions options) {
+    if (options == _options) return;
+    _debouncer.cancel();
+    if (_scrollController.hasClients) _scrollController.jumpTo(0);
+    setState(() => _options = options);
+    ref
+        .read(catalogControllerProvider(widget.storeType).notifier)
+        .applyFilter(
+          categoryId: widget.initialCategoryId,
+          query: _searchController.text,
+          options: options,
         );
-      }
-      start = cut;
+  }
+
+  Widget _filters(AsyncValue<CatalogState> catalog) => SliverToBoxAdapter(
+    child: IgnorePointer(
+      ignoring: catalog.isLoading && catalog.value == null,
+      child: HouseholdFilters(options: _options, onChanged: _changeOptions),
+    ),
+  );
+
+  /// Do'kon sarlavhasi bosh sahifadagi kartochka nomi bilan bir xil
+  /// («Xozmak»): sarlavha — do'kon tanlash tugmasi, tanlov oynasida ham shu
+  /// nom turadi. Bosh sahifa yuklanmagan bo'lsa (havola) — eski nom.
+  String _hubStoreTitle(String fallback) {
+    final home = ref.exists(homeControllerProvider)
+        ? ref.watch(homeControllerProvider).value
+        : null;
+    for (final item in home?.storeHub ?? const <StoreHubItem>[]) {
+      final label = item.label.trim();
+      if (item.storeType == widget.storeType && label.isNotEmpty) return label;
     }
-    return slivers;
+    return fallback;
   }
 
   Widget _gridChunk(List<ProductSummary> items, int start, int end) =>
@@ -155,12 +125,14 @@ class _CatalogScreenState extends ConsumerState<CatalogScreen> {
         AppSpacing.screenH,
         0,
       ),
-      sliver: SliverLayoutBuilder(
-        builder: (context, constraints) => SliverGrid(
-          gridDelegate: ProductCard.browsingGrid(
+      // SliverLayoutBuilder yo'q: u har scroll kadrida butun grid'ni qayta
+      // qurardi. Kenglik delegate'ning getLayout'ida olinadi.
+      sliver: Builder(
+        builder: (context) => SliverGrid(
+          gridDelegate: ProductCard.browsingGridDelegate(
             context,
-            width: constraints.crossAxisExtent,
-            spacing: AppSpacing.sm,
+            spacing: _supportsPhotoCategoryLanding ? 12 : AppSpacing.sm,
+            marketplace: _supportsPhotoCategoryLanding,
             hasCategoryHeading:
                 _isHouseholdCategory &&
                 ref
@@ -168,6 +140,9 @@ class _CatalogScreenState extends ConsumerState<CatalogScreen> {
                         .value
                         ?.searchFallback ==
                     true,
+            // Kam qoldiqli mahsulot bor bo'lsa — butun ro'yxat bo'yicha,
+            // bo'laklar balandligi bir xil qolsin.
+            hasStockLine: items.any(ProductStockLeftLine.shows),
           ),
           delegate: SliverChildBuilderDelegate((context, index) {
             final product = items[start + index];
@@ -180,10 +155,21 @@ class _CatalogScreenState extends ConsumerState<CatalogScreen> {
                     true &&
                 product.category != null &&
                 product.category!.id != widget.initialCategoryId;
+            final searchText = _searchController.text.trim();
             final card = ProductCard(
               product: product,
               storeType: widget.storeType,
               browsingLayout: true,
+              marketplace: _supportsPhotoCategoryLanding,
+              track: ProductTrack(
+                source: searchText.isNotEmpty
+                    ? 'search'
+                    : widget.initialCategoryId != null
+                    ? 'category'
+                    : 'grid',
+                position: start + index,
+                query: searchText.isEmpty ? null : searchText,
+              ),
               onTap: otherCategory
                   ? () => context.push(
                       Routes.storeCategoryProducts(
@@ -204,7 +190,10 @@ class _CatalogScreenState extends ConsumerState<CatalogScreen> {
                     product.category!.name,
                     maxLines: 2,
                     overflow: TextOverflow.ellipsis,
-                    style: Theme.of(context).textTheme.labelSmall,
+                    // Grid balandligi shu o'lcham (12, 2 qator) bilan hisoblangan.
+                    style: Theme.of(
+                      context,
+                    ).textTheme.labelSmall?.copyWith(fontSize: 12),
                   ),
                 ),
                 Expanded(child: card),
@@ -226,12 +215,10 @@ class _CatalogScreenState extends ConsumerState<CatalogScreen> {
 
   bool get _isMeatCatalog =>
       widget.storeType == StoreType.meat &&
-      !widget.searchOnly &&
       (widget.initialCategoryId?.isEmpty ?? true);
 
   bool get _isShashlikCatalog =>
       widget.storeType == StoreType.shashlik &&
-      !widget.searchOnly &&
       (widget.initialCategoryId?.isEmpty ?? true);
 
   @override
@@ -270,53 +257,11 @@ class _CatalogScreenState extends ConsumerState<CatalogScreen> {
       ..dispose();
     _searchController.dispose();
     _debouncer.dispose();
-    _charcoalBanner?.remove();
     super.dispose();
   }
 
-  static int _kebabQuantity(CartData cart) => cart.items
-      .where((item) => isShashlikKebab(item.product))
-      .fold(0, (sum, item) => sum + item.quantity);
-
-  /// Shashlik qo'shildi, savatda ko'mir yo'q → ko'mirni tavsiya qilamiz:
-  /// odam marinadlangan go'sht oldimi, pishirish uchun ko'mir ham kerak.
-  void _maybeSuggestCharcoal(CartData? previous, CartData? next) {
-    if (!mounted || previous == null || next == null) return;
-    if (_kebabQuantity(next) <= _kebabQuantity(previous)) return;
-    if (next.items.any((item) => isShashlikCharcoal(item.product))) return;
-    final catalog = ref
-        .read(catalogControllerProvider(StoreType.shashlik))
-        .value;
-    if (catalog == null || !catalog.items.any(isShashlikCharcoal)) {
-      return;
-    }
-    setState(() => _charcoalNudge++);
-    if (_charcoalBannerShown) return;
-    _charcoalBannerShown = true;
-    _charcoalBanner = ShashlikCharcoalNudge.show(
-      context,
-      onAction: _openCharcoalSection,
-    );
-  }
-
-  void _openCharcoalSection() {
-    if (!mounted) return;
-    final route = ModalRoute.of(context);
-    if (route != null && !route.isCurrent) {
-      Navigator.of(context).popUntil((other) => other == route);
-    }
-    if (_shashlikSection == ShashlikSection.charcoal) return;
-    ref
-        .read(catalogControllerProvider(StoreType.shashlik).notifier)
-        .hideImageless();
-    setState(() => _shashlikSection = ShashlikSection.charcoal);
-  }
-
   void _onScroll() {
-    if (!mounted ||
-        !_scrollController.hasClients ||
-        _isPhotoCategoryLanding ||
-        _isShashlikCatalog) {
+    if (!mounted || !_scrollController.hasClients || _isShashlikCatalog) {
       return;
     }
     if (_scrollController.position.extentAfter < 500) {
@@ -340,17 +285,28 @@ class _CatalogScreenState extends ConsumerState<CatalogScreen> {
         child: child,
       );
 
-  Widget? _shashlikRevealPrompt(CatalogState value) =>
-      !value.imagelessRevealed &&
-          ShashlikCatalogGroups.fromProducts(
-            value.items,
-          ).hasImageless(_shashlikSection)
-      ? ImagelessRevealPrompt(onReveal: _revealImageless)
-      : null;
+  /// Guruhlash nomlarni normallashtirib saralaydi — har qurilishda (bitta
+  /// build'da 3 marta) qayta hisoblanmasin: ro'yxat o'zgargandagina.
+  List<ProductSummary>? _shashlikGroupsSource;
+  ShashlikCatalogGroups? _shashlikGroupsCache;
+
+  ShashlikCatalogGroups _shashlikGroups(List<ProductSummary> items) {
+    final cached = _shashlikGroupsCache;
+    if (cached != null && identical(_shashlikGroupsSource, items)) {
+      return cached;
+    }
+    _shashlikGroupsSource = items;
+    return _shashlikGroupsCache = ShashlikCatalogGroups.fromProducts(items);
+  }
 
   Future<void> _applyInitialCategory() async {
     try {
-      await ref.read(catalogControllerProvider(widget.storeType).future);
+      try {
+        await ref.read(catalogControllerProvider(widget.storeType).future);
+      } on Object {
+        // Xato ekranda ko'rsatiladi; "Qayta urinish" shu kategoriyani so'raydi.
+        return;
+      }
       if (!mounted) return;
       if (ref
                   .read(catalogControllerProvider(widget.storeType))
@@ -426,30 +382,42 @@ class _CatalogScreenState extends ConsumerState<CatalogScreen> {
   }
 
   void _selectHouseholdShortcut(String? id) {
-    setState(() => _householdCategoryId = id);
+    // Chip landing'ni bitta qatorga (6 ta oldindan ko'rinish) qisqartirardi —
+    // ekranning qolgani bo'sh turardi va to'liq ro'yxat uchun yana «Barchasi»ni
+    // bosish kerak edi. Endi kategoriya chipi uning to'liq ro'yxatini darhol
+    // ochadi; «Barchasi» chipi — landing'ning o'zi.
+    if (id != null) {
+      final categories =
+          ref.read(storeLandingProvider(widget.storeType)).value?.categories ??
+          const <ProductCategory>[];
+      for (final category in categories) {
+        if (category.id == id) {
+          _openPhotoCategory(category);
+          return;
+        }
+      }
+    }
+    _changeOptions(defaultCatalogOptions);
     if (_scrollController.hasClients) _scrollController.jumpTo(0);
   }
 
   @override
   Widget build(BuildContext context) {
-    ref.listen<ProductViewSignal?>(
-      lastProductViewProvider,
-      (_, next) => _onProductViewed(next),
-    );
-    if (_isShashlikCatalog) {
-      ref.listen(
-        cartControllerProvider(StoreType.shashlik),
-        (previous, next) =>
-            _maybeSuggestCharcoal(previous?.value?.cart, next.value?.cart),
-      );
-    }
     final l10n = AppLocalizations.of(context);
     final landing = ref.watch(storeLandingProvider(widget.storeType));
-    final cart = ref
-        .watch(cartControllerProvider(widget.storeType))
-        .value
-        ?.cart;
-    final cartQuantity = cart?.totalQuantity ?? 0;
+    // Faqat soni va jami: har +/- bosilganda butun katalog qayta qurilmasin
+    // (kartalar o'z miqdorini o'zi kuzatadi).
+    final (cartQuantity, cartSubtotal) = ref.watch(
+      cartControllerProvider(widget.storeType).select(
+        (cart) => (
+          (_isShashlikCatalog || _isMeatCatalog
+                  ? cart.value?.cart.items.length
+                  : cart.value?.cart.totalQuantity) ??
+              0,
+          cart.value?.cart.subtotal ?? '0',
+        ),
+      ),
+    );
 
     if (_isPhotoCategoryLanding) {
       return _buildPhotoCategoryLanding(
@@ -457,7 +425,7 @@ class _CatalogScreenState extends ConsumerState<CatalogScreen> {
         l10n: l10n,
         landing: landing,
         cartQuantity: cartQuantity,
-        cartSubtotal: cart?.subtotal ?? '0',
+        cartSubtotal: cartSubtotal,
       );
     }
 
@@ -479,7 +447,7 @@ class _CatalogScreenState extends ConsumerState<CatalogScreen> {
         l10n: l10n,
         catalog: catalog,
         cartQuantity: cartQuantity,
-        cartSubtotal: cart?.subtotal ?? '0',
+        cartSubtotal: cartSubtotal,
       );
     }
     if (_isShashlikCatalog) {
@@ -488,12 +456,13 @@ class _CatalogScreenState extends ConsumerState<CatalogScreen> {
         l10n: l10n,
         catalog: catalog,
         cartQuantity: cartQuantity,
-        cartSubtotal: cart?.subtotal ?? '0',
+        cartSubtotal: cartSubtotal,
       );
     }
     final isSearching = _searchController.text.trim().isNotEmpty;
     final showSearchField = !_supportsPhotoCategoryLanding || widget.searchOnly;
-    if (catalog.value?.canAutoLoadMore ?? false) {
+    // Faqat tayyor ro'yxatda: loading paytida `value` eski filtrniki.
+    if (catalog is AsyncData<CatalogState> && catalog.value.canAutoLoadMore) {
       WidgetsBinding.instance.addPostFrameCallback((_) => _onScroll());
     }
 
@@ -512,9 +481,6 @@ class _CatalogScreenState extends ConsumerState<CatalogScreen> {
               if (_isHouseholdCategory) {
                 ref.invalidate(
                   categoryBannersProvider(widget.initialCategoryId!),
-                );
-                ref.invalidate(
-                  categoryRecommendationsProvider(widget.initialCategoryId!),
                 );
               }
               await ref
@@ -537,17 +503,28 @@ class _CatalogScreenState extends ConsumerState<CatalogScreen> {
                     onPressed: _goBack,
                     icon: const Icon(Icons.arrow_back),
                   ),
-                  title: Text(
-                    _catalogTitle(
-                      l10n,
-                      widget.storeType,
-                      landing.value,
-                      categoryId: widget.initialCategoryId,
-                      searchOnly: widget.searchOnly,
-                    ),
-                  ),
+                  title: switch (_catalogTitle(
+                    l10n,
+                    widget.storeType,
+                    landing.value,
+                    categoryId: widget.initialCategoryId,
+                    searchOnly: widget.searchOnly,
+                  )) {
+                    // Do'kon tanlash faqat do'konning asosiy ekranida.
+                    final title
+                        when widget.initialCategoryId == null &&
+                            !widget.searchOnly =>
+                      StoreTitleWithHours(
+                        storeType: widget.storeType,
+                        title: Text(
+                          _hubStoreTitle(title),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                      ),
+                    final title => Text(title),
+                  },
                   actions: [
-                    StoreSwitchButton(storeType: widget.storeType),
                     if (_supportsPhotoCategoryLanding &&
                         !widget.searchOnly &&
                         !_isHouseholdCategory)
@@ -624,6 +601,8 @@ class _CatalogScreenState extends ConsumerState<CatalogScreen> {
                       : null,
                 ),
                 if (_isHouseholdCategory) ...[
+                  if (!isSearching)
+                    SliverToBoxAdapter(child: _subcategoryChips(landing.value)),
                   SliverToBoxAdapter(
                     key: const ValueKey('category-banner-slot'),
                     child: isSearching
@@ -659,8 +638,6 @@ class _CatalogScreenState extends ConsumerState<CatalogScreen> {
                       ),
                     ),
                   ),
-                  if (!isSearching)
-                    SliverToBoxAdapter(child: _categoryRecommendationSection()),
                   SliverToBoxAdapter(
                     child: Padding(
                       padding: const EdgeInsets.symmetric(
@@ -678,6 +655,28 @@ class _CatalogScreenState extends ConsumerState<CatalogScreen> {
                     ),
                   ),
                 ],
+                if (widget.searchOnly &&
+                    widget.storeType == StoreType.household &&
+                    !isSearching)
+                  SliverToBoxAdapter(
+                    child: SearchSuggestionChips(
+                      storeType: widget.storeType,
+                      onQuery: (query) {
+                        _searchController.text = query;
+                        setState(() {});
+                        _submitSearch(query);
+                      },
+                      onCollection: (id, title) => context.push(
+                        Routes.storeCollectionProducts(
+                          widget.storeType.wire,
+                          id,
+                          title: title,
+                        ),
+                      ),
+                    ),
+                  ),
+                if (_supportsPhotoCategoryLanding && !_initialCategoryLoading)
+                  _filters(catalog),
                 if (!isSearching && !_supportsPhotoCategoryLanding)
                   ..._landingSlivers(context, landing),
                 ..._catalogSlivers(context, catalog, isSearching: isSearching),
@@ -696,7 +695,7 @@ class _CatalogScreenState extends ConsumerState<CatalogScreen> {
                 key: const ValueKey('catalog-mini-cart'),
                 storeType: widget.storeType,
                 quantity: cartQuantity,
-                subtotal: cart?.subtotal ?? '0',
+                subtotal: cartSubtotal,
                 onTap: () =>
                     goToStoreTab(context, widget.storeType, StoreTab.cart),
               ),
@@ -721,9 +720,15 @@ class _CatalogScreenState extends ConsumerState<CatalogScreen> {
           onPressed: _goBack,
           icon: const Icon(Icons.arrow_back),
         ),
-        title: Text(l10n.storeMeat),
+        title: StoreTitleWithHours(
+          storeType: StoreType.meat,
+          title: Text(
+            l10n.meatShop,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+          ),
+        ),
         actions: [
-          StoreSwitchButton(storeType: widget.storeType),
           IconButton(
             key: const ValueKey('catalog-cart-button'),
             tooltip: l10n.navCart,
@@ -737,79 +742,57 @@ class _CatalogScreenState extends ConsumerState<CatalogScreen> {
           ),
         ],
       ),
-      body: _revealBoundary(
-        catalog.value,
-        RefreshIndicator(
-          onRefresh: () => ref
-              .read(catalogControllerProvider(StoreType.meat).notifier)
-              .refresh(),
-          child: switch (catalog) {
-            AsyncData(:final value) when value.items.isNotEmpty =>
-              MeatCatalogList(
-                products: value.visibleItems,
-                controller: _scrollController,
-                footer: Column(
-                  children: [
-                    if (value.canRevealImageless)
-                      ImagelessRevealPrompt(onReveal: _revealImageless),
-                    if (value.isLoadingMore) const LinearProgressIndicator(),
-                    if (value.canAutoLoadMore || value.loadMoreFailure != null)
-                      TextButton(
-                        onPressed: value.isLoadingMore
-                            ? null
-                            : () => ref
-                                  .read(
-                                    catalogControllerProvider(
-                                      StoreType.meat,
-                                    ).notifier,
-                                  )
-                                  .loadMore(),
-                        child: Text(
-                          value.loadMoreFailure != null
-                              ? l10n.commonRetry
-                              : l10n.ordersLoadMore,
-                        ),
-                      ),
-                  ],
+      body: RefreshIndicator(
+        onRefresh: () => ref
+            .read(catalogControllerProvider(StoreType.meat).notifier)
+            .refresh(),
+        child: switch (catalog) {
+          AsyncData(:final value) when value.items.isNotEmpty =>
+            MeatCatalogList(
+              products: value.items,
+              controller: _scrollController,
+              search: _searchController,
+              autoFocus: widget.searchOnly,
+            ),
+          AsyncData() => CustomScrollView(
+            physics: const AlwaysScrollableScrollPhysics(),
+            slivers: [
+              SliverFillRemaining(
+                hasScrollBody: false,
+                child: StoreEmptyView(
+                  icon: Icons.inventory_2_outlined,
+                  title: l10n.catalogEmpty,
                 ),
               ),
-            AsyncData() => CustomScrollView(
-              physics: const AlwaysScrollableScrollPhysics(),
-              slivers: [
-                SliverFillRemaining(
-                  hasScrollBody: false,
-                  child: StoreEmptyView(
-                    icon: Icons.inventory_2_outlined,
-                    title: l10n.catalogEmpty,
-                  ),
+            ],
+          ),
+          AsyncError(:final error) => CustomScrollView(
+            physics: const AlwaysScrollableScrollPhysics(),
+            slivers: [
+              SliverFillRemaining(
+                hasScrollBody: false,
+                child: StoreErrorView(
+                  message: error is ApiFailure
+                      ? error.localize(l10n)
+                      : l10n.errorUnknown,
+                  onRetry: () => ref
+                      .read(catalogControllerProvider(StoreType.meat).notifier)
+                      .refresh(),
                 ),
-              ],
-            ),
-            AsyncError(:final error) => CustomScrollView(
-              physics: const AlwaysScrollableScrollPhysics(),
-              slivers: [
-                SliverFillRemaining(
-                  hasScrollBody: false,
-                  child: StoreErrorView(
-                    message: error is ApiFailure
-                        ? error.localize(l10n)
-                        : l10n.errorUnknown,
-                    onRetry: () => ref
-                        .read(
-                          catalogControllerProvider(StoreType.meat).notifier,
-                        )
-                        .refresh(),
-                  ),
-                ),
-              ],
-            ),
-            _ => const MeatCatalogSkeleton(),
-          },
-        ),
-      ).withMarketplaceBackground(storeType: widget.storeType),
+              ),
+            ],
+          ),
+          _ => const OrnamentLoading(),
+        },
+      ),
       bottomNavigationBar: ShashlikCartBar(
         storeType: widget.storeType,
         quantity: cartQuantity,
+        quantityLabel: ref.watch(
+          cartControllerProvider(
+            StoreType.meat,
+          ).select((s) => meatCartSummary(l10n, s.value?.cart)),
+        ),
         subtotal: cartSubtotal,
         onTap: () => goToStoreTab(context, StoreType.meat, StoreTab.cart),
       ),
@@ -833,9 +816,15 @@ class _CatalogScreenState extends ConsumerState<CatalogScreen> {
           onPressed: _goBack,
           icon: const Icon(Icons.arrow_back),
         ),
-        title: Text(l10n.storeShashlik),
+        title: StoreTitleWithHours(
+          storeType: StoreType.shashlik,
+          title: Text(
+            _hubStoreTitle(l10n.storeShashlik),
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+          ),
+        ),
         actions: [
-          StoreSwitchButton(storeType: widget.storeType),
           IconButton(
             key: const ValueKey('catalog-cart-button'),
             tooltip: l10n.navCart,
@@ -851,83 +840,127 @@ class _CatalogScreenState extends ConsumerState<CatalogScreen> {
       ),
       body: Column(
         children: [
-          ShashlikSectionSelector(
-            selected: _shashlikSection,
-            charcoalNudge: _charcoalNudge,
-            onSelected: (value) {
-              if (value != _shashlikSection) {
-                ref
-                    .read(
-                      catalogControllerProvider(StoreType.shashlik).notifier,
-                    )
-                    .hideImageless();
-                setState(() => _shashlikSection = value);
-              }
-            },
-          ),
-          Expanded(
-            child: _revealBoundary(
-              catalog.value,
-              RefreshIndicator(
-                onRefresh: () => ref
-                    .read(
-                      catalogControllerProvider(StoreType.shashlik).notifier,
-                    )
-                    .refresh(),
-                child: switch (catalog) {
-                  AsyncData(:final value) when value.items.isNotEmpty =>
-                    ShashlikCatalogList(
-                      groups: ShashlikCatalogGroups.fromProducts(value.items),
-                      section: _shashlikSection,
-                      includeImageless: value.imagelessRevealed,
-                      controller: _scrollController,
-                      footer: _shashlikRevealPrompt(value),
-                    ),
-                  AsyncData() => CustomScrollView(
-                    physics: const AlwaysScrollableScrollPhysics(),
-                    slivers: [
-                      SliverFillRemaining(
-                        hasScrollBody: false,
-                        child: StoreEmptyView(
-                          icon: Icons.inventory_2_outlined,
-                          title: l10n.catalogEmpty,
-                        ),
-                      ),
-                    ],
+          if (_searchController.text.isEmpty &&
+              MediaQuery.sizeOf(context).height > 520)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 0, 16, 10),
+              child: Align(
+                alignment: Alignment.centerLeft,
+                child: Text(
+                  l10n.shashlikSubtitle,
+                  style: TextStyle(
+                    color: Theme.of(context).colorScheme.onSurfaceVariant,
+                    fontSize: 13,
                   ),
-                  AsyncError(:final error) => CustomScrollView(
-                    physics: const AlwaysScrollableScrollPhysics(),
-                    slivers: [
-                      SliverFillRemaining(
-                        hasScrollBody: false,
-                        child: StoreErrorView(
-                          message: error is ApiFailure
-                              ? error.localize(l10n)
-                              : l10n.errorUnknown,
-                          onRetry: () => ref
-                              .read(
-                                catalogControllerProvider(
-                                  StoreType.shashlik,
-                                ).notifier,
-                              )
-                              .refresh(),
-                        ),
-                      ),
-                    ],
-                  ),
-                  _ => const CatalogRowsSkeleton(),
-                },
+                ),
               ),
-              enabled:
-                  catalog.value != null &&
-                  _shashlikRevealPrompt(catalog.value!) != null,
+            ),
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 12),
+            child: TextField(
+              key: const ValueKey('shashlik-search'),
+              autofocus: widget.searchOnly,
+              controller: _searchController,
+              onChanged: (_) {
+                _resetShashlikScroll();
+                setState(() {});
+              },
+              textInputAction: TextInputAction.search,
+              decoration: InputDecoration(
+                hintText: l10n.shashlikSearchHint,
+                hintMaxLines: 1,
+                prefixIcon: const Icon(Icons.search_rounded),
+                filled: true,
+                fillColor: const Color(0xffF6F6F8),
+                isDense: true,
+                enabledBorder: OutlineInputBorder(
+                  borderSide: BorderSide.none,
+                  borderRadius: BorderRadius.circular(16),
+                ),
+                suffixIcon: _searchController.text.isEmpty
+                    ? null
+                    : IconButton(
+                        tooltip: l10n.commonClose,
+                        icon: const Icon(Icons.close),
+                        onPressed: () {
+                          _resetShashlikScroll();
+                          setState(_searchController.clear);
+                          FocusScope.of(context).unfocus();
+                        },
+                      ),
+              ),
+            ),
+          ),
+          if (_searchController.text.trim().isEmpty &&
+              MediaQuery.viewInsetsOf(context).bottom == 0)
+            ShashlikSectionSelector(
+              selected: _shashlikSection,
+              onSelected: (value) {
+                _resetShashlikScroll();
+                setState(() => _shashlikSection = value);
+              },
+            )
+          else
+            const SizedBox(height: 8),
+          Expanded(
+            child: RefreshIndicator(
+              onRefresh: () => ref
+                  .read(catalogControllerProvider(StoreType.shashlik).notifier)
+                  .refresh(),
+              child: switch (catalog) {
+                AsyncData(:final value) when value.items.isNotEmpty =>
+                  ShashlikCatalogList(
+                    groups: _shashlikGroups(value.items),
+                    section: _shashlikSection,
+                    query: _searchController.text,
+                    controller: _scrollController,
+                  ),
+                AsyncData() => CustomScrollView(
+                  physics: const AlwaysScrollableScrollPhysics(),
+                  slivers: [
+                    SliverFillRemaining(
+                      hasScrollBody: false,
+                      child: StoreEmptyView(
+                        icon: Icons.inventory_2_outlined,
+                        title: l10n.catalogEmpty,
+                      ),
+                    ),
+                  ],
+                ),
+                AsyncError(:final error) => CustomScrollView(
+                  physics: const AlwaysScrollableScrollPhysics(),
+                  slivers: [
+                    SliverFillRemaining(
+                      hasScrollBody: false,
+                      child: StoreErrorView(
+                        message: error is ApiFailure
+                            ? error.localize(l10n)
+                            : l10n.errorUnknown,
+                        onRetry: () => ref
+                            .read(
+                              catalogControllerProvider(
+                                StoreType.shashlik,
+                              ).notifier,
+                            )
+                            .refresh(),
+                      ),
+                    ),
+                  ],
+                ),
+                _ => const OrnamentLoading(),
+              },
             ),
           ),
         ],
-      ).withMarketplaceBackground(storeType: widget.storeType),
+      ),
       bottomNavigationBar: ShashlikCartBar(
         storeType: widget.storeType,
         quantity: cartQuantity,
+        quantityLabel: ref.watch(
+          cartControllerProvider(
+            StoreType.shashlik,
+          ).select((s) => shashlikCartSummary(l10n, s.value?.cart)),
+        ),
         subtotal: cartSubtotal,
         onTap: () => goToStoreTab(context, StoreType.shashlik, StoreTab.cart),
       ),
@@ -942,106 +975,127 @@ class _CatalogScreenState extends ConsumerState<CatalogScreen> {
     required String cartSubtotal,
   }) {
     final title = landing.value?.header.label.trim();
+    final catalog = ref.watch(catalogControllerProvider(widget.storeType));
     return ScaffoldMessenger(
       child: Scaffold(
         backgroundColor: Colors.white,
-        body: RefreshIndicator(
-          onRefresh: () async {
-            ref.invalidate(storeLandingProvider(widget.storeType));
-            if (widget.storeType == StoreType.household) {
-              ref.invalidate(householdCategoryPreviewsProvider);
-            }
-            await ref.read(storeLandingProvider(widget.storeType).future);
-          },
-          child: CustomScrollView(
-            key: PageStorageKey('catalog-${widget.storeType.wire}-categories'),
-            controller: _scrollController,
-            physics: const AlwaysScrollableScrollPhysics(),
-            slivers: [
-              SliverAppBar(
-                pinned: true,
-                backgroundColor: Colors.white,
-                surfaceTintColor: Colors.transparent,
-                leading: IconButton(
-                  tooltip: MaterialLocalizations.of(context).backButtonTooltip,
-                  onPressed: _goBack,
-                  icon: const Icon(Icons.arrow_back),
-                ),
-                title: Text(
-                  title == null || title.isEmpty
-                      ? _storeName(l10n, widget.storeType)
-                      : title,
-                ),
-                actions: [
-                  StoreSwitchButton(storeType: widget.storeType),
-                  IconButton(
-                    key: const ValueKey('catalog-cart-button'),
-                    tooltip: l10n.navCart,
-                    onPressed: () =>
-                        goToStoreTab(context, widget.storeType, StoreTab.cart),
-                    icon: Badge(
-                      isLabelVisible: cartQuantity > 0,
-                      label: Text(cartQuantity > 99 ? '99+' : '$cartQuantity'),
-                      child: const Icon(Icons.shopping_bag_outlined),
-                    ),
-                  ),
-                ],
-                bottom: widget.storeType == StoreType.household
-                    ? PreferredSize(
-                        preferredSize: Size.fromHeight(
-                          HouseholdCatalogNavigation.height(context),
-                        ),
-                        child: HouseholdCatalogNavigation(
-                          categories: landing.value?.categories ?? const [],
-                          selectedId: _householdCategoryId,
-                          onSearch: _openCategorySearch,
-                          onCategories: () =>
-                              context.push(Routes.householdCategories),
-                          onSelected: _selectHouseholdShortcut,
-                        ),
-                      )
-                    : null,
+        body: _revealBoundary(
+          catalog.value,
+          RefreshIndicator(
+            onRefresh: () async {
+              ref.invalidate(storeLandingProvider(widget.storeType));
+              ref.invalidate(personalSectionsProvider(widget.storeType));
+              await ref
+                  .read(catalogControllerProvider(widget.storeType).notifier)
+                  .refresh();
+            },
+            child: CustomScrollView(
+              key: PageStorageKey(
+                'catalog-${widget.storeType.wire}-categories',
               ),
-              if (widget.storeType == StoreType.household &&
-                  HouseholdCatalogNavigation.compact(context))
-                SliverToBoxAdapter(
-                  child: HouseholdCategoryShortcuts(
-                    categories: landing.value?.categories ?? const [],
-                    selectedId: _householdCategoryId,
-                    onSelected: _selectHouseholdShortcut,
+              controller: _scrollController,
+              physics: const AlwaysScrollableScrollPhysics(),
+              slivers: [
+                SliverAppBar(
+                  pinned: true,
+                  floating: true,
+                  centerTitle: false,
+                  titleSpacing: 0,
+                  titleTextStyle: Theme.of(
+                    context,
+                  ).textTheme.titleLarge?.copyWith(fontWeight: FontWeight.w800),
+                  backgroundColor: Colors.white,
+                  surfaceTintColor: Colors.transparent,
+                  leading: IconButton(
+                    tooltip: MaterialLocalizations.of(
+                      context,
+                    ).backButtonTooltip,
+                    onPressed: _goBack,
+                    icon: const Icon(Icons.arrow_back),
                   ),
-                ),
-              ...switch (landing) {
-                AsyncData(:final value) => [
-                  HouseholdProductLandingSliver(
-                    categories: value.categories,
-                    onCategoryTap: _openPhotoCategory,
-                    selectedCategoryId:
-                        value.categories.any(
-                          (c) => c.id == _householdCategoryId,
-                        )
-                        ? _householdCategoryId
-                        : null,
+                  title: Text(
+                    _hubStoreTitle(
+                      title == null || title.isEmpty
+                          ? _storeName(l10n, widget.storeType)
+                          : title,
+                    ),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
                   ),
-                ],
-                AsyncError(:final error) => [
-                  SliverFillRemaining(
-                    hasScrollBody: false,
-                    child: StoreErrorView(
-                      message: error is ApiFailure
-                          ? error.localize(l10n)
-                          : l10n.errorUnknown,
-                      onRetry: () => ref.invalidate(
-                        storeLandingProvider(widget.storeType),
+                  actions: [
+                    IconButton(
+                      key: const ValueKey('catalog-cart-button'),
+                      tooltip: l10n.navCart,
+                      onPressed: () => goToStoreTab(
+                        context,
+                        widget.storeType,
+                        StoreTab.cart,
+                      ),
+                      icon: Badge(
+                        isLabelVisible: cartQuantity > 0,
+                        label: Text(
+                          cartQuantity > 99 ? '99+' : '$cartQuantity',
+                        ),
+                        child: const Icon(Icons.shopping_bag_outlined),
                       ),
                     ),
+                  ],
+                  bottom: PreferredSize(
+                    preferredSize: Size.fromHeight(
+                      HouseholdCatalogNavigation.searchHeight(context),
+                    ),
+                    child: HouseholdCatalogNavigation(
+                      searchOnly: true,
+                      categories: const [],
+                      selectedId: null,
+                      onSearch: _openCategorySearch,
+                      onCategories: () =>
+                          context.push(Routes.householdCategories),
+                      onSelected: _selectHouseholdShortcut,
+                    ),
                   ),
+                ),
+                if (landing.value case final data?) ...[
+                  if (_options == defaultCatalogOptions)
+                    SliverToBoxAdapter(
+                      child: HouseholdShowcase(
+                        landing: data,
+                        onCategory: _selectHouseholdShortcut,
+                        onProduct: (id) {
+                          _trackBanner('showcase', productId: id);
+                          openStoreProduct(context, StoreType.household, id);
+                        },
+                      ),
+                    ),
+                  if (data.categories.isNotEmpty)
+                    SliverToBoxAdapter(
+                      child: HouseholdCategoryShortcuts(
+                        categories: data.categories,
+                        selectedId: null,
+                        onSelected: _selectHouseholdShortcut,
+                      ),
+                    ),
                 ],
-                _ => [const HouseholdProductLandingSkeleton()],
-              },
-            ],
-          ),
-        ).withMarketplaceBackground(storeType: widget.storeType),
+                _filters(catalog),
+                ..._catalogSlivers(
+                  context,
+                  catalog,
+                  isSearching: false,
+                  sections: mergeStoreSections(
+                    ref
+                            .watch(personalSectionsProvider(widget.storeType))
+                            .value ??
+                        const [],
+                    landing.value?.sections ?? const [],
+                  ),
+                ),
+                const SliverToBoxAdapter(
+                  child: SizedBox(height: AppSpacing.xxl),
+                ),
+              ],
+            ),
+          ).withMarketplaceBackground(storeType: widget.storeType),
+        ),
         bottomNavigationBar: ShashlikCartBar(
           key: ValueKey('${widget.storeType.wire}-cart-bar'),
           storeType: widget.storeType,
@@ -1059,21 +1113,28 @@ class _CatalogScreenState extends ConsumerState<CatalogScreen> {
   ) {
     final data = landing.value;
     if (data == null) {
-      if (landing.isLoading) {
-        return const [CatalogLandingSkeletonSliver()];
-      }
+      return const [];
+    }
+    final catalogState = ref
+        .watch(catalogControllerProvider(widget.storeType))
+        .value;
+    // Do'kon butunlay bo'sh: banner va kategoriyalar bo'sh holatni
+    // to'smasin. Tanlangan bo'sh kategoriyada chiplar qoladi (qaytish uchun).
+    if (catalogState != null &&
+        catalogState.items.isEmpty &&
+        catalogState.categoryId == null &&
+        catalogState.query.isEmpty) {
       return const [];
     }
 
     final visibleCategories = data.categories;
     final heroBanner = data.banners.isEmpty ? null : data.banners.first;
+    // Faqat matnli hero AppBar sarlavhasini takrorlardi — rasm yoki
+    // banner bo'lsagina ko'rsatiladi.
     final showHero =
         widget.storeType != StoreType.meat &&
         (heroBanner != null ||
-            (data.header.showHeader &&
-                (data.header.label.isNotEmpty ||
-                    data.header.subtitle.isNotEmpty ||
-                    data.header.imageUrl != null)));
+            (data.header.showHeader && data.header.imageUrl != null));
     return [
       if (showHero)
         SliverPadding(
@@ -1095,10 +1156,7 @@ class _CatalogScreenState extends ConsumerState<CatalogScreen> {
         SliverToBoxAdapter(
           child: _CategoryRail(
             categories: visibleCategories,
-            selectedId: ref
-                .watch(catalogControllerProvider(widget.storeType))
-                .value
-                ?.categoryId,
+            selectedId: catalogState?.categoryId,
             onSelected: _selectCategory,
           ),
         ),
@@ -1125,45 +1183,107 @@ class _CatalogScreenState extends ConsumerState<CatalogScreen> {
     );
   }
 
-  Widget _categoryRecommendationSection() {
-    final items =
-        ref
-            .watch(categoryRecommendationsProvider(widget.initialCategoryId!))
-            .value ??
-        [];
-    if (items.isEmpty) return const SizedBox.shrink();
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
-      child: ProductRail(
-        title: AppLocalizations.of(context).categoryRecommendationsTitle,
-        products: items,
-        storeType: StoreType.household,
-        keyPrefix: 'category-recommendation',
-        visibleCards: MediaQuery.textScalerOf(context).scale(1) > 1.3
-            ? 1.5
-            : 2.6,
-        cardHeight: 240 + (MediaQuery.textScalerOf(context).scale(1) - 1) * 90,
-        storageKey: PageStorageKey(
-          'category-recommendations-${widget.initialCategoryId}',
-        ),
+  /// Asosiy bo'lim ichidagi ichki kategoriyalar (masalan «Asboblar» →
+  /// «Otvyortkalar»). Tanlov shu ekranni almashtiradi — orqaga bosilganda
+  /// do'kon sahifasiga qaytiladi, kategoriyalar ustma-ust yig'ilmaydi.
+  Widget _subcategoryChips(StoreLandingData? landing) {
+    final selected = widget.initialCategoryId;
+    final root = householdCategoryRoot(
+      landing?.categories ?? const [],
+      selected,
+    );
+    if (root == null || selected == null) return const SizedBox.shrink();
+    return HouseholdSubcategoryChips(
+      root: root,
+      selectedId: selected,
+      onSelect: (id) => context.pushReplacement(
+        Routes.storeCategoryProducts(widget.storeType.wire, id),
       ),
     );
+  }
+
+  List<Widget> _householdFeed(
+    BuildContext context,
+    List<ProductSummary> items,
+    List<ProductSection> sections, {
+    bool hasMore = false,
+  }) {
+    final shelves = HouseholdShelf.collections(
+      AppLocalizations.of(context),
+      sections,
+      items,
+    );
+    if (shelves.isEmpty) return [_gridChunk(items, 0, items.length)];
+    final shelfIds = {
+      for (final shelf in shelves)
+        for (final product in shelf.products) product.id,
+    };
+    final grid = items.where((p) => !shelfIds.contains(p.id)).toList();
+    final columns = ProductCard.marketplaceColumns(
+      MediaQuery.sizeOf(context).width - 2 * AppSpacing.screenH,
+      12,
+    );
+    final slivers = <Widget>[];
+    var start = 0;
+    for (var i = 0; i < shelves.length; i++) {
+      final want = columns * (i == 0 ? 2 : 3);
+      final end = (start + want).clamp(start, grid.length);
+      // Bo'limlar ko'p bo'lsa (server vitrinasi): ro'yxat hali yuklanayotganda
+      // qolganlari oxirida ustma-ust chiqmasin — keyingi sahifa kelganda
+      // o'z joyiga, mahsulotlar orasiga tushadi.
+      if (i >= HouseholdShelf.legacyLimit && hasMore && end - start < want) {
+        break;
+      }
+      if (end > start) slivers.add(_gridChunk(grid, start, end));
+      final shelf = shelves[i];
+      final collectionId = shelf.collectionId;
+      slivers.add(
+        SliverToBoxAdapter(
+          child: HouseholdShelf(
+            section: shelf,
+            index: i,
+            onSeeAll: collectionId == null
+                ? null
+                : () => context.push(
+                    Routes.storeCollectionProducts(
+                      widget.storeType.wire,
+                      collectionId,
+                      title: shelf.title,
+                    ),
+                  ),
+          ),
+        ),
+      );
+      start = end;
+    }
+    if (start < grid.length) slivers.add(_gridChunk(grid, start, grid.length));
+    return slivers;
   }
 
   List<Widget> _catalogSlivers(
     BuildContext context,
     AsyncValue<CatalogState> catalog, {
     required bool isSearching,
+    List<ProductSection> sections = const [],
   }) {
     final l10n = AppLocalizations.of(context);
+    final visibleItems =
+        catalog.value?.visibleItems ?? const <ProductSummary>[];
     return switch (catalog) {
       AsyncData(:final value) when value.items.isEmpty => [
         SliverFillRemaining(
           hasScrollBody: false,
           child: StoreEmptyView(
             icon: Icons.inventory_2_outlined,
-            title: isSearching ? l10n.searchEmpty : l10n.catalogEmpty,
-            action: isSearching
+            title: isSearching || _options != defaultCatalogOptions
+                ? l10n.searchEmpty
+                : l10n.catalogEmpty,
+            action: _options != defaultCatalogOptions
+                ? FilledButton.tonal(
+                    onPressed: () => _changeOptions(defaultCatalogOptions),
+                    child: Text(l10n.catalogReset),
+                  )
+                : isSearching
                 ? FilledButton.tonalIcon(
                     onPressed: () => pushAuthenticated(
                       context,
@@ -1193,15 +1313,41 @@ class _CatalogScreenState extends ConsumerState<CatalogScreen> {
               ),
             ),
           ),
-        if (value.query.isEmpty)
-          ..._gridWithInlineRails(value.visibleItems)
-        else
-          _gridChunk(value.items, 0, value.items.length),
+        if (_isPhotoCategoryLanding &&
+            _options == defaultCatalogOptions &&
+            value.query.isEmpty)
+          ..._householdFeed(
+            context,
+            visibleItems,
+            sections,
+            hasMore: value.canAutoLoadMore,
+          )
+        else if (visibleItems.isNotEmpty)
+          _gridChunk(visibleItems, 0, visibleItems.length),
+        if (value.canRevealUnavailable)
+          SliverToBoxAdapter(
+            child: Padding(
+              padding: const EdgeInsets.all(AppSpacing.md),
+              child: Center(
+                child: OutlinedButton(
+                  onPressed: () => ref
+                      .read(
+                        catalogControllerProvider(widget.storeType).notifier,
+                      )
+                      .revealUnavailable(),
+                  child: Text(
+                    l10n.catalogUnavailableShow,
+                    textAlign: TextAlign.center,
+                  ),
+                ),
+              ),
+            ),
+          ),
         if (value.canRevealImageless)
           SliverToBoxAdapter(
             child: ImagelessRevealPrompt(onReveal: _revealImageless),
           ),
-        if (value.isLoadingMore) const CatalogGridSkeletonSliver(itemCount: 2),
+        if (value.isLoadingMore) const OrnamentLoadingSliver(compact: true),
         if (value.loadMoreFailure != null)
           SliverToBoxAdapter(
             child: Center(
@@ -1227,11 +1373,30 @@ class _CatalogScreenState extends ConsumerState<CatalogScreen> {
           ),
         ),
       ],
-      _ => [const CatalogGridSkeletonSliver()],
+      _ => [const OrnamentLoadingSliver()],
     };
   }
 
+  void _trackBanner(String placement, {String? productId, String? categoryId}) {
+    ref
+        .read(interactionTrackerProvider)
+        .recordAction(
+          'banner_click',
+          props: {
+            'placement': placement,
+            'store_type': widget.storeType.wire,
+            'product_id': ?productId,
+            'category_id': ?categoryId,
+          },
+        );
+  }
+
   void _onBannerTap(StoreBanner banner) {
+    _trackBanner(
+      'store',
+      productId: banner.targetProductId,
+      categoryId: banner.targetCategoryId,
+    );
     if (banner.targetProductId != null) {
       context.push(
         Routes.productDetail(widget.storeType.wire, banner.targetProductId!),
@@ -1344,9 +1509,10 @@ class _StoreHero extends StatelessWidget {
                         subtitle,
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
+                        // Katta harfli sarlavha ostida 11 o'qilmasdi.
                         style: Theme.of(
                           context,
-                        ).textTheme.labelSmall?.copyWith(color: foreground),
+                        ).textTheme.bodySmall?.copyWith(color: foreground),
                       ),
                   ],
                 ),
@@ -1435,9 +1601,12 @@ String _catalogTitle(
   if (searchOnly) return l10n.commonSearch;
   if (storeType != StoreType.household) return _storeName(l10n, storeType);
   if (categoryId != null) {
-    for (final category in landing?.categories ?? const <ProductCategory>[]) {
-      if (category.id == categoryId) return category.name;
-    }
+    // Asosiy bo'lim yoki uning ichki kategoriyasi.
+    final name = householdCategoryName(
+      landing?.categories ?? const <ProductCategory>[],
+      categoryId,
+    );
+    if (name != null) return name;
   }
   final label = landing?.header.label.trim();
   return label == null || label.isEmpty ? _storeName(l10n, storeType) : label;

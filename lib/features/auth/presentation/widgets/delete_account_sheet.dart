@@ -84,11 +84,12 @@ class _DeleteAccountFlowState extends ConsumerState<_DeleteAccountFlow> {
         _busy = false;
       });
       unawaited(_smsAutofill.start(mode: ref.read(smsAutofillModeProvider)));
-    } on ApiFailure catch (failure) {
+    } on Object catch (error) {
       if (!mounted) return;
+      final l10n = AppLocalizations.of(context);
       setState(() {
         _busy = false;
-        _error = failure.localize(AppLocalizations.of(context));
+        _error = error is ApiFailure ? error.localize(l10n) : l10n.errorUnknown;
       });
     }
   }
@@ -105,11 +106,12 @@ class _DeleteAccountFlowState extends ConsumerState<_DeleteAccountFlow> {
       if (!mounted) return;
       Navigator.of(context).pop();
       // Router `unauthenticated` holatni ko'rib o'zi kirish ekraniga olib chiqadi.
-    } on ApiFailure catch (failure) {
+    } on Object catch (error) {
       if (!mounted) return;
+      final l10n = AppLocalizations.of(context);
       setState(() {
         _busy = false;
-        _error = failure.localize(AppLocalizations.of(context));
+        _error = error is ApiFailure ? error.localize(l10n) : l10n.errorUnknown;
       });
     }
   }

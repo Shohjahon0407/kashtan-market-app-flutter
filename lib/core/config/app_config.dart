@@ -31,18 +31,16 @@ abstract final class AppConfig {
 
   static const String _defaultBackendOrigin = 'https://api.beshkashtan.uz';
 
-  /// Release pipeline enables the feature; backend readiness remains the gate.
+  /// Public builds include Payme support; the backend enables it per store.
   static const bool paymeEnabled = bool.fromEnvironment(
     'PAYME_ENABLED',
-    defaultValue: false,
+    defaultValue: kReleaseMode,
   );
 
   /// Public release builds must never open sandbox checkout. Private/debug
-  /// tests may opt in; no merchant key or environment is embedded in the app.
-  static const bool paymeAllowSandbox = bool.fromEnvironment(
-    'PAYME_ALLOW_SANDBOX',
-    defaultValue: !kReleaseMode,
-  );
+  /// tests may opt in; even an accidental release define cannot enable it.
+  static const bool paymeAllowSandbox =
+      !kReleaseMode && bool.fromEnvironment('PAYME_ALLOW_SANDBOX');
 
   static const String _originOverride = String.fromEnvironment(
     'BACKEND_ORIGIN',
@@ -53,11 +51,9 @@ abstract final class AppConfig {
     defaultValue: 'prod',
   );
 
-  /// `true` bo'lsa tarmoq so'rovlari curl ko'rinishida logga chiqadi.
-  /// Debug build'da default yoqiq, release'da hech qachon yoqilmaydi.
+  /// Debug builds only: opt in to method/status diagnostics without payloads.
   static const bool verboseNetworkLog = bool.fromEnvironment(
     'VERBOSE_NETWORK_LOG',
-    defaultValue: true,
   );
 
   /// Mapbox public token faqat build-time'da beriladi. Debugda token bo'lmasa
@@ -108,6 +104,11 @@ abstract final class AppConfig {
         ? '$backendOrigin$value'
         : '$backendOrigin/$value';
   }
+
+  /// Ulashiladigan mahsulot havolasi ildizi. Android manifestidagi App Link
+  /// hosti va backend `assetlinks.json` bilan AYNAN bir xil bo'lishi shart —
+  /// shuning uchun `BACKEND_ORIGIN` override'iga bog'lanmagan.
+  static const String productShareOrigin = 'https://api.beshkashtan.uz';
 
   /// Play Store talabi: maxfiylik siyosati ilova ichidan ochilishi kerak.
   static const String privacyPolicyUrl = 'https://api.beshkashtan.uz/privacy/';

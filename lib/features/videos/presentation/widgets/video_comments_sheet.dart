@@ -4,15 +4,24 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../../core/localization/failure_l10n.dart';
 import '../../../../core/network/api_failure.dart';
 import '../../../../core/routing/auth_gate.dart';
+import '../../../../core/ui/widgets/ornament_loading.dart';
 import '../../../../generated/l10n/app_localizations.dart';
 import '../../../ugc/presentation/ugc_actions.dart';
 import '../../data/video_models.dart';
 import '../../domain/video_feed_controller.dart';
 
 class VideoCommentsSheet extends ConsumerStatefulWidget {
-  const VideoCommentsSheet({super.key, required this.videoId});
+  const VideoCommentsSheet({
+    super.key,
+    required this.videoId,
+    this.onCountDelta,
+  });
 
   final String videoId;
+
+  /// Izohlar soni o'zgardi (+1/-1) — sheet'ni ochgan lenta o'z kartasini
+  /// yangilaydi.
+  final void Function(int delta)? onCountDelta;
 
   @override
   ConsumerState<VideoCommentsSheet> createState() => _VideoCommentsSheetState();
@@ -96,10 +105,25 @@ class _VideoCommentsSheetState extends ConsumerState<VideoCommentsSheet> {
   }
 
   Future<void> _submit() async {
-    if (!await requireAuthentication(context, ref) || !mounted) return;
-    if (!await ensureUgcPolicyAccepted(context, ref) || !mounted) return;
+    if (_sending || _textController.text.trim().isEmpty) return;
+    // Darhol spinner: kirish va qoidalar tekshiruvi tarmoqqa chiqadi.
+    setState(() => _sending = true);
+    var allowed = false;
+    try {
+      allowed =
+          await requireAuthentication(context, ref) &&
+          mounted &&
+          await ensureUgcPolicyAccepted(context, ref) &&
+          mounted;
+    } finally {
+      if (!allowed && mounted) setState(() => _sending = false);
+    }
+    if (!allowed) return;
     final text = _textController.text.trim();
-    if (text.isEmpty || _sending) return;
+    if (text.isEmpty) {
+      setState(() => _sending = false);
+      return;
+    }
     final temporaryId = 'pending-${DateTime.now().microsecondsSinceEpoch}';
     final optimistic = VideoComment(
       id: temporaryId,
@@ -117,9 +141,7 @@ class _VideoCommentsSheetState extends ConsumerState<VideoCommentsSheet> {
       _comments = [optimistic, ..._comments];
       _textController.clear();
     });
-    ref
-        .read(videoFeedControllerProvider.notifier)
-        .changeCommentCount(widget.videoId, 1);
+    widget.onCountDelta?.call(1);
     try {
       final saved = await ref
           .read(videoApiProvider)
@@ -133,9 +155,7 @@ class _VideoCommentsSheetState extends ConsumerState<VideoCommentsSheet> {
         _sending = false;
       });
     } on Object catch (error) {
-      ref
-          .read(videoFeedControllerProvider.notifier)
-          .changeCommentCount(widget.videoId, -1);
+      widget.onCountDelta?.call(-1);
       if (!mounted) return;
       setState(() {
         _comments = _comments.where((item) => item.id != temporaryId).toList();
@@ -184,17 +204,13 @@ class _VideoCommentsSheetState extends ConsumerState<VideoCommentsSheet> {
       () =>
           _comments = _comments.where((item) => item.id != comment.id).toList(),
     );
-    ref
-        .read(videoFeedControllerProvider.notifier)
-        .changeCommentCount(widget.videoId, -1);
+    widget.onCountDelta?.call(-1);
     try {
       await ref
           .read(videoApiProvider)
           .deleteComment(widget.videoId, comment.id);
     } on Object catch (error) {
-      ref
-          .read(videoFeedControllerProvider.notifier)
-          .changeCommentCount(widget.videoId, 1);
+      widget.onCountDelta?.call(1);
       if (!mounted) return;
       final restored = [..._comments]
         ..insert(index.clamp(0, _comments.length), comment);
@@ -286,7 +302,7 @@ class _VideoCommentsSheetState extends ConsumerState<VideoCommentsSheet> {
   }
 
   Widget _body(AppLocalizations l10n) {
-    if (_loading) return const Center(child: CircularProgressIndicator());
+    if (_loading) return const OrnamentLoading();
     if (_error != null) {
       final message = _error is ApiFailure
           ? (_error! as ApiFailure).localize(l10n)
@@ -311,7 +327,7 @@ class _VideoCommentsSheetState extends ConsumerState<VideoCommentsSheet> {
         if (index == _comments.length) {
           return const Padding(
             padding: EdgeInsets.all(16),
-            child: Center(child: CircularProgressIndicator()),
+            child: OrnamentLoading(compact: true),
           );
         }
         final comment = _comments[index];

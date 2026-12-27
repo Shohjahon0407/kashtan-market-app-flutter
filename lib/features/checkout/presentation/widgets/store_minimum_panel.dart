@@ -37,7 +37,7 @@ class StoreMinimumPanel extends ConsumerWidget {
         state.hasPendingMutation ||
         state.unconfirmedKeys.isNotEmpty ||
         state.mutationFailure != null ||
-        state.cart.meetsDeliveryMinimumIncluding(quote.deliveryPrice)) {
+        state.cart.meetsDeliveryMinimumIncluding(quote.minimumFee)) {
       return child;
     }
     return Material(
@@ -57,7 +57,7 @@ class StoreMinimumPanel extends ConsumerWidget {
                 padding: const EdgeInsets.symmetric(horizontal: 16),
                 child: DeliveryMinimumProgress(
                   cart: state.cart,
-                  deliveryFee: quote.deliveryPrice,
+                  deliveryFee: quote.minimumFee,
                   onAddProducts: () =>
                       goToStoreTab(context, storeType, StoreTab.cart),
                 ),

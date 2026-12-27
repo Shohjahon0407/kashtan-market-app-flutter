@@ -49,6 +49,27 @@ void main() {
       expect(data.storeHub[0].storeType, StoreType.shashlik);
       expect(data.storeHub[1].storeTypeWire, 'yangi_tur_2030');
       expect(data.storeHub[2].storeType, StoreType.grocery);
+      expect(data.storeHub[2].isEnabled, isFalse);
+    });
+
+    test('grocery only returns after explicit backend opt-in', () {
+      bool enabled(Map<String, dynamic> flags) =>
+          StoreHubItem.fromJson({'store_type': 'grocery', ...flags}).isEnabled;
+
+      expect(enabled({'is_enabled': true}), isFalse);
+      expect(
+        enabled({'is_enabled': true, 'discovery_enabled': false}),
+        isFalse,
+      );
+      expect(
+        enabled({'is_enabled': false, 'discovery_enabled': true}),
+        isFalse,
+      );
+      expect(
+        enabled({'is_enabled': true, 'discovery_enabled': 'true'}),
+        isFalse,
+      );
+      expect(enabled({'is_enabled': true, 'discovery_enabled': true}), isTrue);
     });
 
     test('accent_color parse, buzug‘i null', () {

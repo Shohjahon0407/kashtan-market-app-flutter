@@ -302,10 +302,11 @@ class _CoverageMapState extends State<_CoverageMap> {
                           ~InteractiveFlag.rotate &
                           ~InteractiveFlag.scrollWheelZoom,
               ),
-              onMapReady: () {
+              onMapReady: () => afterMapReady(() {
+                if (!mounted) return;
                 _ready = true;
                 _fit(includeGps: widget.deliveryPoint == null);
-              },
+              }),
             ),
             children: [
               // Tile failures are visual only: address/store pins still work.

@@ -23,7 +23,7 @@ Future<DeliveryAddressSelection?> pickCartDeliveryAddress(
 }) async {
   final session = _LocationSession(ref);
   try {
-    await session.prepare();
+    await session.prepare(requestPermission: false);
     if (!context.mounted) return null;
     session.start();
     final args = DeliveryAddressArguments(
@@ -111,7 +111,9 @@ class _LocationSession with WidgetsBindingObserver {
     try {
       final point = await ref
           .read(addressLocationResolverProvider)()
-          .timeout(const Duration(seconds: 15));
+          // Xizmatning o'z chegaralari bor (15 s, "yoqish" oynasi bilan 45 s);
+          // bu faqat osilib qolishdan himoya.
+          .timeout(const Duration(seconds: 60));
       validateFreshLocation(point);
       if (_disposed || revision != _revision) return;
       if (!point.accuracy.isFinite ||

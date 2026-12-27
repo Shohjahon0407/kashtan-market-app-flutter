@@ -43,8 +43,14 @@ IconData vehicleIcon(String wire) => switch (wire) {
 };
 
 /// Backend `payment_method` → mahalliy nom.
-String paymentMethodLabel(AppLocalizations l10n, String wire) => switch (wire) {
+///
+/// Olib ketishda naqd pul do'konda to'lanadi — «Naqd, kuryerga» noto'g'ri edi.
+String paymentMethodLabel(
+  AppLocalizations l10n,
+  String wire, {
+  bool pickup = false,
+}) => switch (wire) {
   'payme' => l10n.orderPaymentPayme,
   '' => '',
-  _ => l10n.orderPaymentCash,
+  _ => pickup ? l10n.checkoutPayCashStore : l10n.orderPaymentCash,
 };

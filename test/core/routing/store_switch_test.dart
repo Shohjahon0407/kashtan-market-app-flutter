@@ -84,8 +84,10 @@ class _PageState extends ConsumerState<_Page> {
   Widget build(BuildContext context) => Scaffold(
     appBar: AppBar(
       leading: const AppBackButton(),
-      title: Text(widget.type.wire),
-      actions: [StoreSwitchButton(storeType: widget.type)],
+      title: StoreSwitchTitle(
+        storeType: widget.type,
+        child: Text(widget.type.wire),
+      ),
     ),
     body: ListView(
       controller: scroll,
@@ -211,6 +213,21 @@ void main() {
       expect(source.input.text, 'Local draft');
       expect(source.scroll.offset, 200);
       expect(home.requests, 1);
+    },
+  );
+
+  testWidgets(
+    'home shortcut dismisses nested store switches and clears return history',
+    (tester) async {
+      final (router, _) = await _mount(tester, _Home());
+      await _switch(tester, 'meat');
+      await tester.tap(find.byKey(const ValueKey('store-switch-button')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('switch-home')));
+      await tester.pumpAndSettle();
+      final coordinator = AppBackCoordinator.of(router);
+      expect(coordinator.location, Routes.home);
+      expect(coordinator.restorePreviousWhere((_) => true), isFalse);
     },
   );
 

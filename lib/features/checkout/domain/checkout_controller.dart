@@ -13,7 +13,9 @@ import '../../orders/data/order_models.dart';
 import '../../orders/domain/orders_controller.dart';
 import '../../payments/data/payment_models.dart';
 import '../../payments/domain/payment_availability.dart';
+import '../../recommendations/domain/interaction_tracker.dart';
 import '../data/checkout_models.dart';
+import 'free_delivery.dart';
 
 class CheckoutSubmissionState {
   const CheckoutSubmissionState({this.isSubmitting = false, this.lastOrder});
@@ -25,26 +27,71 @@ class CheckoutSubmissionState {
 /// Pending checkout is persisted before POST and scoped to the account/store.
 /// An uncertain attempt retains its original payload/revision across restarts.
 /// Only a definitive rejection or handoff to the resulting order clears it.
-final checkoutIdempotencyStoreProvider = Provider<CheckoutIdempotencyStore>((
-  ref,
-) {
-  return CheckoutIdempotencyStore(
-    ref.watch(prefsStoreProvider),
-    ref.watch(accountScopeProvider),
-  );
-});
+final Provider<CheckoutIdempotencyStore> checkoutIdempotencyStoreProvider =
+    Provider<CheckoutIdempotencyStore>((ref) {
+      return CheckoutIdempotencyStore(
+        ref.watch(prefsStoreProvider),
+        ref.watch(accountScopeProvider),
+        () {
+          if (ref.mounted) ref.invalidate(pendingCheckoutProvider);
+        },
+      );
+    });
 
 class CheckoutIdempotencyStore {
-  CheckoutIdempotencyStore([this.prefs, this.owner = 'test']);
+  CheckoutIdempotencyStore([this.prefs, this.owner = 'test', this.onChange]);
+  final void Function()? onChange;
   final PrefsStore? prefs;
   final String owner;
   String _diskKey(StoreType store) =>
       'checkout.pending.v1.$owner.${store.wire}';
   Map<String, dynamic>? pending(StoreType store) {
     final raw = prefs?.getString(_diskKey(store));
-    return raw == null
-        ? null
-        : Map<String, dynamic>.from(jsonDecode(raw) as Map);
+    if (raw == null) return null;
+    try {
+      final data = jsonDecode(raw);
+      if (data is Map<String, dynamic> &&
+          data['key'] is String &&
+          (data['key'] as String).isNotEmpty &&
+          _validPayload(data['payload'])) {
+        return data;
+      }
+    } on FormatException {
+      /* Never replay unreadable data. */
+    }
+    return null;
+  }
+
+  // A valid JSON envelope can still contain a truncated or incompatible
+  // payload. Never cast/replay it, especially as a different payment method.
+  bool _validPayload(Object? value) {
+    if (value is! Map<String, dynamic> || value['note'] is! String) {
+      return false;
+    }
+    if (value['revision'] != null && value['revision'] is! int) return false;
+    for (final field in const [
+      'address',
+      'branch',
+      'recipient_name',
+      'recipient_phone',
+      'delivery_fee',
+    ]) {
+      if (value[field] != null && value[field] is! String) return false;
+    }
+    final fulfillment = FulfillmentType.values
+        .where((type) => type.wire == value['fulfillment'])
+        .firstOrNull;
+    return fulfillment != null &&
+        PaymentMethod.values.any(
+          (method) => method.wireFor(fulfillment) == value['payment'],
+        );
+  }
+
+  bool isDamaged(StoreType store) =>
+      prefs?.getString(_diskKey(store)) != null && pending(store) == null;
+
+  void _changed() {
+    onChange?.call();
   }
 
   Future<Map<String, dynamic>> prepare(
@@ -53,17 +100,33 @@ class CheckoutIdempotencyStore {
   ) async {
     final existing = pending(store);
     if (existing != null) return existing;
+    if (isDamaged(store) || !_validPayload(payload)) {
+      throw const UnknownFailure();
+    }
     final entry = {
       'key': keyFor(store, jsonEncode(payload)),
       'payload': payload,
     };
-    await prefs?.setString(_diskKey(store), jsonEncode(entry));
+    try {
+      await prefs?.setString(_diskKey(store), jsonEncode(entry));
+    } on Object {
+      // SharedPreferences may already expose the failed write in memory.
+      // No POST was sent, so this must not become a recoverable attempt.
+      try {
+        await prefs?.remove(_diskKey(store));
+      } on Object {
+        // A storage outage still blocks this submission.
+      }
+      throw const UnknownFailure();
+    }
+    _changed();
     return entry;
   }
 
   Future<void> acknowledge(StoreType store) async {
     await prefs?.remove(_diskKey(store));
     clear(store);
+    _changed();
   }
 
   final _entries = <StoreType, ({String signature, String key})>{};
@@ -74,14 +137,14 @@ class CheckoutIdempotencyStore {
     if (existing != null && existing.signature == signature) {
       return existing.key;
     }
-    final key = _newIdempotencyKey();
+    final key = newIdempotencyKey();
     _entries[storeType] = (signature: signature, key: key);
     return key;
   }
 
   void clear(StoreType storeType) => _entries.remove(storeType);
 
-  static String _newIdempotencyKey() {
+  static String newIdempotencyKey() {
     final random = Random.secure();
     final bytes = List<int>.generate(16, (_) => random.nextInt(256));
     // RFC 4122 version 4 + variant bits.
@@ -128,7 +191,9 @@ class CheckoutController extends Notifier<CheckoutSubmissionState> {
       if (ref.mounted && ref.read(accountScopeProvider) == owner) {
         state = CheckoutSubmissionState(lastOrder: order);
       }
-    } on ApiFailure {
+    } on Object {
+      // Har qanday xato (tarmoq, javobni o'qib bo'lmadi...) — spinner abadiy
+      // qolmasin: tugma qaytadi.
       if (ref.mounted && ref.read(accountScopeProvider) == owner) {
         state = const CheckoutSubmissionState();
       }
@@ -157,11 +222,16 @@ class CheckoutController extends Notifier<CheckoutSubmissionState> {
     return payload['fulfillment'] == fulfillmentType.wire &&
         payload['payment'] == paymentMethod.wireFor(fulfillmentType) &&
         (pickup
-            ? pickupBranchId == null || payload['branch'] == pickupBranchId
+            ? payload['branch'] == pickupBranchId
             : payload['address'] == addressId) &&
         payload['note'] == note &&
         payload['recipient_name'] == recipientName &&
-        payload['recipient_phone'] == recipientPhone;
+        payload['recipient_phone'] == recipientPhone &&
+        // Savat o'zgargan bo'lsa (miqdor tahrirlangan) eski urinish eski
+        // revision bilan qayta yuborilib, har safar 409 olardi. Farq
+        // [resolvePending] orqali xavfsiz hal qilinadi.
+        payload['revision'] ==
+            ref.read(cartControllerProvider(storeType)).value?.cart.revision;
   }
 
   /// Kutilayotgan (javobi kelmagan) urinishni hal qiladi: server uni
@@ -185,6 +255,9 @@ class CheckoutController extends Notifier<CheckoutSubmissionState> {
       return order;
     }
     await keys.acknowledge(storeType);
+    if (ref.mounted && ref.read(accountScopeProvider) == owner) {
+      state = const CheckoutSubmissionState();
+    }
     return null;
   }
 
@@ -209,6 +282,7 @@ class CheckoutController extends Notifier<CheckoutSubmissionState> {
   }
 
   Future<OrderData?> submit({
+    String? expectedDeliveryFee,
     required FulfillmentType fulfillmentType,
     required PaymentMethod paymentMethod,
     String? addressId,
@@ -223,6 +297,7 @@ class CheckoutController extends Notifier<CheckoutSubmissionState> {
     final api = ref.read(ordersApiProvider);
     final owner = ref.read(accountScopeProvider);
     state = const CheckoutSubmissionState(isSubmitting: true);
+    var creating = false;
     try {
       final cart = ref.read(cartControllerProvider(storeType)).value?.cart;
       if (keys.pending(storeType) == null && cart?.isOrderable == false) {
@@ -233,14 +308,14 @@ class CheckoutController extends Notifier<CheckoutSubmissionState> {
       final recovering = keys.pending(storeType) != null;
       if (paymentMethod == PaymentMethod.payme && !recovering) {
         final enabled = ref.read(paymeEnabledProvider);
+        if (enabled) ref.invalidate(paymentCapabilitiesProvider);
         final capabilities = enabled
             ? await ref.read(paymentCapabilitiesProvider.future)
             : const <String, bool>{};
         if (!ref.mounted || ref.read(accountScopeProvider) != owner) {
           return null;
         }
-        if (storeType != StoreType.household ||
-            capabilities[storeType.wire] != true) {
+        if (capabilities[storeType.wire] != true) {
           throw const ValidationFailure('Payme hozircha mavjud emas.', {
             'reason_code': ['payme_unavailable'],
           });
@@ -253,6 +328,7 @@ class CheckoutController extends Notifier<CheckoutSubmissionState> {
         'branch': pickupBranchId,
         'note': note,
         'revision': cart?.revision,
+        'delivery_fee': ?expectedDeliveryFee,
         'recipient_name': ?recipientName,
         'recipient_phone': ?recipientPhone,
       });
@@ -261,6 +337,7 @@ class CheckoutController extends Notifier<CheckoutSubmissionState> {
       final payload = Map<String, dynamic>.from(entry['payload'] as Map);
       final recovered = recovering ? await api.byCheckoutKey(key) : null;
       if (!ref.mounted || ref.read(accountScopeProvider) != owner) return null;
+      creating = recovered == null;
       final order =
           recovered ??
           await api.create(
@@ -275,6 +352,7 @@ class CheckoutController extends Notifier<CheckoutSubmissionState> {
             recipientName: payload['recipient_name'] as String?,
             recipientPhone: payload['recipient_phone'] as String?,
             idempotencyKey: key,
+            expectedDeliveryFee: payload['delivery_fee'] as String?,
             expectedCartRevision: payload['revision'] as int?,
           );
       // Ekran yopilgan bo'lsa provider dispose bo'lgan: `ref`/`state` ga
@@ -284,9 +362,21 @@ class CheckoutController extends Notifier<CheckoutSubmissionState> {
       for (final query in orderQueriesAffectedBy(storeType)) {
         ref.invalidate(ordersControllerProvider(query));
       }
+      ref.invalidate(allowanceProvider);
       // Creating an order is the terminal result. Let the UI open tracking
       // before cart reconciliation empties the draft or waits on the network.
       state = CheckoutSubmissionState(isSubmitting: true, lastOrder: order);
+      // Analitika: buyurtma shu sessiyada berildi (ekranlar yo'li oxiri).
+      ref
+          .read(interactionTrackerProvider)
+          .recordAction(
+            'order_placed',
+            props: {
+              'order_id': order.id,
+              'store_type': storeType.wire,
+              'total': order.total,
+            },
+          );
       try {
         await ref.read(cartControllerProvider(storeType).notifier).refresh();
       } on Object {
@@ -297,18 +387,28 @@ class CheckoutController extends Notifier<CheckoutSubmissionState> {
       state = CheckoutSubmissionState(lastOrder: order);
       return order;
     } on ApiFailure catch (failure) {
-      if (_isDefinitive(failure)) {
+      // A lookup failure is NOT a rejection of the original POST.
+      if (creating && _isDefinitive(failure)) {
         // Yakuniy rad javobi (400/409, 404 — manzil yoki filial yo'q, 403):
         // shu payload qayta yuborilganda yangi checkout urinish hisoblanadi.
         // Kalit qolib ketsa, har bosishda AYNAN shu payload yuborilib,
         // do'kon turi bo'yicha buyurtma berib bo'lmay qolardi.
-        await keys.acknowledge(storeType);
+        try {
+          await keys.acknowledge(storeType);
+        } on Object {
+          // Keep the original API error and unlock the UI even if local
+          // storage failed. Any remaining key is checked before replay.
+        }
       }
       // Network/timeout/5xx uchun esa ayni UUID saqlanadi.
-      if (ref.mounted) state = const CheckoutSubmissionState();
+      if (ref.mounted && ref.read(accountScopeProvider) == owner) {
+        state = const CheckoutSubmissionState();
+      }
       rethrow;
     } on Object {
-      if (ref.mounted) state = const CheckoutSubmissionState();
+      if (ref.mounted && ref.read(accountScopeProvider) == owner) {
+        state = const CheckoutSubmissionState();
+      }
       rethrow;
     }
   }
@@ -328,12 +428,7 @@ final pendingCheckoutProvider = FutureProvider.autoDispose<StoreType?>((
   for (final type in StoreType.values) {
     final entry = keys.pending(type);
     if (entry == null) continue;
-    // Check at startup, without creating a new purchase in the background.
-    try {
-      await ref.read(ordersApiProvider).byCheckoutKey(entry['key'] as String);
-    } on ApiFailure {
-      /* The user can retry from checkout when online. */
-    }
+    // Only checkout resolves this key. Home must not issue a duplicate GET.
     return type;
   }
   return null;

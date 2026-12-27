@@ -20,6 +20,8 @@ class _MockCartApi extends Mock implements CartApi {}
 
 class _MockOrdersApi extends Mock implements OrdersApi {}
 
+class _MockPrefs extends Mock implements PrefsStore {}
+
 const _emptyCart = CartData(
   id: 'cart-1',
   storeTypeWire: 'household',
@@ -52,7 +54,7 @@ typedef _Fixture = ({
   _MockOrdersApi orders,
 });
 
-Future<_Fixture> _fixture() async {
+Future<_Fixture> _fixture({PrefsStore? checkoutPrefs}) async {
   SharedPreferences.setMockInitialValues({});
   final prefs = await PrefsStore.load();
   final cartApi = _MockCartApi();
@@ -61,6 +63,10 @@ Future<_Fixture> _fixture() async {
   final container = ProviderContainer(
     overrides: [
       prefsStoreProvider.overrideWithValue(prefs),
+      if (checkoutPrefs != null)
+        checkoutIdempotencyStoreProvider.overrideWithValue(
+          CheckoutIdempotencyStore(checkoutPrefs),
+        ),
       cartApiProvider.overrideWithValue(cartApi),
       ordersApiProvider.overrideWithValue(orders),
     ],
@@ -101,6 +107,117 @@ void _stubCreate(
 }
 
 void main() {
+  test('a failed write cannot be retried from the preferences cache', () async {
+    final prefs = _MockPrefs();
+    String? cached;
+    when(() => prefs.getString(any())).thenAnswer((_) => cached);
+    when(() => prefs.setString(any(), any())).thenAnswer((call) async {
+      cached = call.positionalArguments[1] as String;
+      throw StateError('write failed');
+    });
+    when(() => prefs.remove(any())).thenAnswer((_) async {
+      cached = null;
+    });
+    final f = await _fixture(checkoutPrefs: prefs);
+    for (var i = 0; i < 2; i++) {
+      await expectLater(
+        f.controller.submit(
+          fulfillmentType: FulfillmentType.delivery,
+          paymentMethod: PaymentMethod.cash,
+          addressId: 'home',
+        ),
+        throwsA(isA<UnknownFailure>()),
+      );
+      expect(f.keys.pending(StoreType.household), isNull);
+    }
+    verifyNever(() => f.orders.byCheckoutKey(any()));
+  });
+
+  test('a failed cleanup after rejection does not lock checkout', () async {
+    final prefs = _MockPrefs();
+    when(() => prefs.getString(any())).thenReturn(null);
+    when(() => prefs.setString(any(), any())).thenAnswer((_) async {});
+    when(() => prefs.remove(any())).thenThrow(StateError('remove failed'));
+    final f = await _fixture(checkoutPrefs: prefs);
+    _stubCreate(f.orders, const ForbiddenFailure());
+    await expectLater(
+      f.controller.submit(
+        fulfillmentType: FulfillmentType.delivery,
+        paymentMethod: PaymentMethod.cash,
+        addressId: 'home',
+      ),
+      throwsA(isA<ForbiddenFailure>()),
+    );
+    expect(
+      f.container
+          .read(checkoutControllerProvider(StoreType.household))
+          .isSubmitting,
+      isFalse,
+    );
+  });
+
+  test('incomplete checkout cannot be persisted', () async {
+    SharedPreferences.setMockInitialValues({});
+    final store = CheckoutIdempotencyStore(await PrefsStore.load());
+    await expectLater(
+      store.prepare(StoreType.household, {'note': '', 'revision': 1}),
+      throwsA(isA<UnknownFailure>()),
+    );
+    expect(store.isDamaged(StoreType.household), isFalse);
+    expect(store.pending(StoreType.household), isNull);
+  });
+
+  test('invalid pending field types require review instead of replay', () async {
+    SharedPreferences.setMockInitialValues({
+      'checkout.pending.v1.test.household':
+          '{"key":"key","payload":{"fulfillment":"delivery","payment":"payme","note":"","revision":"oops"}}',
+    });
+    final store = CheckoutIdempotencyStore(await PrefsStore.load());
+    expect(store.isDamaged(StoreType.household), isTrue);
+    expect(store.pending(StoreType.household), isNull);
+  });
+
+  test(
+    'a denied status lookup must not discard an uncertain order key',
+    () async {
+      final f = await _fixture();
+      _stubCreate(f.orders, const NetworkFailure());
+      await expectLater(
+        f.controller.submit(
+          fulfillmentType: FulfillmentType.delivery,
+          paymentMethod: PaymentMethod.cash,
+          addressId: 'home',
+        ),
+        throwsA(isA<NetworkFailure>()),
+      );
+      final pending = f.keys.pending(StoreType.household)!;
+      when(
+        () => f.orders.byCheckoutKey(any()),
+      ).thenThrow(const ForbiddenFailure());
+      await expectLater(
+        f.controller.retryPending(),
+        throwsA(isA<ForbiddenFailure>()),
+      );
+      expect(f.keys.pending(StoreType.household), pending);
+    },
+  );
+
+  test(
+    'unreadable intent cannot be overwritten by another submission',
+    () async {
+      SharedPreferences.setMockInitialValues({
+        'checkout.pending.v1.test.household': '{',
+      });
+      final store = CheckoutIdempotencyStore(await PrefsStore.load());
+      expect(store.isDamaged(StoreType.household), isTrue);
+      await expectLater(
+        store.prepare(StoreType.household, {}),
+        throwsA(isA<UnknownFailure>()),
+      );
+      await store.acknowledge(StoreType.household);
+      expect(store.isDamaged(StoreType.household), isFalse);
+    },
+  );
   setUpAll(() => registerFallbackValue(FulfillmentType.delivery));
 
   for (final failure in <ApiFailure>[

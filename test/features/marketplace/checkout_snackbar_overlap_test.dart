@@ -145,7 +145,7 @@ void main() {
             ),
           ),
           checkoutApiProvider.overrideWithValue(checkoutApi),
-          addressLocationAccessProvider.overrideWithValue(() async {
+          addressLocationStatusProvider.overrideWithValue(() async {
             throw const DeviceLocationException(DeviceLocationFailure.denied);
           }),
           cartControllerProvider.overrideWith2(_TestCartController.new),

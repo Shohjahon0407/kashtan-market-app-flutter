@@ -26,12 +26,16 @@ class OrdersState {
     required this.items,
     required this.count,
     this.nextUrl,
+    this.stale = false,
+    this.updatedAt,
     this.isLoadingMore = false,
     this.loadMoreFailure,
   });
 
   final List<OrderData> items;
   final int count;
+  final bool stale;
+  final DateTime? updatedAt;
   final String? nextUrl;
   final bool isLoadingMore;
   final ApiFailure? loadMoreFailure;
@@ -41,12 +45,15 @@ class OrdersState {
   OrdersState copyWith({
     List<OrderData>? items,
     int? count,
+    bool? stale,
     String? Function()? nextUrl,
     bool? isLoadingMore,
     ApiFailure? Function()? loadMoreFailure,
   }) => OrdersState(
     items: items ?? this.items,
     count: count ?? this.count,
+    stale: stale ?? this.stale,
+    updatedAt: updatedAt,
     nextUrl: nextUrl == null ? this.nextUrl : nextUrl(),
     isLoadingMore: isLoadingMore ?? this.isLoadingMore,
     loadMoreFailure: loadMoreFailure == null
@@ -96,6 +103,7 @@ class OrdersController extends AsyncNotifier<OrdersState> {
   Future<OrdersState> build() async {
     _requestRevision++;
     ref.watch(apiLangProvider);
+    ref.watch(uzScriptProvider);
     ref.onDispose(() => _midnightTimer?.cancel());
     _scheduleTashkentMidnightRefresh();
     final api = ref.watch(ordersApiProvider);
@@ -105,6 +113,7 @@ class OrdersController extends AsyncNotifier<OrdersState> {
         period: query.period.wire,
       );
       return OrdersState(
+        updatedAt: DateTime.now(),
         items: page.items,
         count: page.count,
         nextUrl: page.nextUrl,
@@ -116,7 +125,12 @@ class OrdersController extends AsyncNotifier<OrdersState> {
         period: query.period.wire,
       );
       if (cached == null) rethrow;
-      return OrdersState(items: cached.items, count: cached.count);
+      return OrdersState(
+        items: cached.page.items,
+        count: cached.page.count,
+        stale: true,
+        updatedAt: cached.cachedAt,
+      );
     }
   }
 
@@ -134,6 +148,7 @@ class OrdersController extends AsyncNotifier<OrdersState> {
       if (!ref.mounted || revision != _requestRevision) return;
       state = AsyncData(
         OrdersState(
+          updatedAt: DateTime.now(),
           items: page.items,
           count: page.count,
           nextUrl: page.nextUrl,
@@ -143,7 +158,7 @@ class OrdersController extends AsyncNotifier<OrdersState> {
       if (!ref.mounted || revision != _requestRevision) return;
       state = previous == null
           ? AsyncError(error, stack)
-          : AsyncData(previous.copyWith(isLoadingMore: false));
+          : AsyncData(previous.copyWith(isLoadingMore: false, stale: true));
     }
   }
 
@@ -217,6 +232,7 @@ class CreatedOrderSeed {
 final orderDetailProvider = FutureProvider.autoDispose
     .family<OrderData, String>((ref, id) {
       ref.watch(apiLangProvider);
+      ref.watch(uzScriptProvider);
       final api = ref.watch(ordersApiProvider);
       final seeded = ref.read(createdOrderSeedProvider).take(id);
       if (seeded != null) return seeded;
@@ -243,6 +259,7 @@ class OrderTrackingController extends AsyncNotifier<OrderTrackingData> {
   @override
   Future<OrderTrackingData> build() async {
     ref.watch(apiLangProvider);
+    ref.watch(uzScriptProvider);
     ref.watch(
       orderRealtimeProvider.select(
         (value) => value.lastOrderId == orderId ? value.revision : 0,
@@ -277,7 +294,11 @@ class OrderTrackingController extends AsyncNotifier<OrderTrackingData> {
       // bo'lmaydi (UnmountedRefException).
       if (!ref.mounted) return;
       state = AsyncData(tracking);
-      _schedule(tracking.refreshInterval);
+      if (tracking.isFinal) {
+        _timer?.cancel();
+      } else {
+        _schedule(tracking.refreshInterval);
+      }
     } on Object catch (error, stack) {
       if (!ref.mounted) return;
       if (!state.hasValue) state = AsyncError(error, stack);
@@ -309,18 +330,51 @@ class OrderTrackingController extends AsyncNotifier<OrderTrackingData> {
 /// Home navbar'idagi Buyurtmalar badge'i: bugungi FAOL (yetkazilmagan va
 /// bekor qilinmagan) buyurtmalar soni, barcha do'konlar bo'yicha.
 /// Mehmon uchun 0 va hech qanday so'rov yuborilmaydi.
+final _overflowActiveProvider = FutureProvider.autoDispose<OrdersState?>((
+  ref,
+) async {
+  final today = ref
+      .watch(
+        ordersControllerProvider((storeType: null, period: OrdersPeriod.today)),
+      )
+      .value;
+  if (today == null || !today.hasMore || today.stale) return null;
+  final api = ref.watch(ordersApiProvider);
+  try {
+    final page = await api.fetch(period: 'active');
+    return OrdersState(
+      items: page.items,
+      count: page.count,
+      nextUrl: page.nextUrl,
+    );
+  } on ApiFailure {
+    return null;
+  }
+});
+
 final activeOrdersCountProvider = Provider.autoDispose<int>((ref) {
+  final count = ref.watch(
+    activeHomeOrdersProvider.select((orders) => orders.length),
+  );
+  if (!ref.watch(authControllerProvider.select((a) => a.isAuthenticated))) {
+    return 0;
+  }
+  return ref.watch(_overflowActiveProvider).asData?.value?.count ?? count;
+});
+
+final activeHomeOrdersProvider = Provider.autoDispose<List<OrderData>>((ref) {
   final authenticated = ref.watch(
     authControllerProvider.select((auth) => auth.isAuthenticated),
   );
-  if (!authenticated) return 0;
+  if (!authenticated) return const [];
   final orders = ref
       .watch(
         ordersControllerProvider((storeType: null, period: OrdersPeriod.today)),
       )
       .value;
-  if (orders == null) return 0;
-  return orders.items.where(isActiveCustomerOrder).length;
+  return ref.watch(_overflowActiveProvider).asData?.value?.items ??
+      orders?.items.where(isActiveCustomerOrder).toList(growable: false) ??
+      const [];
 });
 
 /// Faol buyurtma — mijoz uchun hali yakunlanmagan.

@@ -9,7 +9,7 @@ import 'order_status_badge.dart';
 
 /// Panel sarlavhasi: "Yetkazib beradigan vaqtimiz" + katta "15:16 – 15:26".
 /// Tasdiq kutilayotganda — vaqt hali yo'q; 1–2 kunlik — kun matni;
-/// yetkazilgan — yashil belgi va vaqt; bekor — badge.
+/// kechiksa — uzr (yordam tugmasi ekran tepasida bor); yetkazilgan — yashil belgi va vaqt; bekor — badge.
 class DeliveryWindowHeader extends StatelessWidget {
   const DeliveryWindowHeader({required this.order, super.key});
 
@@ -58,6 +58,29 @@ class DeliveryWindowHeader extends StatelessWidget {
             style: theme.textTheme.headlineSmall?.copyWith(
               fontWeight: FontWeight.w900,
               color: AppColors.success,
+            ),
+          ),
+        ],
+      );
+    }
+
+    if (order.isOverdue) {
+      return Column(
+        key: const ValueKey('order-overdue'),
+        children: [
+          Text(
+            l10n.orderOverdueTitle,
+            textAlign: TextAlign.center,
+            style: theme.textTheme.titleLarge?.copyWith(
+              fontWeight: FontWeight.w900,
+            ),
+          ),
+          const SizedBox(height: AppSpacing.xs),
+          Text(
+            l10n.orderOverdueHint,
+            textAlign: TextAlign.center,
+            style: theme.textTheme.bodyMedium?.copyWith(
+              color: theme.colorScheme.onSurfaceVariant,
             ),
           ),
         ],

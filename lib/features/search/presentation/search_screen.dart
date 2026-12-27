@@ -1,20 +1,32 @@
+import 'dart:convert';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../../core/localization/failure_l10n.dart';
+import '../../../core/localization/locale_controller.dart';
 import '../../../core/routing/auth_gate.dart';
 import '../../../core/routing/back_navigation.dart';
 import '../../../core/routing/routes.dart';
+import '../../../core/storage/account_scope.dart';
 import '../../../core/store_scope/store_type.dart';
 import '../../../core/ui/formatters/uzs.dart';
 import '../../../core/ui/theme/app_dimens.dart';
 import '../../../core/ui/widgets/marketplace_background.dart';
+import '../../../core/ui/widgets/ornament_loading.dart';
 import '../../../core/utils/debouncer.dart';
 import '../../../generated/l10n/app_localizations.dart';
+import '../../catalog/data/catalog_api.dart';
 import '../../catalog/data/product_models.dart';
+import '../../catalog/domain/search_suggestions_provider.dart';
+import '../../catalog/presentation/widgets/household_filters.dart';
+import '../../catalog/presentation/widgets/meat_product_image.dart';
 import '../../catalog/presentation/widgets/product_card.dart';
 import '../../catalog/presentation/widgets/product_image.dart';
+import '../../home/data/home_models.dart';
+import '../../home/domain/home_controller.dart';
+import '../../home/presentation/home_palette.dart';
 import '../domain/search_controller.dart';
 
 class SearchScreen extends ConsumerStatefulWidget {
@@ -46,6 +58,7 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
   }
 
   void _maybeLoadMore() {
+    if (!mounted || !_scroll.hasClients) return;
     if (_scroll.position.pixels > _scroll.position.maxScrollExtent - 400) {
       if (ref.read(searchControllerProvider).paginationFailure == null) {
         ref.read(searchControllerProvider.notifier).loadMore();
@@ -56,6 +69,51 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
   void _onChanged(String value) {
     setState(() {});
     _debouncer(() => ref.read(searchControllerProvider.notifier).search(value));
+  }
+
+  String get _key => 'search.recent.v1.${ref.read(accountScopeProvider)}';
+  List<String> _recent() {
+    try {
+      final decoded = jsonDecode(
+        ref.read(prefsStoreProvider).getString(_key) ?? '[]',
+      );
+      return decoded is List
+          ? decoded.whereType<String>().take(10).toList()
+          : [];
+    } on Object {
+      return [];
+    }
+  }
+
+  Future<void> _remember(String term) async {
+    try {
+      final prefs = ref.read(prefsStoreProvider);
+      if (term.isEmpty) {
+        await prefs.remove(_key);
+      } else {
+        final recent = _recent()
+          ..removeWhere((s) => s.toLowerCase() == term.toLowerCase());
+        await prefs.setString(
+          _key,
+          jsonEncode([term, ...recent].take(10).toList()),
+        );
+      }
+      if (mounted) setState(() {});
+    } on Object {
+      // Local history must never prevent a search.
+    }
+  }
+
+  void _submit(String value) {
+    _debouncer.cancel();
+    _focus.unfocus();
+    _controller.value = TextEditingValue(
+      text: value,
+      selection: TextSelection.collapsed(offset: value.length),
+    );
+    if (value.trim().isNotEmpty) _remember(value.trim());
+    ref.read(searchControllerProvider.notifier).search(value);
+    setState(() {});
   }
 
   void _clear() {
@@ -69,7 +127,49 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
+    if (ref.exists(accountScopeProvider)) ref.watch(accountScopeProvider);
     final state = ref.watch(searchControllerProvider);
+    // A page may contain only hidden stores or out-of-stock products.
+    // If it doesn't fill the viewport there will be no scroll event.
+    if (state.hasMore &&
+        !state.isLoading &&
+        !state.isLoadingMore &&
+        state.paginationFailure == null &&
+        state.failure == null) {
+      WidgetsBinding.instance.addPostFrameCallback((_) => _maybeLoadMore());
+    }
+    final filters = ref.read(searchControllerProvider.notifier);
+    final home = ref.exists(homeControllerProvider)
+        ? ref.watch(homeControllerProvider).value
+        : null;
+    final visible = {
+      for (final type in StoreType.values)
+        if (home?.storeHub
+                .where((i) => i.storeType == type)
+                .firstOrNull
+                ?.isEnabled ??
+            (type != StoreType.grocery))
+          type,
+    };
+    final recent = state.query.isEmpty ? _recent() : <String>[];
+    final popular = state.query.isEmpty
+        ? ref.watch(searchSuggestionsProvider(null)).value?.popular ??
+              <String>[]
+        : <String>[];
+    void filter({
+      StoreType? store,
+      bool resetStore = false,
+      CatalogOptions? selection,
+    }) {
+      _debouncer.cancel();
+      _focus.unfocus();
+      if (_scroll.hasClients) _scroll.jumpTo(0);
+      filters.filter(
+        _controller.text.isEmpty ? state.query : _controller.text,
+        store: resetStore ? null : store?.wire ?? filters.store,
+        selection: selection ?? filters.options,
+      );
+    }
 
     return Scaffold(
       backgroundColor: MarketplaceSurface.canvas,
@@ -89,13 +189,7 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
                   ),
                   child: Row(
                     children: [
-                      IconButton(
-                        tooltip: MaterialLocalizations.of(
-                          context,
-                        ).backButtonTooltip,
-                        onPressed: () => appBack(context),
-                        icon: const Icon(Icons.arrow_back),
-                      ),
+                      const AppBackButton(),
                       Expanded(
                         child: TextField(
                           key: const ValueKey('global-search-field'),
@@ -104,14 +198,11 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
                           autofocus: true,
                           textInputAction: TextInputAction.search,
                           onChanged: _onChanged,
-                          onSubmitted: (value) {
-                            _debouncer.cancel();
-                            ref
-                                .read(searchControllerProvider.notifier)
-                                .search(value);
-                          },
+                          onSubmitted: _submit,
                           decoration: InputDecoration(
-                            hintText: l10n.searchHint,
+                            hintText: l10n.homeSearchHint,
+                            filled: true,
+                            fillColor: HomePalette.muted,
                             isDense: true,
                             prefixIcon: const Icon(Icons.search, size: 18),
                             suffixIcon: _controller.text.isEmpty
@@ -122,11 +213,17 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
                                     onPressed: _clear,
                                     icon: const Icon(Icons.close, size: 18),
                                   ),
+                            // Bosh sahifadagi qidiruv maydoni va do'kon
+                            // qidiruvi bilan bir xil shakl (kapsula).
                             border: const OutlineInputBorder(
-                              borderRadius: BorderRadius.zero,
+                              borderRadius: BorderRadius.all(
+                                Radius.circular(AppRadius.pill),
+                              ),
                             ),
                             enabledBorder: OutlineInputBorder(
-                              borderRadius: BorderRadius.zero,
+                              borderRadius: const BorderRadius.all(
+                                Radius.circular(AppRadius.pill),
+                              ),
                               borderSide: BorderSide(
                                 color: Theme.of(
                                   context,
@@ -134,7 +231,9 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
                               ),
                             ),
                             focusedBorder: OutlineInputBorder(
-                              borderRadius: BorderRadius.zero,
+                              borderRadius: const BorderRadius.all(
+                                Radius.circular(AppRadius.pill),
+                              ),
                               borderSide: BorderSide(
                                 color: Theme.of(context).colorScheme.primary,
                                 width: 1.4,
@@ -146,8 +245,94 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
                     ],
                   ),
                 ),
+                if (state.query.isNotEmpty)
+                  HouseholdFilters(
+                    options: filters.options,
+                    onChanged: (selection) => filter(selection: selection),
+                    trailing: [
+                      for (final type in <StoreType?>[null, ...visible])
+                        Padding(
+                          padding: const EdgeInsets.only(right: 8),
+                          child: ChoiceChip(
+                            label: Text(
+                              type == null
+                                  ? l10n.commonAll
+                                  : _storeLabel(l10n, type),
+                            ),
+                            selected: filters.store == type?.wire,
+                            onSelected: (_) =>
+                                filter(store: type, resetStore: type == null),
+                          ),
+                        ),
+                    ],
+                  ),
                 Expanded(
-                  child: _SearchBody(state: state, scroll: _scroll),
+                  child:
+                      state.query.isEmpty &&
+                          (recent.isNotEmpty || popular.isNotEmpty)
+                      ? ListView(
+                          padding: const EdgeInsets.symmetric(horizontal: 16),
+                          children: [
+                            if (recent.isNotEmpty) ...[
+                              Row(
+                                children: [
+                                  Expanded(
+                                    child: Text(
+                                      l10n.restaurantRecent,
+                                      style: Theme.of(
+                                        context,
+                                      ).textTheme.titleMedium,
+                                    ),
+                                  ),
+                                  TextButton(
+                                    onPressed: () => _remember(''),
+                                    child: Text(l10n.restaurantClearHistory),
+                                  ),
+                                ],
+                              ),
+                              Wrap(
+                                spacing: 8,
+                                children: [
+                                  for (final term in recent)
+                                    ActionChip(
+                                      label: Text(
+                                        term,
+                                        overflow: TextOverflow.ellipsis,
+                                      ),
+                                      onPressed: () => _submit(term),
+                                    ),
+                                ],
+                              ),
+                            ],
+                            if (popular.isNotEmpty) ...[
+                              const SizedBox(height: 16),
+                              Text(
+                                l10n.searchPopular,
+                                style: Theme.of(context).textTheme.titleMedium,
+                              ),
+                              Wrap(
+                                spacing: 8,
+                                children: [
+                                  for (final term in popular.take(10))
+                                    ActionChip(
+                                      label: Text(term),
+                                      onPressed: () => _submit(term),
+                                    ),
+                                ],
+                              ),
+                            ],
+                          ],
+                        )
+                      : _SearchBody(
+                          state: state,
+                          scroll: _scroll,
+                          visible: visible,
+                          stockOnly: filters.options.inStock,
+                          onReset: filters.options != defaultCatalogOptions
+                              ? () => filter(selection: defaultCatalogOptions)
+                              : null,
+                          onOpen: () => _remember(state.query),
+                        ),
                 ),
               ],
             ),
@@ -159,22 +344,32 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
 }
 
 class _SearchBody extends ConsumerWidget {
-  const _SearchBody({required this.state, required this.scroll});
+  const _SearchBody({
+    required this.state,
+    required this.scroll,
+    required this.visible,
+    required this.onOpen,
+    required this.stockOnly,
+    this.onReset,
+  });
 
   final SearchState state;
+  final Set<StoreType> visible;
+  final bool stockOnly;
+  final VoidCallback? onReset;
+  final VoidCallback onOpen;
   final ScrollController scroll;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final l10n = AppLocalizations.of(context);
 
-    if (state.isLoading) {
-      return const Center(
-        child: SizedBox.square(
-          dimension: 26,
-          child: CircularProgressIndicator(strokeWidth: 2.5),
-        ),
-      );
+    // Natijalar ko'rinib turgan bo'lsa, so'rovni aniqlashtirishda ular
+    // o'chirilmaydi — tepada ingichka indikator (ro'yxat sakramaydi).
+    final refining =
+        state.isLoading && state.searched && state.items.isNotEmpty;
+    if (state.isLoading && !refining) {
+      return const OrnamentLoading();
     }
     if (state.failure != null) {
       return Center(
@@ -203,13 +398,36 @@ class _SearchBody extends ConsumerWidget {
       );
     }
 
-    final products = state.items
-        .where((item) => item.storeType != null)
-        .toList();
+    final matches = state.items.where(
+      (item) => visible.contains(item.storeType),
+    );
+    final products = [
+      ...matches.where((item) => item.isAvailableForBrowsing),
+      if (!stockOnly) ...matches.where((item) => !item.isAvailableForBrowsing),
+    ];
+    // Do'kon nomi bosh sahifadagi kartochka bilan bir xil bo'lsin
+    // ("Xozmak", "Ofiyat restorani"), aks holda mijoz adashadi. Bosh sahifa
+    // yuklanmagan bo'lsa (havola orqali kirilgan) faqat shu uchun so'ralmaydi.
+    final home = ref.exists(homeControllerProvider)
+        ? ref.watch(homeControllerProvider).value
+        : null;
+    final storeLabels = <StoreType, String>{
+      for (final item in home?.storeHub ?? const <StoreHubItem>[])
+        if (item.storeType case final type?
+            when type != StoreType.restaurant && item.label.trim().isNotEmpty)
+          type: item.label.trim(),
+    };
     return CustomScrollView(
       controller: scroll,
       physics: const AlwaysScrollableScrollPhysics(),
       slivers: [
+        if (refining)
+          const SliverToBoxAdapter(
+            child: LinearProgressIndicator(
+              key: ValueKey('search-refining'),
+              minHeight: 2,
+            ),
+          ),
         SliverPadding(
           padding: const EdgeInsets.fromLTRB(
             AppSpacing.screenH,
@@ -218,31 +436,36 @@ class _SearchBody extends ConsumerWidget {
             0,
           ),
           sliver: SliverToBoxAdapter(
-            child: Row(
-              children: [
-                Text(
-                  l10n.searchResultsCount(products.length).toUpperCase(),
-                  style: Theme.of(context).textTheme.labelSmall?.copyWith(
-                    color: Theme.of(context).colorScheme.primary,
-                    fontSize: 9,
-                    fontWeight: FontWeight.w900,
-                    letterSpacing: 1,
-                  ),
-                ),
-                const SizedBox(width: AppSpacing.sm),
-                const Expanded(child: Divider()),
-              ],
+            child: Text(
+              // Natijalar sahifalab yuklanadi: yana sahifa bo'lsa "20+"
+              // (aks holda son aylantirgan sari o'sib, chalg'itardi).
+              l10n.searchResultsCount(
+                state.hasMore ? '${products.length}+' : '${products.length}',
+              ),
+              style: Theme.of(context).textTheme.labelMedium?.copyWith(
+                color: Theme.of(context).colorScheme.onSurfaceVariant,
+                fontWeight: FontWeight.w600,
+              ),
             ),
           ),
         ),
-        if (products.isEmpty)
+        if (products.isEmpty && !state.hasMore)
           SliverToBoxAdapter(
             child: Padding(
               padding: const EdgeInsets.symmetric(vertical: AppSpacing.xxl),
-              child: _CenteredHint(
-                icon: Icons.search_off,
-                text: l10n.searchEmpty,
-                compact: true,
+              child: Column(
+                children: [
+                  _CenteredHint(
+                    icon: Icons.search_off,
+                    text: l10n.searchEmpty,
+                    compact: true,
+                  ),
+                  if (onReset != null)
+                    TextButton(
+                      onPressed: onReset,
+                      child: Text(l10n.catalogReset),
+                    ),
+                ],
               ),
             ),
           )
@@ -254,8 +477,15 @@ class _SearchBody extends ConsumerWidget {
             ),
             sliver: SliverList.separated(
               itemCount: products.length,
-              itemBuilder: (context, index) =>
-                  _SearchProductTile(product: products[index]),
+              itemBuilder: (context, index) {
+                final product = products[index];
+                final store = product.storeType!;
+                return _SearchProductTile(
+                  product: product,
+                  onOpen: onOpen,
+                  storeLabel: storeLabels[store] ?? _storeLabel(l10n, store),
+                );
+              },
               separatorBuilder: (_, _) => const SizedBox(height: AppSpacing.sm),
             ),
           ),
@@ -276,12 +506,7 @@ class _SearchBody extends ConsumerWidget {
           const SliverToBoxAdapter(
             child: Padding(
               padding: EdgeInsets.all(AppSpacing.lg),
-              child: Center(
-                child: SizedBox.square(
-                  dimension: 22,
-                  child: CircularProgressIndicator(strokeWidth: 2),
-                ),
-              ),
+              child: OrnamentLoading(compact: true),
             ),
           ),
         SliverPadding(
@@ -304,39 +529,54 @@ class _SearchBody extends ConsumerWidget {
 }
 
 class _SearchProductTile extends StatelessWidget {
-  const _SearchProductTile({required this.product});
+  const _SearchProductTile({
+    required this.product,
+    required this.storeLabel,
+    required this.onOpen,
+  });
 
   final ProductSummary product;
+  final String storeLabel;
+  final VoidCallback onOpen;
 
   @override
   Widget build(BuildContext context) {
     final storeType = product.storeType!;
+    void open() {
+      onOpen();
+      context.push(Routes.productDetail(storeType.wire, product.id));
+    }
+
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
     return Material(
-      color: MarketplaceSurface.browseTint,
-      elevation: MarketplaceSurface.elevation,
+      color: HomePalette.card,
+      surfaceTintColor: Colors.transparent,
+      elevation: 2,
       shadowColor: MarketplaceSurface.shadow,
-      shape: MarketplaceSurface.cardShape(),
+      shape: HomePalette.cardShape,
       clipBehavior: Clip.antiAlias,
       child: InkWell(
-        onTap: () =>
-            context.push(Routes.productDetail(storeType.wire, product.id)),
+        onTap: open,
         child: Padding(
           padding: const EdgeInsets.all(AppSpacing.sm),
           child: Row(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               SizedBox.square(
-                dimension: 62,
+                dimension: 76,
                 child: ClipRRect(
                   borderRadius: BorderRadius.circular(AppRadius.sm),
-                  child: ProductImageView(
-                    imageUrl: product.imageUrl,
-                    fit: storeType == StoreType.household
-                        ? BoxFit.contain
-                        : BoxFit.cover,
-                  ),
+                  child: storeType == StoreType.meat
+                      ? MeatProductImage(product: product)
+                      : ProductImageView(
+                          imageUrl: product.imageUrl,
+                          // 76 dp kichik rasm — 700 px dekodlash xotirani to'ldirardi.
+                          memCacheWidth: 240,
+                          fit: storeType == StoreType.household
+                              ? BoxFit.contain
+                              : BoxFit.cover,
+                        ),
                 ),
               ),
               const SizedBox(width: AppSpacing.sm),
@@ -348,13 +588,13 @@ class _SearchProductTile extends StatelessWidget {
                       product.name,
                       maxLines: 2,
                       overflow: TextOverflow.ellipsis,
-                      style: theme.textTheme.bodySmall?.copyWith(
+                      style: theme.textTheme.bodyMedium?.copyWith(
                         fontWeight: FontWeight.w700,
                       ),
                     ),
                     const SizedBox(height: 3),
                     Text(
-                      _storeLabel(AppLocalizations.of(context), storeType),
+                      storeLabel,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: theme.textTheme.labelSmall?.copyWith(
@@ -363,27 +603,58 @@ class _SearchProductTile extends StatelessWidget {
                       ),
                     ),
                     const SizedBox(height: AppSpacing.xs),
-                    Align(
-                      alignment: AlignmentDirectional.centerStart,
-                      child: FittedBox(
-                        fit: BoxFit.scaleDown,
-                        child: Text(
-                          Uzs.format(product.price),
-                          maxLines: 1,
-                          style: theme.textTheme.labelMedium?.copyWith(
-                            fontWeight: FontWeight.w800,
+                    // Narx va "+" bir qatorda — natija ixcham, ekranga
+                    // ko'proq mahsulot sig'adi.
+                    Row(
+                      children: [
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              FittedBox(
+                                fit: BoxFit.scaleDown,
+                                child: Text(
+                                  [
+                                    Uzs.formatWithFraction(product.price),
+                                    if (product.unit.isNotEmpty) product.unit,
+                                  ].join(' / '),
+                                  maxLines: 1,
+                                  style: theme.textTheme.titleMedium?.copyWith(
+                                    color: HomePalette.deepGreen,
+                                    fontWeight: FontWeight.w800,
+                                  ),
+                                ),
+                              ),
+                              // Xozmak: o'chiq "+" sababi ko'rinsin.
+                              ProductStockLeftLine(
+                                product: product,
+                                showSoldOut: true,
+                              ),
+                            ],
                           ),
                         ),
-                      ),
-                    ),
-                    const SizedBox(height: AppSpacing.xs),
-                    ProductCartControl(
-                      product: product,
-                      storeType: storeType,
-                      large: true,
-                      inReview: product.inReview,
-                      iconOnlyWhenEmpty: true,
-                      cornerWhenEmpty: true,
+                        const SizedBox(width: AppSpacing.xs),
+                        if (storeType == StoreType.restaurant ||
+                            storeType == StoreType.shashlik ||
+                            storeType == StoreType.meat)
+                          IconButton.filledTonal(
+                            key: ValueKey('search-configure-${product.id}'),
+                            tooltip: product.name,
+                            onPressed: open,
+                            icon: const Icon(Icons.chevron_right_rounded),
+                          )
+                        else
+                          ProductCartControl(
+                            product: product,
+                            storeType: storeType,
+                            large: true,
+                            inReview: product.inReview,
+                            iconOnlyWhenEmpty: true,
+                            cornerWhenEmpty: true,
+                            inlineCompact: true,
+                          ),
+                      ],
                     ),
                   ],
                 ),
@@ -409,10 +680,7 @@ class _MissingResultCta extends StatelessWidget {
     return Material(
       key: const ValueKey('search-missing-product-cta'),
       color: colors.surface,
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(2),
-        side: BorderSide(color: colors.primary.withValues(alpha: 0.45)),
-      ),
+      shape: MarketplaceSurface.cardShape(),
       clipBehavior: Clip.antiAlias,
       child: InkWell(
         onTap: onTap,
@@ -425,33 +693,23 @@ class _MissingResultCta extends StatelessWidget {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
-                      l10n.searchMissingTitle.toUpperCase(),
-                      style: theme.textTheme.labelSmall?.copyWith(
-                        fontWeight: FontWeight.w900,
+                      l10n.searchMissingTitle,
+                      style: theme.textTheme.titleSmall?.copyWith(
+                        fontWeight: FontWeight.w700,
                       ),
                     ),
                     const SizedBox(height: 3),
                     Text(
                       l10n.searchMissingSubtitle,
-                      style: theme.textTheme.labelSmall?.copyWith(
+                      style: theme.textTheme.bodySmall?.copyWith(
                         color: colors.onSurfaceVariant,
-                        fontSize: 9,
                       ),
                     ),
                   ],
                 ),
               ),
-              Container(
-                width: 38,
-                height: 38,
-                color: colors.primary,
-                alignment: Alignment.center,
-                child: Icon(
-                  Icons.arrow_forward,
-                  color: colors.onPrimary,
-                  size: 18,
-                ),
-              ),
+              const SizedBox(width: AppSpacing.sm),
+              Icon(Icons.chevron_right, color: colors.onSurfaceVariant),
             ],
           ),
         ),
@@ -501,7 +759,7 @@ class _CenteredHint extends StatelessWidget {
 String _storeLabel(AppLocalizations l10n, StoreType store) => switch (store) {
   StoreType.grocery => l10n.storeGrocery,
   StoreType.household => l10n.storeHousehold,
-  StoreType.restaurant => l10n.storeRestaurant,
+  StoreType.restaurant => l10n.homeOfiyatTitle,
   StoreType.shashlik => l10n.storeShashlik,
   StoreType.meat => l10n.storeMeat,
 };

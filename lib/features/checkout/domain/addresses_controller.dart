@@ -21,6 +21,7 @@ final deliveryCoverageProvider = FutureProvider.autoDispose
     .family<List<DeliveryCoverageBranch>, String>((ref, storeType) {
       ref.watch(accountScopeProvider);
       ref.watch(apiLangProvider);
+      ref.watch(uzScriptProvider);
       return ref
           .watch(checkoutApiProvider)
           .fetchCoverage(storeType)
@@ -35,6 +36,7 @@ final addressCoverageProvider =
     FutureProvider.autoDispose<List<DeliveryCoverageBranch>>((ref) {
       ref.watch(accountScopeProvider);
       ref.watch(apiLangProvider);
+      ref.watch(uzScriptProvider);
       return ref
           .watch(checkoutApiProvider)
           .fetchAddressCoverage()
@@ -69,6 +71,7 @@ class AddressesController extends AsyncNotifier<List<UserAddress>> {
       }
     });
     ref.watch(apiLangProvider);
+    ref.watch(uzScriptProvider);
     final api = ref.watch(checkoutApiProvider);
     try {
       return await api.fetchAddresses();
@@ -127,5 +130,6 @@ class AddressesController extends AsyncNotifier<List<UserAddress>> {
 final storeBranchesProvider = FutureProvider.autoDispose
     .family<List<StoreBranch>, String>((ref, storeId) {
       ref.watch(apiLangProvider);
+      ref.watch(uzScriptProvider);
       return ref.watch(checkoutApiProvider).fetchBranches(storeId);
     });

@@ -139,8 +139,10 @@ abstract final class AppTheme {
         height: AppSizes.bottomNavHeight,
         labelBehavior: NavigationDestinationLabelBehavior.alwaysShow,
         elevation: 0,
+        // Material 3 me'yori: pastki menyu yozuvi 12 (avval 11).
         labelTextStyle: WidgetStateProperty.resolveWith(
           (states) => textTheme.labelSmall?.copyWith(
+            fontSize: 12,
             color: states.contains(WidgetState.selected)
                 ? scheme.primary
                 : textTertiary,

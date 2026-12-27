@@ -1,5 +1,7 @@
 import 'dart:async';
+import 'dart:convert';
 
+import 'package:beshkashtan_customer/core/network/api_client.dart';
 import 'package:beshkashtan_customer/core/network/network_providers.dart';
 import 'package:beshkashtan_customer/core/storage/secure_token_store.dart';
 import 'package:beshkashtan_customer/features/notifications/domain/notifications_controller.dart';
@@ -11,6 +13,24 @@ import 'package:mocktail/mocktail.dart';
 import 'package:web_socket_channel/web_socket_channel.dart';
 
 class _MockChannel extends Mock implements WebSocketChannel {}
+
+class _FakeRefreshClient extends Fake implements TokenRefreshClient {
+  final calls = <String>[];
+
+  @override
+  Future<String?> refresh(String refreshToken) async {
+    calls.add(refreshToken);
+    return 'fresh-access';
+  }
+}
+
+/// Imzosiz test JWT'si: faqat `exp` o'qiladi.
+String _jwt(DateTime expiresAt) {
+  String part(Object value) =>
+      base64Url.encode(utf8.encode(jsonEncode(value))).replaceAll('=', '');
+  final exp = expiresAt.millisecondsSinceEpoch ~/ 1000;
+  return '${part({'alg': 'none'})}.${part({'exp': exp})}.sig';
+}
 
 class _MockSink extends Mock implements WebSocketSink {}
 
@@ -71,6 +91,74 @@ void main() {
     expect(uri.queryParameters['lang'], 'uz');
     expect(uri.queryParameters['token'], 'jwt-access');
   });
+
+  test(
+    'birinchi ulanishda muddati o‘tgan JWT avval yangilanadi (rad + backoff emas)',
+    () async {
+      final fake = socket();
+      final refresher = _FakeRefreshClient();
+      final tokens = InMemoryTokenStore(
+        access: _jwt(DateTime.now().subtract(const Duration(hours: 3))),
+        refresh: 'refresh-token',
+      );
+      Map<String, dynamic>? headers;
+      final container = ProviderContainer(
+        overrides: [
+          tokenStoreProvider.overrideWithValue(tokens),
+          tokenRefreshClientProvider.overrideWithValue(refresher),
+          orderSocketConnectorProvider.overrideWithValue((uri, value) {
+            headers = value;
+            return fake.channel;
+          }),
+        ],
+      );
+      addTearDown(() async {
+        container.dispose();
+        await fake.stream.close();
+      });
+      final subscription = container.listen(orderRealtimeProvider, (_, _) {});
+      addTearDown(subscription.close);
+      await Future<void>.delayed(Duration.zero);
+      await Future<void>.delayed(Duration.zero);
+
+      expect(refresher.calls, ['refresh-token']);
+      expect(headers?['Authorization'], 'Bearer fresh-access');
+      expect(await tokens.readAccess(), 'fresh-access');
+    },
+  );
+
+  test(
+    'birinchi ulanishda amal qilayotgan JWT bilan refresh qilinmaydi',
+    () async {
+      final fake = socket();
+      final refresher = _FakeRefreshClient();
+      final valid = _jwt(DateTime.now().add(const Duration(hours: 1)));
+      Map<String, dynamic>? headers;
+      final container = ProviderContainer(
+        overrides: [
+          tokenStoreProvider.overrideWithValue(
+            InMemoryTokenStore(access: valid, refresh: 'refresh-token'),
+          ),
+          tokenRefreshClientProvider.overrideWithValue(refresher),
+          orderSocketConnectorProvider.overrideWithValue((uri, value) {
+            headers = value;
+            return fake.channel;
+          }),
+        ],
+      );
+      addTearDown(() async {
+        container.dispose();
+        await fake.stream.close();
+      });
+      final subscription = container.listen(orderRealtimeProvider, (_, _) {});
+      addTearDown(subscription.close);
+      await Future<void>.delayed(Duration.zero);
+      await Future<void>.delayed(Duration.zero);
+
+      expect(refresher.calls, isEmpty);
+      expect(headers?['Authorization'], 'Bearer $valid');
+    },
+  );
 
   test('JWT header, lifecycle event va revision ishlaydi', () async {
     final fake = socket();

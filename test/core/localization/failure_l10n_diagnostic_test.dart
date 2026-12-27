@@ -51,12 +51,27 @@ void main() {
           const AuthCodeFailure(raw, AuthErrorCode.otpInvalid):
               l10n.authErrorOtpInvalid,
           const AuthCodeFailure(raw, AuthErrorCode.unknown): l10n.errorUnknown,
+          const AuthCodeFailure(raw, AuthErrorCode.telegramUnavailable):
+              l10n.authErrorTelegramUnavailable,
+          const AuthCodeFailure(raw, AuthErrorCode.telegramLoginExpired):
+              l10n.authErrorTelegramLoginExpired,
+          const AuthCodeFailure(raw, AuthErrorCode.telegramLoginFailed):
+              l10n.authErrorTelegramLoginFailed,
+          const AuthCodeFailure(raw, AuthErrorCode.telegramPhoneRequired):
+              l10n.authErrorTelegramPhoneRequired,
+          const AuthCodeFailure(raw, AuthErrorCode.telegramPhoneNotUz):
+              l10n.authErrorTelegramPhoneNotUz,
+          const AuthCodeFailure(raw, AuthErrorCode.accountBlocked):
+              l10n.authErrorAccountBlocked,
           const ValidationFailure(raw, {
             'other': [raw],
           }): l10n.errorValidation,
           const ValidationFailure(raw, {
             'reason_code': ['cart_changed'],
           }): l10n.checkoutCartChanged,
+          const ValidationFailure(raw, {
+            'reason_code': ['cart_store_conflict'],
+          }): l10n.cartStoreConflict,
           const CancelledFailure(raw): '',
         };
         for (final entry in cases.entries) {
@@ -85,4 +100,90 @@ void main() {
       },
     );
   }
+
+  for (final locale in [
+    const Locale('uz'),
+    const Locale('uz', 'Cyrl'),
+    const Locale('ru'),
+  ]) {
+    test(
+      'qoldiq, og‘irlik va tekshiruv sabablari tarjima qilinadi ($locale)',
+      () async {
+        final l10n = await AppLocalizations.delegate.load(locale);
+        String text(Map<String, List<String>> fields) =>
+            ValidationFailure('raw server message', fields).localize(l10n);
+
+        expect(
+          text({
+            'reason_code': ['stock_unavailable'],
+            'available_quantity': ['3'],
+            'quantity': ['«Sovun» omborda faqat 3 ta qoldi.'],
+          }),
+          l10n.cartStockAvailableOnly(3),
+        );
+        expect(
+          text({
+            'reason_code': ['stock_unavailable'],
+            'available_quantity': ['0'],
+          }),
+          l10n.productOutOfStockDetail,
+        );
+        expect(
+          text({
+            'reason_code': ['stock_unavailable'],
+          }),
+          l10n.cartStockUnavailable,
+        );
+        // Ortiqcha nollarsiz: "10.00" → "10", "2.50" → "2.5".
+        expect(
+          text({
+            'reason_code': ['weight_limit_exceeded'],
+            'max_weight_kg': ['10.00'],
+          }),
+          l10n.cartWeightLimit('10'),
+        );
+        expect(
+          text({
+            'reason_code': ['weight_limit_exceeded'],
+            'max_weight_kg': ['2.50'],
+          }),
+          l10n.cartWeightLimit('2.5'),
+        );
+        expect(
+          text({
+            'reason_code': ['weight_limit_exceeded'],
+          }),
+          l10n.errorValidation,
+        );
+        expect(
+          text({
+            'reason_code': ['product_in_review'],
+          }),
+          l10n.productInReviewDetail,
+        );
+        expect(
+          text({
+            'reason_code': ['quantity_limit'],
+            'max_quantity': ['999'],
+          }),
+          l10n.cartQuantityLimit(999),
+        );
+      },
+    );
+  }
+
+  test('o‘zbekcha matnlar tipografik apostrof bilan', () async {
+    final uz = await AppLocalizations.delegate.load(const Locale('uz'));
+    expect(uz.cartStockAvailableOnly(3), 'Omborda faqat 3 ta qoldi');
+    expect(
+      uz.cartWeightLimit('10'),
+      'Bir buyurtmada ko‘pi bilan 10 kg go‘sht olish mumkin',
+    );
+    expect(uz.productStockLeft(4), 'Qoldiq: 4 ta');
+    expect(uz.productInStock(4), 'Omborda: 4 ta');
+    expect(
+      uz.shashlikQuantityInvalid(999),
+      '1 dan 999 gacha butun son kiriting',
+    );
+  });
 }

@@ -197,13 +197,30 @@ class ProductSection {
     required this.products,
     this.subtitle = '',
     this.categoryId,
+    this.collectionId,
   });
 
   final String id;
   final String title;
   final String subtitle;
   final String? categoryId;
+
+  /// Server vitrina bo'limi (`landing.sections`): "Barchasi" shu to'plamning
+  /// to'liq ro'yxatini ochadi (`/catalog/products/?collection=<id>`).
+  final String? collectionId;
   final List<ProductSummary> products;
+
+  /// Shaxsiy bo'limlar (`/recommendations/sections/`) id'si shu bilan boshlanadi.
+  static const personalPrefix = 'reco-';
+
+  /// Admin boshqaradigan vitrina bo'limi (mavsumiy to'plam, ko'p sotilganlar…).
+  bool get isMerch => id.startsWith('merch-');
+
+  /// Shu mijoz uchun hisoblangan bo'lim («Siz uchun», «Yaqinda ko'rganlaringiz»…).
+  bool get isPersonal => id.startsWith(personalPrefix);
+
+  /// Sarlavhasi va tarkibi serverdan keladigan bo'lim.
+  bool get isServerDriven => isMerch || isPersonal;
 }
 
 class StoreLandingData {
@@ -227,10 +244,33 @@ class StoreLandingData {
       }
     }
 
-    addSection('featured', '', json['featured_products']);
-    addSection('discounted', '', json['discounted_products']);
-    addSection('popular', '', json['popular_products']);
-    addSection('new', '', json['new_products']);
+    // Server boshqaradigan vitrina bo'limlari (mavsumiy to'plamlar, ko'p
+    // sotilganlar, …) — tartibi va sarlavhasi admin panelda. Bo'lsa, eski
+    // qat'iy bo'limlar (featured/popular/…) o'rniga shular chiqadi.
+    for (final raw in (json['sections'] as List? ?? const [])) {
+      if (raw is! Map<String, dynamic>) continue;
+      final products = JsonRead.list(raw['products'], ProductSummary.fromJson);
+      final title = JsonRead.string(raw['title']);
+      if (products.isEmpty || title.isEmpty) continue;
+      sections.add(
+        ProductSection(
+          id: 'merch-${JsonRead.string(raw['id'])}',
+          title: title,
+          subtitle: JsonRead.string(raw['subtitle']),
+          collectionId: JsonRead.nullableString(
+            JsonRead.map(raw['see_all'])?['collection'],
+          ),
+          products: products,
+        ),
+      );
+    }
+
+    if (sections.isEmpty) {
+      addSection('featured', '', json['featured_products']);
+      addSection('discounted', '', json['discounted_products']);
+      addSection('popular', '', json['popular_products']);
+      addSection('new', '', json['new_products']);
+    }
 
     for (final raw in (json['promotions'] as List? ?? const [])) {
       if (raw is! Map<String, dynamic>) continue;

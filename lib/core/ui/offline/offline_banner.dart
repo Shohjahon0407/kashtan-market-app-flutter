@@ -6,11 +6,11 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../generated/l10n/app_localizations.dart';
 import '../../network/connectivity_controller.dart';
 
-/// Butun ilova ustidagi bilinar-bilinmas offline belgisi.
+/// Butun ilova tepasidagi offline yo'lagi.
 ///
-/// `MaterialApp.router` ning `builder` ida turadi — BARCHA ekranlarni qamraydi,
-/// hech bir ekranga tegilmaydi. `Stack` overlay bo'lgani uchun layout
-/// siljimaydi. Online qaytganda o'zi animatsiya bilan yo'qoladi.
+/// `MaterialApp.router` ning `builder` ida turadi — BARCHA ekranlarni qamraydi.
+/// Ekranlarni to'smaydi: yo'lak ko'ringanda ular biroz pastga suriladi.
+/// Online qaytganda o'zi animatsiya bilan yig'iladi.
 ///
 /// Internet talab qiladigan amal offline bosilganda [OfflineGate.notify]
 /// chaqiriladi — belgi yorishib, yengil silkinadi (animatsiyali ogohlantirish).
@@ -53,27 +53,21 @@ class _OfflineBannerState extends ConsumerState<OfflineBanner>
   Widget build(BuildContext context) {
     final connectivity = ref.watch(connectivityControllerProvider);
     final l10n = AppLocalizations.of(context);
-
-    return Stack(
-      textDirection: TextDirection.ltr,
+    final show = connectivity.needsRecovery;
+    final media = MediaQuery.of(context);
+    // Ekran USTIGA emas, tepasiga chiqadi: avvalgi suzuvchi belgi sarlavha,
+    // qo'ng'iroq va savat tugmalarini to'sib qo'yardi. Strip status bar
+    // joyini o'zi egallaydi — ostidagi ekranlar yuqori bo'shliqni qayta
+    // qo'shmasin (daraxt tuzilishi o'zgarmaydi, ekran holati saqlanadi).
+    return Column(
       children: [
-        widget.child,
-        Positioned(
-          top: 0,
-          left: 0,
-          right: 0,
-          child: IgnorePointer(
-            ignoring: !connectivity.needsRecovery,
-            child: AnimatedSlide(
-              offset: connectivity.needsRecovery
-                  ? Offset.zero
-                  : const Offset(0, -1.2),
-              duration: const Duration(milliseconds: 300),
-              curve: Curves.easeOut,
-              child: AnimatedOpacity(
-                opacity: connectivity.needsRecovery ? 1 : 0,
-                duration: const Duration(milliseconds: 300),
-                child: _BannerBody(
+        AnimatedSize(
+          duration: const Duration(milliseconds: 250),
+          curve: Curves.easeOut,
+          alignment: Alignment.topCenter,
+          child: show
+              ? _BannerBody(
+                  key: const ValueKey('offline-banner'),
                   pulse: _pulse,
                   onRetry: () => unawaited(
                     ref.read(connectivityControllerProvider.notifier).recheck(),
@@ -85,9 +79,13 @@ class _OfflineBannerState extends ConsumerState<OfflineBanner>
                       : connectivity.isStale
                       ? '${l10n.offlineBanner} · ${l10n.offlineStaleData}'
                       : l10n.offlineBanner,
-                ),
-              ),
-            ),
+                )
+              : const SizedBox(width: double.infinity),
+        ),
+        Expanded(
+          child: MediaQuery(
+            data: show ? media.removePadding(removeTop: true) : media,
+            child: widget.child,
           ),
         ),
       ],
@@ -102,6 +100,7 @@ class _BannerBody extends StatelessWidget {
     required this.onRetry,
     required this.isChecking,
     required this.retryLabel,
+    super.key,
   });
 
   final AnimationController pulse;
@@ -110,87 +109,90 @@ class _BannerBody extends StatelessWidget {
   final bool isChecking;
   final String retryLabel;
 
+  static const _background = Color(0xFFFFF4D6);
+  static const _foreground = Color(0xFF5C4300);
+
   @override
   Widget build(BuildContext context) {
-    return SafeArea(
-      bottom: false,
-      child: Center(
-        child: AnimatedBuilder(
-          animation: pulse,
-          builder: (context, child) {
-            // Bosilganda: yorishish + yengil silkinish, so'ng asl xira holat.
-            final t = pulse.value;
-            final emphasis = t == 0 ? 0.0 : (1 - t);
-            // Sinus asosidagi so'nayotgan silkinish.
-            final shake = emphasis == 0
-                ? 0.0
-                : 6 *
-                      emphasis *
-                      (0.5 - ((t * 4) - (t * 4).floorToDouble())).sign;
-            return Transform.translate(
-              offset: Offset(shake, 0),
-              child: Opacity(opacity: 0.72 + 0.28 * emphasis, child: child),
-            );
-          },
-          child: Container(
-            margin: const EdgeInsets.fromLTRB(12, 6, 12, 0),
-            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
-            decoration: BoxDecoration(
-              color: const Color(0xCC1F2937),
-              borderRadius: BorderRadius.circular(999),
-            ),
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              textDirection: TextDirection.ltr,
-              children: [
-                const Icon(
-                  Icons.cloud_off_outlined,
-                  size: 13,
-                  color: Colors.white,
-                ),
-                const SizedBox(width: 6),
-                Flexible(
-                  child: Text(
-                    text,
-                    textDirection: TextDirection.ltr,
-                    style: const TextStyle(
-                      color: Colors.white,
-                      fontSize: 11.5,
-                      fontWeight: FontWeight.w600,
-                      decoration: TextDecoration.none,
+    // Navigator ustida Material yo'q: shrift mavzudan aniq olinadi (aks holda
+    // tizimning "zaxira" shrifti chiqib, matn monospace ko'rinardi).
+    final style = Theme.of(context).textTheme.labelLarge?.copyWith(
+      color: _foreground,
+      fontSize: 13,
+      fontWeight: FontWeight.w600,
+      decoration: TextDecoration.none,
+    );
+    return ColoredBox(
+      color: _background,
+      child: SafeArea(
+        bottom: false,
+        child: Semantics(
+          liveRegion: true,
+          container: true,
+          child: AnimatedBuilder(
+            animation: pulse,
+            builder: (context, child) {
+              // Internet kerak amal bosilganda: yengil silkinish.
+              final t = pulse.value;
+              final emphasis = t == 0 ? 0.0 : (1 - t);
+              final shake = emphasis == 0
+                  ? 0.0
+                  : 6 *
+                        emphasis *
+                        (0.5 - ((t * 4) - (t * 4).floorToDouble())).sign;
+              return Transform.translate(
+                offset: Offset(shake, 0),
+                child: child,
+              );
+            },
+            child: Padding(
+              padding: const EdgeInsetsDirectional.fromSTEB(16, 2, 4, 2),
+              child: Row(
+                children: [
+                  const Icon(
+                    Icons.cloud_off_outlined,
+                    size: 18,
+                    color: _foreground,
+                  ),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Text(
+                      text,
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: style,
                     ),
                   ),
-                ),
-                const SizedBox(width: 8),
-                Semantics(
-                  button: true,
-                  label: retryLabel,
-                  child: GestureDetector(
-                    behavior: HitTestBehavior.opaque,
-                    onTap: isChecking ? null : onRetry,
-                    child: SizedBox(
-                      width: 36,
-                      height: 36,
-                      child: Center(
-                        child: isChecking
-                            ? const SizedBox(
-                                width: 16,
-                                height: 16,
-                                child: CircularProgressIndicator(
-                                  strokeWidth: 2,
-                                  color: Colors.white,
+                  Semantics(
+                    button: true,
+                    label: retryLabel,
+                    child: GestureDetector(
+                      behavior: HitTestBehavior.opaque,
+                      onTap: isChecking ? null : onRetry,
+                      child: SizedBox(
+                        width: 44,
+                        height: 40,
+                        child: Center(
+                          child: isChecking
+                              ? const SizedBox(
+                                  width: 18,
+                                  height: 18,
+                                  child: CircularProgressIndicator(
+                                    strokeWidth: 2,
+                                    color: _foreground,
+                                  ),
+                                )
+                              : const Icon(
+                                  Icons.refresh,
+                                  color: _foreground,
+                                  size: 22,
                                 ),
-                              )
-                            : const Icon(
-                                Icons.refresh,
-                                color: Colors.white,
-                                size: 20,
-                              ),
+                        ),
                       ),
                     ),
                   ),
-                ),
-              ],
+                ],
+              ),
             ),
           ),
         ),

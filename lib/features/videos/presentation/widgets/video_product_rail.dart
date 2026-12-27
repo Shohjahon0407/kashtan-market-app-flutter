@@ -7,6 +7,7 @@ import '../../../../core/network/api_failure.dart';
 import '../../../../core/routing/routes.dart';
 import '../../../../core/store_scope/store_type.dart';
 import '../../../../core/ui/theme/app_dimens.dart';
+import '../../../../core/ui/widgets/ornament_loading.dart';
 import '../../../../generated/l10n/app_localizations.dart';
 import '../../../catalog/presentation/widgets/product_rail.dart';
 import '../../data/video_models.dart';
@@ -61,7 +62,7 @@ class VideoProductRailSection extends ConsumerWidget {
       ),
       _ => const Padding(
         padding: EdgeInsets.symmetric(vertical: AppSpacing.xxl),
-        child: Center(child: CircularProgressIndicator()),
+        child: OrnamentLoading(compact: true),
       ),
     };
   }

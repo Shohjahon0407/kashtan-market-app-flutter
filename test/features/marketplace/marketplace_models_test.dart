@@ -409,4 +409,166 @@ void main() {
       CustomerOrderStage.accepted,
     );
   });
+
+  group('ombor qoldig‘i va og‘irlik chegarasi', () {
+    ProductSummary withStock(Object? value, {bool include = true}) =>
+        ProductSummary.fromJson({
+          ...productJson(storeType: 'household'),
+          'variants': <Object>[],
+          if (include) 'stock_left': value,
+        });
+
+    test('stock_left: butun son, raqamli satr pastga yaxlitlanadi', () {
+      expect(withStock(3).stockLeft, 3);
+      expect(withStock('2.500').stockLeft, 2);
+      expect(withStock(' 7 ').stockLeft, 7);
+      expect(withStock(4.9).stockLeft, 4);
+      expect(withStock(0).stockLeft, 0);
+      // Manfiy qoldiq — "qolmagan", cheklovsiz emas.
+      expect(withStock(-2).stockLeft, 0);
+    });
+
+    test('stock_left: yo‘q, null yoki buzuq qiymat — cheklov yo‘q', () {
+      expect(withStock(null).stockLeft, isNull);
+      expect(withStock(null, include: false).stockLeft, isNull);
+      expect(withStock('').stockLeft, isNull);
+      expect(withStock('abc').stockLeft, isNull);
+      expect(withStock(true).stockLeft, isNull);
+      expect(withStock(const {'n': 1}).stockLeft, isNull);
+      // Detail ham, savat qatoridagi mahsulot ham shu parserdan o‘tadi.
+      expect(
+        ProductDetail.fromJson({
+          ...productJson(),
+          'stock_left': '5',
+        }).product.stockLeft,
+        5,
+      );
+      expect(
+        CartItem.fromJson({
+          'id': 'line',
+          'quantity': 2,
+          'product': {...productJson(), 'stock_left': 1},
+        }).product.stockLeft,
+        1,
+      );
+    });
+
+    test('savat max_weight_kg / total_weight_kg o‘qiladi va saqlanadi', () {
+      final meat = CartData.fromJson({
+        'id': 'cart',
+        'store_type': 'meat',
+        'items': <Object>[],
+        'max_weight_kg': '10.00',
+        'total_weight_kg': '2.500',
+      });
+      expect(meat.maxWeightKg, 10);
+      expect(meat.totalWeightKg, 2.5);
+      expect(meat.copyWith(items: const []).maxWeightKg, 10);
+      expect(meat.copyWith(items: const []).totalWeightKg, 2.5);
+
+      final plain = CartData.fromJson({
+        'id': 'cart',
+        'store_type': 'household',
+        'items': <Object>[],
+        'max_weight_kg': null,
+        'total_weight_kg': '0.000',
+      });
+      expect(plain.maxWeightKg, isNull);
+      expect(plain.totalWeightKg, 0);
+      expect(
+        CartData.fromJson({
+          'id': 'cart',
+          'store_type': 'meat',
+          'max_weight_kg': 'garbage',
+        }).maxWeightKg,
+        isNull,
+      );
+      expect(CartData.empty('meat', maxWeightKg: 10).maxWeightKg, 10);
+    });
+
+    ProductSummary meat(String id, String unit) => ProductSummary.fromJson({
+      'id': id,
+      'name': id,
+      'price': '100000',
+      'unit': unit,
+      'store_type': 'meat',
+    });
+
+    CartItem line(ProductSummary product, int quantity, {String? id}) =>
+        CartItem(
+          id: id ?? 'line-${product.id}',
+          product: product,
+          quantity: quantity,
+          selectedAddons: const [],
+          note: '',
+          subtotal: '0',
+        );
+
+    CartData cart(List<CartItem> items, {double? maxWeightKg}) => CartData(
+      id: 'cart',
+      storeTypeWire: 'meat',
+      items: items,
+      totalItems: items.length,
+      totalQuantity: items.fold(0, (sum, item) => sum + item.quantity),
+      subtotal: '0',
+      maxWeightKg: maxWeightKg,
+    );
+
+    test('og‘irlik: gr 1000 ga bo‘linadi, qolgan birlik kg', () {
+      expect(cartLineWeightKg('gr', 500), .5);
+      expect(cartLineWeightKg(' GR ', 250), .25);
+      expect(cartLineWeightKg('kg', 3), 3);
+      expect(cartLineWeightKg('dona', 2), 2);
+      final beef = meat('beef', 'kg');
+      final mince = meat('mince', 'gr');
+      final data = cart([line(beef, 7), line(mince, 1500)], maxWeightKg: 10);
+      expect(data.weightKgExcluding(null), 8.5);
+      expect(data.weightKgExcluding(data.items.first), 1.5);
+      // Mavjud 7 kg qatori: boshqalari 1.5 kg → 8 kg gacha (8.5 emas).
+      expect(data.maxQuantityFor(beef, line: data.items.first), 8);
+      // Gramm qatori: 10 kg − 7 kg = 3000 gr, lekin qator 999 dan oshmaydi.
+      expect(data.maxQuantityByWeight(mince, line: data.items.last), 3000);
+      expect(data.maxQuantityFor(mince, line: data.items.last), 999);
+      // Yangi mahsulotga 1.5 kg qoldi → 1 kg.
+      expect(data.maxQuantityFor(meat('lamb', 'kg')), 1);
+      expect(data.canIncrease(beef, line: data.items.first), isTrue);
+      expect(
+        cart([
+          line(beef, 10),
+        ], maxWeightKg: 10).canIncrease(beef, line: line(beef, 10)),
+        isFalse,
+      );
+      // Chegara yo‘q savatda faqat 999.
+      expect(cart([line(beef, 7)]).maxQuantityFor(beef), 999);
+    });
+
+    test('qoldiq mahsulotning BARCHA qatorlari jamiga qo‘llanadi', () {
+      final soap = withStock(5);
+      final variant = ProductVariant.fromJson({
+        'id': 'big',
+        'name': 'Katta',
+        'price': '1',
+      });
+      final simple = line(soap, 2, id: 'simple');
+      final configured = CartItem(
+        id: 'configured',
+        product: soap,
+        variant: variant,
+        quantity: 2,
+        selectedAddons: const [],
+        note: '',
+        subtotal: '0',
+      );
+      final data = cart([simple, configured]);
+      expect(data.maxQuantityFor(soap, line: simple), 3);
+      expect(data.canIncrease(soap, line: simple), isTrue);
+      expect(data.canIncrease(soap, line: simple, by: 2), isFalse);
+      // Savatdagi nusxa kichikroq qoldiq bilan kelgan bo‘lsa, kichigi olinadi.
+      final stale = cart([line(withStock(3), 3, id: 'simple')]);
+      expect(stale.maxQuantityFor(soap, line: stale.items.single), 3);
+      expect(stale.canIncrease(soap, line: stale.items.single), isFalse);
+      expect(cart(const []).maxQuantityFor(withStock(0)), 0);
+      expect(cart(const []).maxQuantityFor(withStock(null)), 999);
+    });
+  });
 }

@@ -97,6 +97,15 @@ platform :ios do
       # ── Flutter konfiguratsiyasi (versiya, build raqami, dart-define) ──────
       defines = ENV["DART_DEFINES"].to_s.split(/\r?\n/).map(&:strip)
                                    .reject { |line| line.empty? || line.start_with?("#") }
+      # Store builds must not inherit test payment or backend settings.
+      production_defines = {
+        "APP_FLAVOR" => "prod",
+        "BACKEND_ORIGIN" => "https://api.beshkashtan.uz",
+        "PAYME_ENABLED" => "true",
+        "PAYME_ALLOW_SANDBOX" => "false"
+      }
+      defines.reject! { |line| production_defines.key?(line.split("=", 2).first) }
+      defines.concat(production_defines.map { |key, value| "#{key}=#{value}" })
       Dir.chdir(ROOT_DIR) do
         sh("flutter", "pub", "get")
         sh(

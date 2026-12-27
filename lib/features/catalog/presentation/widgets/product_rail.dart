@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../../../../core/store_scope/store_type.dart';
 import '../../../../core/ui/theme/app_dimens.dart';
+import '../../../../core/ui/widgets/ornament_loading.dart';
 import '../../../../generated/l10n/app_localizations.dart';
 import '../../data/product_models.dart';
 import 'product_card.dart';
@@ -23,9 +24,11 @@ class ProductRail extends StatelessWidget {
     this.seeAllKey,
     this.storageKey,
     this.titleStyle,
+    this.headingAction,
     this.wrapHeading = false,
     this.onReachEnd,
     this.loadingMore = false,
+    this.showReport = true,
     super.key,
   });
 
@@ -33,8 +36,8 @@ class ProductRail extends StatelessWidget {
   final String? subtitle;
   final List<ProductSummary> products;
 
-  /// Kartaning do'kon turi: berilmasa — mahsulotning o'zidan (home'da
-  /// har xil do'konlar aralash); aniqlanmaganlari tashlanadi.
+  /// Kartaning do'kon turi: berilmasa — mahsulotning o'zidan olinadi,
+  /// aniqlanmaganlari tashlanadi.
   final StoreType? storeType;
 
   /// Karta kaliti: `ValueKey('$keyPrefix-<id>')`.
@@ -46,6 +49,7 @@ class ProductRail extends StatelessWidget {
   final Key? seeAllKey;
   final PageStorageKey<String>? storageKey;
   final TextStyle? titleStyle;
+  final Widget? headingAction;
   final bool wrapHeading;
 
   /// Oxiriga ~3 karta qolganda chaqiriladi (cheksiz yon scroll).
@@ -53,6 +57,9 @@ class ProductRail extends StatelessWidget {
 
   /// Oxirida yuklanish belgisi ko'rsatilsinmi.
   final bool loadingMore;
+
+  /// Kartalarda shikoyat bayroqchasi (tavsiya qatorlarida shovqin).
+  final bool showReport;
 
   @override
   Widget build(BuildContext context) {
@@ -62,22 +69,28 @@ class ProductRail extends StatelessWidget {
     ];
     if (entries.isEmpty) return const SizedBox.shrink();
     final theme = Theme.of(context);
+    final heading = Semantics(
+      header: true,
+      child: Text(
+        title,
+        maxLines: wrapHeading ? null : 1,
+        overflow: wrapHeading ? null : TextOverflow.ellipsis,
+        style:
+            titleStyle ??
+            theme.textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w800),
+      ),
+    );
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Semantics(
-          header: true,
-          child: Text(
-            title,
-            maxLines: wrapHeading ? null : 1,
-            overflow: wrapHeading ? null : TextOverflow.ellipsis,
-            style:
-                titleStyle ??
-                theme.textTheme.titleMedium?.copyWith(
-                  fontWeight: FontWeight.w800,
-                ),
-          ),
-        ),
+        if (headingAction case final action?)
+          OverflowBar(
+            alignment: MainAxisAlignment.spaceBetween,
+            spacing: AppSpacing.sm,
+            children: [heading, action],
+          )
+        else
+          heading,
         if (subtitle != null) ...[
           const SizedBox(height: 2),
           Text(
@@ -118,12 +131,7 @@ class ProductRail extends StatelessWidget {
                     return SizedBox(
                       key: ValueKey('$keyPrefix-loading'),
                       width: cardWidth * .6,
-                      child: const Center(
-                        child: SizedBox.square(
-                          dimension: 24,
-                          child: CircularProgressIndicator(strokeWidth: 2.5),
-                        ),
-                      ),
+                      child: const OrnamentLoading(compact: true),
                     );
                   }
                   if (index >= entries.length) {
@@ -141,6 +149,7 @@ class ProductRail extends StatelessWidget {
                       product: product,
                       storeType: type,
                       compact: true,
+                      showReport: showReport,
                     ),
                   );
                 },

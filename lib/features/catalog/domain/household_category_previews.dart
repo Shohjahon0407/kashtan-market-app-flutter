@@ -33,9 +33,15 @@ final householdCategoryPreviewsProvider = StreamProvider.autoDispose
       List<ProductSummary>? cached;
       try {
         final suffix = ref.read(cacheKeySuffixProvider)();
-        final raw = await ref
-            .read(jsonDiskCacheProvider)
-            .read(
+        final disk = ref.read(jsonDiskCacheProvider);
+        // Avval qatorning o'z (6 talik) snapshot'i, bo'lmasa kategoriya
+        // sahifasi ochilganda yozilgan to'liq snapshot.
+        final raw =
+            await disk.read(
+              catalogCategoryPreviewCacheKey('household', categoryId, suffix),
+              maxAge: const Duration(days: 3),
+            ) ??
+            await disk.read(
               catalogCategoryCacheKey('household', categoryId, suffix),
               maxAge: const Duration(days: 3),
             );
@@ -53,6 +59,7 @@ final householdCategoryPreviewsProvider = StreamProvider.autoDispose
         final page = await api.fetchProducts(
           storeType: 'household',
           categoryId: categoryId,
+          preview: true,
         );
         if (ref.mounted) yield householdPreviewProducts(page.items);
       } on Object {

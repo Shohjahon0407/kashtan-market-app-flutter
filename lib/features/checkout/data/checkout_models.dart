@@ -155,6 +155,9 @@ class DeliveryEstimate {
     required this.detail,
     this.distanceKm,
     this.deliveryPrice,
+    this.originalFee,
+    this.discount,
+    this.remaining = 0,
     this.maxDistanceKm,
     this.branch,
     this.coverageRadiusKm,
@@ -167,6 +170,9 @@ class DeliveryEstimate {
           json['available'] ?? json['delivery_available'],
         ),
         distanceKm: JsonRead.nullableString(json['distance_km']),
+        originalFee: JsonRead.nullableString(json['original_delivery_fee']),
+        discount: JsonRead.nullableString(json['delivery_discount']),
+        remaining: JsonRead.integer(json['free_deliveries_remaining']),
         deliveryPrice: JsonRead.nullableString(
           json['delivery_price'] ?? json['delivery_fee'],
         ),
@@ -183,6 +189,10 @@ class DeliveryEstimate {
   final bool available;
   final String? distanceKm;
   final String? deliveryPrice;
+  final String? originalFee, discount;
+  final int remaining;
+  String? get minimumFee => originalFee ?? deliveryPrice;
+  bool get discounted => (double.tryParse(discount ?? '') ?? 0) > 0;
   final String? maxDistanceKm;
   final String detail;
   final DeliveryCoverageBranch? branch;

@@ -28,11 +28,12 @@ class OrdersApi {
   }) async {
     final data = nextUrl == null
         ? await _client.get(
-            Api.orders,
+            period == 'active' ? '${Api.orders}active/' : Api.orders,
             query: {
               'store_type': ?storeType,
               'page_size': 20,
-              if (period != null && period.isNotEmpty) 'period': period,
+              if (period != null && period.isNotEmpty && period != 'active')
+                'period': period,
             },
           )
         : await _client.getUrl(nextUrl);
@@ -42,13 +43,23 @@ class OrdersApi {
     return PageDecoder.offset(data, OrderData.fromJson);
   }
 
+  String _periodKey(String? period) {
+    if (period == null) return 'all';
+    final date = DateTime.now()
+        .toUtc()
+        .add(const Duration(hours: 5))
+        .toIso8601String()
+        .substring(0, 10);
+    return '$period.$date';
+  }
+
   void _cacheOrders(String storeType, String? period, Object data) {
     try {
       final suffix = cacheKeySuffix?.call();
       if (cache == null || suffix == null) return;
       unawaited(
         cache!.writeJson(
-          ordersCacheKey(storeType, period ?? 'all', suffix),
+          ordersCacheKey(storeType, _periodKey(period), suffix),
           data,
         ),
       );
@@ -58,18 +69,21 @@ class OrdersApi {
   }
 
   /// Oflaynda ko'rsatiladigan oxirgi ro'yxat.
-  Future<OffsetPage<OrderData>?> cachedOrders({
+  Future<({OffsetPage<OrderData> page, DateTime cachedAt})?> cachedOrders({
     String? storeType,
     String? period,
   }) async {
     try {
       final suffix = cacheKeySuffix?.call();
       if (cache == null || suffix == null) return null;
-      final raw = await cache!.read(
-        ordersCacheKey(storeType ?? 'all', period ?? 'all', suffix),
+      final raw = await cache!.readEntry(
+        ordersCacheKey(storeType ?? 'all', _periodKey(period), suffix),
       );
       if (raw == null) return null;
-      return PageDecoder.offset(raw, OrderData.fromJson);
+      return (
+        page: PageDecoder.offset(raw.payload, OrderData.fromJson),
+        cachedAt: raw.cachedAt,
+      );
     } on Object {
       return null;
     }
@@ -90,6 +104,7 @@ class OrdersApi {
     String? recipientName,
     String? recipientPhone,
     String? idempotencyKey,
+    String? expectedDeliveryFee,
     int? expectedCartRevision,
   }) async {
     final data = await _client.post(
@@ -97,6 +112,7 @@ class OrdersApi {
       body: {
         'store_type': storeType,
         'expected_cart_revision': ?expectedCartRevision,
+        'expected_delivery_fee': ?expectedDeliveryFee,
         'fulfillment_type': fulfillmentType.wire,
         if (fulfillmentType == FulfillmentType.delivery)
           'address_id': addressId,
@@ -124,6 +140,27 @@ class OrdersApi {
     } on NotFoundFailure {
       return null;
     }
+  }
+
+  Future<Map<String, dynamic>> reorderPreview(String id) async {
+    final raw = await _client.get('${Api.order(id)}reorder-preview/');
+    final data = JsonRead.map(raw);
+    if (data == null || data['revision'] is! int || data['items'] is! List) {
+      throw const UnknownFailure.malformed('reorder preview');
+    }
+    return data;
+  }
+
+  Future<void> reorder(
+    String id,
+    Map<String, dynamic> selection,
+    String key,
+  ) async {
+    await _client.post(
+      '${Api.order(id)}reorder/',
+      body: selection,
+      headers: {'Idempotency-Key': key},
+    );
   }
 
   Future<OrderData> cancel(String id) async {

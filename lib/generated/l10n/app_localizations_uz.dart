@@ -9,6 +9,61 @@ class AppLocalizationsUz extends AppLocalizations {
   AppLocalizationsUz([String locale = 'uz']) : super(locale);
 
   @override
+  String get catalogFilters => 'Filtrlar';
+
+  @override
+  String get orderCheckPending => 'Buyurtmani tekshirish';
+
+  @override
+  String get orderDamaged =>
+      'Oldingi urinishni tiklab bo‘lmadi. Yangi xariddan oldin buyurtmalaringizni tekshiring.';
+
+  @override
+  String get orderChecked => 'Buyurtmalarni tekshirdim';
+
+  @override
+  String get orderAgain => 'Qayta buyurtma';
+
+  @override
+  String get orderAddAvailable => 'Tanlanganlarni savatga qo‘shish';
+
+  @override
+  String get orderRecheck => 'Narx yoki qoldiq o‘zgardi. Qayta tekshiring.';
+
+  @override
+  String get orderReselect => 'Qayta tanlang';
+
+  @override
+  String get orderLastSync => 'Oxirgi yangilanish';
+
+  @override
+  String get orderStale => 'Yangilanmadi. Eski ma’lumot ko‘rsatilmoqda.';
+
+  @override
+  String get searchAvailable => 'Faqat mavjud';
+
+  @override
+  String get searchPopular => 'Ommabop qidiruvlar';
+
+  @override
+  String get paymeCheckFailed => 'Payme holatini tekshirib bo‘lmadi';
+
+  @override
+  String get homeMarinade => 'Marinovka';
+
+  @override
+  String get homeNoStores => 'Hozircha ochiq do‘kon yo‘q';
+
+  @override
+  String get shashlikSubtitle => 'Pishirishga tayyor marinadlangan mahsulotlar';
+
+  @override
+  String get shashlikSearchHint => 'Shashlik, ko‘mir yoki boshqa mahsulot';
+
+  @override
+  String get shashlikKg => 'kg';
+
+  @override
   String get shashlikCartUpdated => 'Savat yangilandi';
 
   @override
@@ -36,7 +91,7 @@ class AppLocalizationsUz extends AppLocalizations {
 
   @override
   String cartItemsLine(int count) {
-    return '$count ta tovar';
+    return '$count ta mahsulot';
   }
 
   @override
@@ -81,7 +136,7 @@ class AppLocalizationsUz extends AppLocalizations {
   String get checkoutDeliveryAddressLabel => 'Yetkazib berish manzili';
 
   @override
-  String get checkoutPickupStoreLabel => 'Do\'kondan olib ketish';
+  String get checkoutPickupStoreLabel => 'Do‘kondan olib ketish';
 
   @override
   String get checkoutQuoteCalculating => 'Yetkazish narxi hisoblanmoqda…';
@@ -99,34 +154,37 @@ class AppLocalizationsUz extends AppLocalizations {
   String get checkoutRecipientSave => 'Saqlash';
 
   @override
-  String get checkoutRecipientReset => 'O\'zimga';
+  String get checkoutRecipientReset => 'O‘zimga';
 
   @override
   String get checkoutRecipientPhoneInvalid =>
-      'Telefon raqamini to\'g\'ri kiriting';
+      'Telefon raqamini to‘g‘ri kiriting';
 
   @override
-  String get checkoutPickupReadyHint => 'Tayyor bo\'lgach xabar beramiz';
+  String get checkoutRecipientNameRequired => 'Oluvchining ismini kiriting';
 
   @override
-  String get checkoutPaymentType => 'To\'lov turi';
+  String get checkoutPickupReadyHint => 'Tayyor bo‘lgach xabar beramiz';
+
+  @override
+  String get checkoutPaymentType => 'To‘lov turi';
 
   @override
   String get checkoutOrderSummary => 'Sizning buyurtmangiz';
 
   @override
-  String get checkoutPayOnReceive => 'Olinganda to\'lanadi';
+  String get checkoutPayOnReceive => 'Olinganda to‘lanadi';
 
   @override
   String get checkoutPayOnReceiveCaption =>
-      'Kuryerga yoki do\'konda naqd pul bilan';
+      'Kuryerga yoki do‘konda naqd pul bilan';
 
   @override
   String get checkoutPayOnlineCaption =>
       'Payme — UZCARD, HUMO, Visa, Mastercard';
 
   @override
-  String get checkoutPayWithPayme => 'Payme orqali to\'lash';
+  String get checkoutPayWithPayme => 'Payme orqali to‘lash';
 
   @override
   String get checkoutDeliveryFree => 'Bepul';
@@ -169,6 +227,21 @@ class AppLocalizationsUz extends AppLocalizations {
   @override
   String get cartStockUnavailable =>
       'Tanlangan miqdor hozircha mavjud emas. Miqdorni kamaytiring.';
+
+  @override
+  String cartStockAvailableOnly(int count) {
+    return 'Omborda faqat $count ta qoldi';
+  }
+
+  @override
+  String cartWeightLimit(String kg) {
+    return 'Bir buyurtmada ko‘pi bilan $kg kg go‘sht olish mumkin';
+  }
+
+  @override
+  String cartQuantityLimit(int count) {
+    return 'Bitta mahsulotdan ko‘pi bilan $count ta qo‘shish mumkin';
+  }
 
   @override
   String get cartProductsTitle => 'Mahsulotlar';
@@ -250,6 +323,47 @@ class AppLocalizationsUz extends AppLocalizations {
       'Nuqtani yashil doira ichida tanlang. Hududdan tashqaridagi manzilni tasdiqlab bo‘lmaydi.';
 
   @override
+  String get mapLocateMe => 'Joylashuvim';
+
+  @override
+  String get mapChooseHere => 'Shu joyni tanlash';
+
+  @override
+  String get mapAddressDetails => 'Manzil tafsilotlari';
+
+  @override
+  String get mapMoveHint => 'Xaritani suring yoki kerakli joyni bosing';
+
+  @override
+  String get promoTitle => 'Bepul yetkazishlarim';
+
+  @override
+  String promoGuest(int count) {
+    return 'Ilk $count ta buyurtmada yetkazish bepul';
+  }
+
+  @override
+  String promoLeft(int limit, int count) {
+    return '$limit tadan $count ta bepul yetkazish qoldi';
+  }
+
+  @override
+  String get promoRules =>
+      'Barcha do‘konlar uchun umumiy. Mahsulotlar pulli. Bir qurilmada faqat birinchi tasdiqlangan akkaunt uchun.';
+
+  @override
+  String get promoDiscount => 'Yetkazish chegirmasi';
+
+  @override
+  String promoSaved(String amount, int count) {
+    return 'Tejaysiz: $amount · Keyin qoladi: $count ta';
+  }
+
+  @override
+  String get promoChanged =>
+      'Yetkazish narxi o‘zgardi. Jami summani qayta tekshiring.';
+
+  @override
   String get addressAddTitle => 'Yangi manzil qo‘shish';
 
   @override
@@ -278,11 +392,11 @@ class AppLocalizationsUz extends AppLocalizations {
   String get addressTypeLabel => 'MANZIL TURI';
 
   @override
-  String get addressCourierNote => 'Kuryer uchun mo‘ljal yoki izoh (ixtiyoriy)';
+  String get addressCourierNote => 'Manzilga izoh (ixtiyoriy)';
 
   @override
   String get addressCourierNoteHint =>
-      'Masalan: magazin orqasidagi darvoza, domofon kodi 124';
+      'Masalan: do‘kon orqasidagi darvoza, domofon kodi 124';
 
   @override
   String get addressConfirmPoint => 'Ushbu manzilni tasdiqlash';
@@ -365,6 +479,13 @@ class AppLocalizationsUz extends AppLocalizations {
   String get checkoutNoteNoOnion => 'Piyozsiz bo‘lsin';
 
   @override
+  String get checkoutNotePickupPlaceholder =>
+      'Masalan, qachon olib ketishingiz yoki buyurtma bo‘yicha izoh...';
+
+  @override
+  String get checkoutNoteCallWhenReady => 'Tayyor bo‘lganda qo‘ng‘iroq qiling';
+
+  @override
   String get checkoutCostBreakdown => 'Hisob-kitob';
 
   @override
@@ -376,6 +497,10 @@ class AppLocalizationsUz extends AppLocalizations {
   @override
   String get checkoutReviewHint =>
       'Tasdiqlashdan oldin manzil va buyurtmani tekshiring';
+
+  @override
+  String get checkoutReviewHintPickup =>
+      'Tasdiqlashdan oldin filial va buyurtmani tekshiring';
 
   @override
   String get checkoutHelpTitle => 'Buyurtma haqida';
@@ -395,8 +520,11 @@ class AppLocalizationsUz extends AppLocalizations {
   String get catalogImagelessShow => 'Rasmsizlarni ko‘rsatish';
 
   @override
+  String get catalogUnavailableShow => 'Sotuvda yo‘q mahsulotlarni ko‘rsatish';
+
+  @override
   String get addressLocationUnavailable =>
-      'Lokatsiyani aniqlab bo‘lmadi. GPS’ni tekshiring yoki xaritada nuqtani qo‘lda tanlang.';
+      'Joylashuvni aniqlab bo‘lmadi. GPS’ni tekshiring yoki xaritada nuqtani qo‘lda tanlang.';
 
   @override
   String get appName => 'Besh Kashtan';
@@ -405,7 +533,7 @@ class AppLocalizationsUz extends AppLocalizations {
   String get commonRetry => 'Qayta urinish';
 
   @override
-  String get commonFieldRequired => 'Bu maydonni to\'ldiring';
+  String get commonFieldRequired => 'Bu maydonni to‘ldiring';
 
   @override
   String get commonCancel => 'Bekor qilish';
@@ -429,13 +557,16 @@ class AppLocalizationsUz extends AppLocalizations {
   String get commonLoading => 'Yuklanmoqda...';
 
   @override
-  String get commonEmpty => 'Hozircha bo\'sh';
+  String get commonLoadingSlow => 'Biroz ko‘proq vaqt ketyapti…';
+
+  @override
+  String get commonEmpty => 'Hozircha bo‘sh';
 
   @override
   String get commonYes => 'Ha';
 
   @override
-  String get commonNo => 'Yo\'q';
+  String get commonNo => 'Yo‘q';
 
   @override
   String get offlineBanner => 'Internet yo‘q';
@@ -466,13 +597,13 @@ class AppLocalizationsUz extends AppLocalizations {
       'Davom etish uchun ilovaga qaytadan kiring.';
 
   @override
-  String get errorThrottled => 'Juda ko\'p urinish. Biroz kuting.';
+  String get errorThrottled => 'Juda ko‘p urinish. Biroz kuting.';
 
   @override
   String get errorNotFound => 'Topilmadi.';
 
   @override
-  String get errorForbidden => 'Bu amalga ruxsat yo\'q.';
+  String get errorForbidden => 'Bu amalga ruxsat yo‘q.';
 
   @override
   String get authPhoneTitle => 'Telefon raqamingiz';
@@ -481,11 +612,19 @@ class AppLocalizationsUz extends AppLocalizations {
   String get authPhoneSubtitle => 'Kirish uchun raqamingizni kiriting';
 
   @override
-  String get authRequiredTitle => 'Avval ilovaga kiring';
+  String get authRequiredTitle => 'Xush kelibsiz!';
 
   @override
-  String get authRequiredSubtitle =>
-      'Davom etish uchun telefon raqamingizni kiriting';
+  String get authRequiredSubtitle => 'Kirish usulini tanlang';
+
+  @override
+  String get authByPhone => 'Telefon raqami orqali kirish';
+
+  @override
+  String get authOr => 'yoki';
+
+  @override
+  String get authBotNumber => 'Botdan kod olish uchun raqamingizni kiriting';
 
   @override
   String get authPhoneHint => '90 123 45 67';
@@ -537,10 +676,10 @@ class AppLocalizationsUz extends AppLocalizations {
 
   @override
   String get authErrorOtpHourLimit =>
-      'Bir soatda 9 martadan ko\'p kod so\'rab bo\'lmaydi.';
+      'Bir soatda 9 martadan ko‘p kod so‘rab bo‘lmaydi.';
 
   @override
-  String get authErrorOtpInvalid => 'Kod noto\'g\'ri. Qaytadan tekshiring.';
+  String get authErrorOtpInvalid => 'Kod noto‘g‘ri. Qaytadan tekshiring.';
 
   @override
   String get authErrorOtpExpired => 'Kod muddati tugadi. Yangi kod oling.';
@@ -550,16 +689,16 @@ class AppLocalizationsUz extends AppLocalizations {
 
   @override
   String get authErrorSmsFailed =>
-      'SMS yuborilmadi. Birozdan so\'ng urinib ko\'ring.';
+      'SMS yuborilmadi. Birozdan so‘ng urinib ko‘ring.';
 
   @override
-  String get authErrorInvalidPhone => 'Telefon raqam noto\'g\'ri.';
+  String get authErrorInvalidPhone => 'Telefon raqam noto‘g‘ri.';
 
   @override
   String get onboardingNameTitle => 'Ismingiz';
 
   @override
-  String get onboardingNameSubtitle => 'Buyurtmalarda ko\'rsatiladi';
+  String get onboardingNameSubtitle => 'Buyurtmalarda ko‘rsatiladi';
 
   @override
   String get onboardingLocationTitle => 'Manzilingiz';
@@ -581,7 +720,62 @@ class AppLocalizationsUz extends AppLocalizations {
   String get storeShashlik => 'Shashlik';
 
   @override
-  String get storeMeat => 'Go\'sht mahsulotlari';
+  String get storeMeat => 'Go‘sht mahsulotlari';
+
+  @override
+  String get storeMeatAssortment => 'Mol, qo‘y va ot go‘shti, qazi';
+
+  @override
+  String get meatShop => 'Go‘sht do‘koni';
+
+  @override
+  String get meatSearch => 'Go‘sht va qazi qidiring';
+
+  @override
+  String get meatBeef => 'Mol';
+
+  @override
+  String get meatLamb => 'Qo‘y';
+
+  @override
+  String get meatHorse => 'Ot';
+
+  @override
+  String get meatLiver => 'Jigar';
+
+  @override
+  String get meatOther => 'Boshqa';
+
+  @override
+  String get meatChooseWeight => 'Vazn tanlash';
+
+  @override
+  String get meatChooseCount => 'Miqdor tanlash';
+
+  @override
+  String get meatWeight => 'Vazn';
+
+  @override
+  String get meatGram => 'g';
+
+  @override
+  String get meatKg => 'kg';
+
+  @override
+  String meatRemaining(String kg) {
+    return 'Yana $kg kg qo‘shish mumkin';
+  }
+
+  @override
+  String get meatLimitReached => 'Vazn chegarasiga yetdingiz';
+
+  @override
+  String get meatOrderWeight => 'Buyurtma vazni';
+
+  @override
+  String meatOverLimit(String kg) {
+    return 'Vaznni $kg kg ga kamaytiring';
+  }
 
   @override
   String get meatProductLamb => 'Qo‘y go‘shti';
@@ -661,8 +855,14 @@ class AppLocalizationsUz extends AppLocalizations {
       'Miqdorni surib tanlang yoki raqamni bosib kiriting';
 
   @override
-  String get shashlikQuantityInvalid =>
-      '1 dan 999 999 gacha butun son kiriting';
+  String shashlikQuantityInvalid(int max) {
+    return '1 dan $max gacha butun son kiriting';
+  }
+
+  @override
+  String meatWeightLimitHint(String kg) {
+    return 'Bir buyurtmada ko‘pi bilan $kg kg';
+  }
 
   @override
   String get shashlikAddToCart => 'Savatga qo‘shish';
@@ -708,7 +908,7 @@ class AppLocalizationsUz extends AppLocalizations {
   String get cartTitle => 'Savat';
 
   @override
-  String get cartEmpty => 'Savat bo\'sh';
+  String get cartEmpty => 'Savat bo‘sh';
 
   @override
   String get cartEmptyNow => 'Savat hozircha bo‘sh';
@@ -736,11 +936,11 @@ class AppLocalizationsUz extends AppLocalizations {
   String get checkoutAddProducts => 'Mahsulot qo‘shish';
 
   @override
-  String get cartEmptyStore => 'savat bo\'sh';
+  String get cartEmptyStore => 'Savat bo‘sh';
 
   @override
   String get cartMainSubtitle =>
-      'Har bir do\'kon alohida yetkazadi — buyurtmalar ham alohida beriladi';
+      'Har bir do‘kon alohida yetkazadi — buyurtmalar ham alohida beriladi';
 
   @override
   String cartItemsCount(int count) {
@@ -763,7 +963,7 @@ class AppLocalizationsUz extends AppLocalizations {
   String get ordersTitle => 'Buyurtmalar';
 
   @override
-  String get ordersEmpty => 'Hozircha buyurtma yo\'q';
+  String get ordersEmpty => 'Hozircha buyurtma yo‘q';
 
   @override
   String get profileTitle => 'Profil';
@@ -777,24 +977,24 @@ class AppLocalizationsUz extends AppLocalizations {
   }
 
   @override
-  String get profileDeleteAccount => 'Hisobni o\'chirish';
+  String get profileDeleteAccount => 'Hisobni o‘chirish';
 
   @override
-  String get profileDeleteAccountTitle => 'Hisobni butunlay o\'chirish';
+  String get profileDeleteAccountTitle => 'Hisobni butunlay o‘chirish';
 
   @override
   String get profileDeleteAccountWarning =>
-      'Ismingiz, telefon raqamingiz, manzillaringiz, savatingiz, sevimlilaringiz va sharhlaringiz o\'chiriladi. Bu amalni qaytarib bo\'lmaydi. Tasdiqlash uchun telefoningizga SMS kod yuboramiz.';
+      'Ismingiz, telefon raqamingiz, manzillaringiz, savatingiz, sevimlilaringiz va sharhlaringiz o‘chiriladi. Bu amalni qaytarib bo‘lmaydi. Tasdiqlash uchun telefoningizga SMS kod yuboramiz.';
 
   @override
   String get profileDeleteAccountSendCode => 'Kod yuborish';
 
   @override
   String get profileDeleteAccountCodeHint =>
-      'Telefoningizga yuborilgan kodni kiriting. Kod tasdiqlangach hisob darhol o\'chiriladi.';
+      'Telefoningizga yuborilgan kodni kiriting. Kod tasdiqlangach hisob darhol o‘chiriladi.';
 
   @override
-  String get profileDeleteAccountConfirm => 'Butunlay o\'chirish';
+  String get profileDeleteAccountConfirm => 'Butunlay o‘chirish';
 
   @override
   String get profileLanguage => 'Til';
@@ -803,13 +1003,22 @@ class AppLocalizationsUz extends AppLocalizations {
   String get profileAddresses => 'Manzillar';
 
   @override
+  String get profileSectionAccount => 'Hisob';
+
+  @override
+  String get profileSectionHelp => 'Yordam';
+
+  @override
+  String get profileSectionLegal => 'Huquqiy ma’lumot';
+
+  @override
   String get profileNotifications => 'Bildirishnomalar';
 
   @override
   String get profileSupport => 'Yordam';
 
   @override
-  String get languageUz => 'O\'zbekcha';
+  String get languageUz => 'O‘zbekcha';
 
   @override
   String get languageUzCyrl => 'Ўзбекча';
@@ -824,7 +1033,7 @@ class AppLocalizationsUz extends AppLocalizations {
   String get devPlaygroundSubtitle => 'GET /home/ javobi va til almashtirish';
 
   @override
-  String get devFetch => 'So\'rov yuborish';
+  String get devFetch => 'So‘rov yuborish';
 
   @override
   String get devApiLang => 'Serverga yuborilgan lang';
@@ -849,20 +1058,88 @@ class AppLocalizationsUz extends AppLocalizations {
 
   @override
   String errorThrottledSeconds(int seconds) {
-    return 'Juda ko\'p urinish. $seconds soniyadan keyin urinib ko\'ring.';
+    return 'Juda ko‘p urinish. $seconds soniyadan keyin urinib ko‘ring.';
   }
 
   @override
-  String get authChangeNumber => 'Raqamni o\'zgartirish';
+  String get authChangeNumber => 'Raqamni o‘zgartirish';
 
   @override
-  String get authOtpHint => 'SMS\'dagi 6 xonali kod';
+  String get authOtpHint => 'SMS’dagi 6 xonali kod';
 
   @override
   String get authOtpExpired => 'Kod muddati tugadi';
 
   @override
   String get authPhoneInvalidOperator => 'Bunday operator kodi mavjud emas.';
+
+  @override
+  String get authTelegramContinue => 'Telegram orqali kod olish';
+
+  @override
+  String get authOtpTelegramFallback => 'SMS kelmadimi? Telegram orqali oling';
+
+  @override
+  String authOtpSubtitleTelegram(String phone) {
+    return '$phone uchun kod Telegram’dagi Besh Kashtan botiga keladi: botda «Start» tugmasini bosing va kodni shu yerga kiriting.';
+  }
+
+  @override
+  String get authTelegramOpen => 'Telegram’ni ochish';
+
+  @override
+  String get authOtpPaste => 'Kodni qo‘yish';
+
+  @override
+  String get authOtpPasteEmpty => 'Nusxalangan 6 xonali kod topilmadi.';
+
+  @override
+  String get authOtpViaSms => 'Kodni SMS orqali olish';
+
+  @override
+  String get authErrorTelegramUnavailable =>
+      'Telegram orqali kirish hozir ishlamayapti. Kodni SMS orqali oling.';
+
+  @override
+  String get authTelegramOpenFailed =>
+      'Telegram ochilmadi. U o‘rnatilganini tekshiring yoki kodni SMS orqali oling.';
+
+  @override
+  String get authTelegramLogin => 'Telegram orqali kirish';
+
+  @override
+  String get authOtpTelegramLogin => 'SMS kelmadimi? Telegram orqali kiring';
+
+  @override
+  String get authTelegramLoginHint =>
+      'Telegram’da kirishni tasdiqlang va raqamingizni ulashishga ruxsat bering.';
+
+  @override
+  String get authTelegramLoginCompleting => 'Kirilmoqda…';
+
+  @override
+  String get authTelegramLoginCancelled =>
+      'Telegram’da kirish tasdiqlanmadi. Qaytadan urinib ko‘ring yoki SMS orqali kiring.';
+
+  @override
+  String get authErrorTelegramLoginExpired =>
+      'Kirish muddati tugadi. «Telegram orqali kirish»ni qayta bosing.';
+
+  @override
+  String get authErrorTelegramLoginFailed =>
+      'Telegram orqali kirib bo‘lmadi. Qaytadan urinib ko‘ring yoki SMS orqali kiring.';
+
+  @override
+  String get authErrorTelegramPhoneRequired =>
+      'Telegram raqamingizni bermadi. Qaytadan urinib, raqamni ulashishga ruxsat bering yoki SMS orqali kiring.';
+
+  @override
+  String get authErrorTelegramPhoneNotUz =>
+      'Telegram’dagi raqamingiz O‘zbekiston raqami emas. SMS orqali kiring.';
+
+  @override
+  String get authErrorAccountBlocked =>
+      'Bu hisob bloklangan. Qo‘llab-quvvatlash xizmatiga murojaat qiling.';
 
   @override
   String get homeGreeting => 'Xush kelibsiz!';
@@ -877,7 +1154,58 @@ class AppLocalizationsUz extends AppLocalizations {
   String get homeAddressNotSelected => 'Manzil tanlanmagan';
 
   @override
-  String get homeStoresTitle => 'Do\'konlar';
+  String get homeReturn => 'Bosh sahifaga qaytish';
+
+  @override
+  String get homeMeatLabel => 'Go‘sht';
+
+  @override
+  String get homeSearchHint => 'Mahsulot yoki taom qidiring';
+
+  @override
+  String get homeTrackOrder => 'Buyurtmani kuzatish';
+
+  @override
+  String get homeStoresTitle => 'Do‘konlar';
+
+  @override
+  String get homePreparedGrill => 'Tayyor shashlik';
+
+  @override
+  String get homeHouseholdBrand => 'Xozmak';
+
+  @override
+  String get homeMarinadeCaption => 'Mangal uchun';
+
+  @override
+  String get homePreparedMeals => 'Tayyor taomlar';
+
+  @override
+  String get homeHouseholdDescription => 'Xozmak · Kundalik buyumlar';
+
+  @override
+  String get homeShashlikTitle => 'Shashlik marinovka';
+
+  @override
+  String get homeShashlikDescription => 'Mangalda pishirishga tayyor';
+
+  @override
+  String get homeOfiyatTitle => 'Ofiyat restorani';
+
+  @override
+  String get homeOfiyatSubtitle => 'Milliy taomlar';
+
+  @override
+  String get homeOfiyatOrderAction => 'Menyuni ochish';
+
+  @override
+  String get homeGrocerySubtitle => 'Kundalik mahsulotlar';
+
+  @override
+  String get homeHouseholdSubtitle => 'Uy-ro‘zg‘or mollari';
+
+  @override
+  String get homeShashlikSubtitle => 'Pishirishga tayyor';
 
   @override
   String get homeMissingProductAction => 'Mahsulot topilmadimi?';
@@ -901,7 +1229,7 @@ class AppLocalizationsUz extends AppLocalizations {
   String get searchEmpty => 'Hech narsa topilmadi';
 
   @override
-  String searchResultsCount(int count) {
+  String searchResultsCount(String count) {
     return 'Natijalar $count';
   }
 
@@ -910,10 +1238,10 @@ class AppLocalizationsUz extends AppLocalizations {
 
   @override
   String get searchMissingSubtitle =>
-      'Yo\'q tovar buyurtmasi bering — matn, rasm yoki ovoz';
+      'Kerakli mahsulotni so‘rang — matn, rasm yoki ovoz orqali';
 
   @override
-  String get storeComingSoon => 'Bu bo\'lim keyingi bosqichda quriladi';
+  String get storeComingSoon => 'Bu bo‘lim keyingi bosqichda quriladi';
 
   @override
   String get profileSheetTitle => 'Profil';
@@ -922,13 +1250,13 @@ class AppLocalizationsUz extends AppLocalizations {
   String get profileUnnamed => 'Foydalanuvchi';
 
   @override
-  String get profileChooseStore => 'Do\'konni tanlang';
+  String get profileChooseStore => 'Do‘konni tanlang';
 
   @override
   String get notificationsComingSoon => 'Bildirishnomalar tez orada';
 
   @override
-  String get commonDelete => 'O\'chirish';
+  String get commonDelete => 'O‘chirish';
 
   @override
   String get commonEdit => 'Tahrirlash';
@@ -937,7 +1265,7 @@ class AppLocalizationsUz extends AppLocalizations {
   String get commonDone => 'Tayyor';
 
   @override
-  String get commonAdd => 'Qo\'shish';
+  String get commonAdd => 'Qo‘shish';
 
   @override
   String get navHome => 'Asosiy';
@@ -969,16 +1297,53 @@ class AppLocalizationsUz extends AppLocalizations {
   String get catalogAllProducts => 'Barcha mahsulotlar';
 
   @override
-  String get catalogEmpty => 'Bu do\'konda hozircha mahsulot yo\'q';
+  String get catalogEmpty => 'Bu do‘konda hozircha mahsulot yo‘q';
 
   @override
-  String get catalogSearchHint => 'Shu do\'kondan qidiring';
+  String get catalogSearchHint => 'Shu do‘kondan qidiring';
 
   @override
   String get catalogCategoryFilter => 'Kategoriyalar';
 
   @override
   String get householdSearchHint => 'Xozmakdan qidirish';
+
+  @override
+  String get catalogSort => 'Saralash';
+
+  @override
+  String get catalogStandard => 'Odatiy tartib';
+
+  @override
+  String get catalogCheapest => 'Avval arzonlari';
+
+  @override
+  String get catalogExpensive => 'Avval qimmatlari';
+
+  @override
+  String get catalogBestRated => 'Yuqori baholangan';
+
+  @override
+  String get catalogPrice => 'Narx';
+
+  @override
+  String get catalogPriceMin => 'Eng kam';
+
+  @override
+  String get catalogPriceMax => 'Eng ko‘p';
+
+  @override
+  String get catalogInvalidRange =>
+      'Eng kam narx eng yuqori narxdan oshmasligi kerak';
+
+  @override
+  String get catalogReset => 'Filtrlarni tozalash';
+
+  @override
+  String get catalogApply => 'Qo‘llash';
+
+  @override
+  String get catalogExplore => 'Ko‘rish';
 
   @override
   String get householdCategorySearchHint => 'Kategoriya qidirish';
@@ -1002,6 +1367,37 @@ class AppLocalizationsUz extends AppLocalizations {
   String get restaurantCartDishes => 'Taomlar';
 
   @override
+  String get restaurantPriceList => 'Narxlar';
+
+  @override
+  String get restaurantGrid => 'Kartalar';
+
+  @override
+  String get restaurantOnlyAvailable => 'Faqat mavjud taomlar';
+
+  @override
+  String get restaurantRecent => 'Oxirgi qidiruvlar';
+
+  @override
+  String get restaurantPair => 'Birga mazaliroq';
+
+  @override
+  String get restaurantSizeReset =>
+      'O‘lcham o‘zgardi. Qo‘shimchalarni qayta tanlang.';
+
+  @override
+  String get restaurantMore => 'Yana';
+
+  @override
+  String get restaurantClearHistory => 'Tozalash';
+
+  @override
+  String get restaurantLess => 'Yig‘ish';
+
+  @override
+  String get restaurantPopularSearch => 'Ko‘p tanlanadigan taomlar';
+
+  @override
   String get restaurantMenuTab => 'Menyu';
 
   @override
@@ -1020,7 +1416,7 @@ class AppLocalizationsUz extends AppLocalizations {
   String get restaurantCategoryOsh => 'Oshlar';
 
   @override
-  String get restaurantCategorySoup => 'Sho\'rvalar';
+  String get restaurantCategorySoup => 'Sho‘rvalar';
 
   @override
   String get restaurantCategoryMains => 'Asosiy taomlar';
@@ -1069,7 +1465,7 @@ class AppLocalizationsUz extends AppLocalizations {
   }
 
   @override
-  String get restaurantPaymentCash => 'To\'lov naqd pulda';
+  String get restaurantPaymentCash => 'To‘lov naqd pulda';
 
   @override
   String get restaurantLoginToOrder => 'Buyurtma berish uchun kiring';
@@ -1090,16 +1486,29 @@ class AppLocalizationsUz extends AppLocalizations {
   String get favoritesTitle => 'Sevimlilar';
 
   @override
-  String get favoritesEmpty => 'Bu do\'konda sevimli mahsulot yo\'q';
+  String get favoritesEmpty => 'Bu do‘konda sevimli mahsulot yo‘q';
 
   @override
-  String get productUnavailable => 'Hozir xarid qilib bo\'lmaydi';
+  String get productUnavailable => 'Hozir xarid qilib bo‘lmaydi';
 
   @override
   String get productSoldOut => 'Tugadi';
 
   @override
   String get productSoldOutDetail => 'Bu taom hozircha tugagan.';
+
+  @override
+  String get productOutOfStockDetail => 'Bu mahsulot omborda qolmagan.';
+
+  @override
+  String productStockLeft(int count) {
+    return 'Qoldiq: $count ta';
+  }
+
+  @override
+  String productInStock(int count) {
+    return 'Omborda: $count ta';
+  }
 
   @override
   String get paymeAwaitingPayment => 'To‘lov kutilmoqda';
@@ -1112,38 +1521,42 @@ class AppLocalizationsUz extends AppLocalizations {
   String get paymePaymentRefunded => 'Pul qaytarildi';
 
   @override
-  String get paymePayButton => 'Payme orqali to\'lash';
+  String get paymePayButton => 'Payme orqali to‘lash';
 
   @override
-  String get paymeCheckPayment => 'To\'lovni tekshirish';
+  String get paymeCheckPayment => 'To‘lovni tekshirish';
 
   @override
   String get paymeUnavailable =>
-      'Payme orqali to\'lov xizmati vaqtincha mavjud emas';
+      'Payme orqali to‘lov xizmati vaqtincha mavjud emas';
 
   @override
-  String get paymePaymentPaid => 'To\'lov amalga oshirildi';
+  String get cartStoreConflict =>
+      'Savatda boshqa do‘kon mahsulotlari bor. Avval savatni tozalang, keyin qayta qo‘shing.';
+
+  @override
+  String get paymePaymentPaid => 'To‘lov amalga oshirildi';
 
   @override
   String get paymePaymentPending =>
-      'To\'lov hali tasdiqlanmadi. Birozdan so\'ng qayta tekshiring';
+      'To‘lov hali tasdiqlanmadi. Birozdan so‘ng qayta tekshiring';
 
   @override
   String get paymePaymentFailed =>
-      'To\'lov amalga oshmadi. Qayta urinib ko\'ring';
+      'To‘lov amalga oshmadi. Qayta urinib ko‘ring';
 
   @override
-  String get paymePaymentCancelled => 'To\'lov bekor qilindi';
+  String get paymePaymentCancelled => 'To‘lov bekor qilindi';
 
   @override
-  String get paymeLinkOpenFailed => 'To\'lov sahifasini ochib bo\'lmadi';
+  String get paymeLinkOpenFailed => 'To‘lov sahifasini ochib bo‘lmadi';
 
   @override
   String get productInReview => 'Tekshiruvda';
 
   @override
   String get productInReviewDetail =>
-      'Bu mahsulot tekshiruvda. Hozircha sotib olib bo\'lmaydi.';
+      'Bu mahsulot tekshiruvda. Hozircha sotib olib bo‘lmaydi.';
 
   @override
   String get reportProductButton => 'Xato mahsulot';
@@ -1153,7 +1566,7 @@ class AppLocalizationsUz extends AppLocalizations {
 
   @override
   String get reportProductConfirmBody =>
-      'Rasmi yoki kategoriyasi noto\'g\'ri mahsulot tekshiruvga yuboriladi va tuzatilguncha sotuvdan vaqtincha olinadi.';
+      'Rasmi yoki kategoriyasi noto‘g‘ri mahsulot tekshiruvga yuboriladi va tuzatilguncha sotuvdan vaqtincha olinadi.';
 
   @override
   String get reportProductConfirmAction => 'Yuborish';
@@ -1165,7 +1578,7 @@ class AppLocalizationsUz extends AppLocalizations {
   String get productChooseOptions => 'Tanlash';
 
   @override
-  String get productAddToCart => 'Savatga qo\'shish';
+  String get productAddToCart => 'Savatga qo‘shish';
 
   @override
   String get productBuy => 'Xarid qilish';
@@ -1174,10 +1587,10 @@ class AppLocalizationsUz extends AppLocalizations {
   String get productAddShort => 'Savatga';
 
   @override
-  String get productGoToCart => 'Savatga o\'tish';
+  String get productGoToCart => 'Savatga o‘tish';
 
   @override
-  String get productAdded => 'Tovar savatga qo\'shildi';
+  String get productAdded => 'Mahsulot savatga qo‘shildi';
 
   @override
   String productImageCount(int count) {
@@ -1188,30 +1601,37 @@ class AppLocalizationsUz extends AppLocalizations {
   String get productDescription => 'Tavsif';
 
   @override
-  String get productRelated => 'O\'xshash mahsulotlar';
+  String get productRelated => 'O‘xshash mahsulotlar';
 
   @override
-  String get homeForYou => 'Siz uchun';
+  String get productShare => 'Ulashish';
+
+  @override
+  String get productShareNotFound =>
+      'Mahsulot topilmadi yoki sotuvdan olingan.';
+
+  @override
+  String get homeForYou => 'Siz uchun taomlar';
 
   @override
   String get homeForYouSubtitle => 'Qiziqishlaringizga qarab tanladik';
 
   @override
   String catalogSimilarTo(String name) {
-    return '«$name»ga o\'xshashlar';
+    return '«$name»ga o‘xshashlar';
   }
 
   @override
   String get productVariant => 'Variantni tanlang';
 
   @override
-  String get productAddons => 'Qo\'shimchalar';
+  String get productAddons => 'Qo‘shimchalar';
 
   @override
   String get productRequired => 'Majburiy';
 
   @override
-  String get productChooseMin => 'Kamida ko\'rsatilgan miqdorni tanlang';
+  String get productChooseMin => 'Kamida ko‘rsatilgan miqdorni tanlang';
 
   @override
   String get productChooseMax => 'Tanlash chegarasiga yetdingiz';
@@ -1226,16 +1646,16 @@ class AppLocalizationsUz extends AppLocalizations {
   String get cartClear => 'Savatni tozalash';
 
   @override
-  String get cartClearConfirm => 'Savatdagi barcha mahsulotlar o\'chirilsinmi?';
+  String get cartClearConfirm => 'Savatdagi barcha mahsulotlar o‘chirilsinmi?';
 
   @override
-  String get cartEmptyHint => 'Mahsulotlar bo\'limidan savatga qo\'shing';
+  String get cartEmptyHint => 'Mahsulotlar bo‘limidan savatga qo‘shing';
 
   @override
   String get cartVariant => 'Variant';
 
   @override
-  String get cartAddons => 'Qo\'shimchalar';
+  String get cartAddons => 'Qo‘shimchalar';
 
   @override
   String get cartIncreaseQuantity => 'Miqdorni oshirish';
@@ -1269,17 +1689,17 @@ class AppLocalizationsUz extends AppLocalizations {
 
   @override
   String get checkoutLocationPromptHint =>
-      'Har bir buyurtma uchun yangi joylashuv qo\'shing yoki saqlangan manzilni qayta tanlang.';
+      'Har bir buyurtma uchun yangi joylashuv qo‘shing yoki saqlangan manzilni qayta tanlang.';
 
   @override
-  String get checkoutAddNewLocation => 'Yangi joylashuv qo\'shish';
+  String get checkoutAddNewLocation => 'Yangi joylashuv qo‘shish';
 
   @override
   String get checkoutSavedLocations => 'Saqlangan manzillar';
 
   @override
   String get checkoutChooseOrChangeAddress =>
-      'Manzilni tanlash yoki o\'zgartirish';
+      'Manzilni tanlash yoki o‘zgartirish';
 
   @override
   String get checkoutBranch => 'Olib ketish filiali';
@@ -1289,7 +1709,7 @@ class AppLocalizationsUz extends AppLocalizations {
 
   @override
   String get checkoutMixedStorePickup =>
-      'Savatdagi mahsulotlar turli jismoniy do\'konlardan. Olib ketish mavjud emas; yetkazib berishni tanlang yoki savatni ajrating.';
+      'Savatdagi mahsulotlar turli jismoniy do‘konlardan. Olib ketish mavjud emas; yetkazib berishni tanlang yoki savatni ajrating.';
 
   @override
   String get checkoutEstimateUnavailable =>
@@ -1299,7 +1719,7 @@ class AppLocalizationsUz extends AppLocalizations {
   String get checkoutDistance => 'Masofa';
 
   @override
-  String get checkoutPaymentMethod => 'To\'lov usuli';
+  String get checkoutPaymentMethod => 'To‘lov usuli';
 
   @override
   String get checkoutPayPayme => 'Payme';
@@ -1308,7 +1728,7 @@ class AppLocalizationsUz extends AppLocalizations {
   String get checkoutPayCashCourier => 'Kuryerga naqd';
 
   @override
-  String get checkoutPayCashStore => 'Do\'konda naqd';
+  String get checkoutPayCashStore => 'Do‘konda naqd';
 
   @override
   String get checkoutNote => 'Buyurtmaga izoh';
@@ -1317,7 +1737,7 @@ class AppLocalizationsUz extends AppLocalizations {
   String get checkoutSubmit => 'Buyurtmani tasdiqlash';
 
   @override
-  String get checkoutEmptyCart => 'Buyurtma berish uchun savat bo\'sh';
+  String get checkoutEmptyCart => 'Buyurtma berish uchun savat bo‘sh';
 
   @override
   String get addressTitle => 'Manzil nomi';
@@ -1335,7 +1755,7 @@ class AppLocalizationsUz extends AppLocalizations {
   String get addressNeighborhood => 'Mahalla';
 
   @override
-  String get addressStreet => 'Ko\'cha';
+  String get addressStreet => 'Ko‘cha';
 
   @override
   String get addressHouse => 'Uy';
@@ -1344,7 +1764,7 @@ class AppLocalizationsUz extends AppLocalizations {
   String get addressApartment => 'Xonadon';
 
   @override
-  String get addressLandmark => 'Mo\'ljal';
+  String get addressLandmark => 'Mo‘ljal';
 
   @override
   String get addressSetDefault => 'Asosiy manzil qilish';
@@ -1363,36 +1783,72 @@ class AppLocalizationsUz extends AppLocalizations {
 
   @override
   String get addressLocationDenied =>
-      'Lokatsiya ruxsati berilmadi. Nuqtani xaritada qo\'lda tanlang.';
+      'Joylashuv ruxsati berilmadi. Nuqtani xaritada qo‘lda tanlang.';
 
   @override
-  String get addressLocationRequired => 'Xaritada lokatsiyani tanlang';
+  String get addressLocationRequired => 'Xaritada joylashuvni tanlang';
 
   @override
-  String get addressesEmpty => 'Hozircha manzil qo\'shilmagan';
+  String get addressesEmpty => 'Hozircha manzil qo‘shilmagan';
 
   @override
   String get addressDefaultLabel => 'Asosiy';
 
   @override
-  String get ordersToday => 'Bugungi';
+  String get orderOverdueTitle => 'Buyurtma kechikyapti';
+
+  @override
+  String get orderOverdueHint =>
+      'Kechikish uchun uzr so‘raymiz. Savolingiz bo‘lsa, yordamga yozing.';
+
+  @override
+  String orderCancelReason(String reason) {
+    return 'Sabab: $reason';
+  }
+
+  @override
+  String get cartDeliveryFeePending => 'Manzil tanlangach hisoblanadi';
+
+  @override
+  String get storeOpenNow => 'Ochiq';
+
+  @override
+  String storeOpenUntil(String time) {
+    return 'Ochiq · $time gacha';
+  }
+
+  @override
+  String get storeClosedNow => 'Hozir yopiq';
+
+  @override
+  String storeClosedOpensAt(String time) {
+    return 'Yopiq · $time da ochiladi';
+  }
+
+  @override
+  String storeClosedOpensTomorrow(String time) {
+    return 'Yopiq · ertaga $time da ochiladi';
+  }
+
+  @override
+  String get ordersToday => 'Faol va bugungi';
 
   @override
   String get ordersHistory => 'Tarix';
 
   @override
-  String get ordersTodayEmpty => 'Bugun buyurtmalar yo\'q';
+  String get ordersTodayEmpty => 'Faol buyurtmalar yo‘q';
 
   @override
-  String get ordersHistoryEmpty => 'Buyurtmalar tarixi bo\'sh';
+  String get ordersHistoryEmpty => 'Buyurtmalar tarixi bo‘sh';
 
   @override
-  String ordersMoreProducts(Object count) {
+  String ordersMoreProducts(int count) {
     return '+$count ta mahsulot';
   }
 
   @override
-  String get ordersLoadMore => 'Yana ko\'rsatish';
+  String get ordersLoadMore => 'Yana ko‘rsatish';
 
   @override
   String get ordersRecommendedTitle => 'Sizga yoqishi mumkin';
@@ -1427,11 +1883,11 @@ class AppLocalizationsUz extends AppLocalizations {
       'Kuryer telefon raqami hozircha mavjud emas.';
 
   @override
-  String get unsupportedStoreTitle => 'Noma\'lum do\'kon';
+  String get unsupportedStoreTitle => 'Noma’lum do‘kon';
 
   @override
   String get unsupportedStoreMessage =>
-      'Bu do\'kon turi ilova tomonidan qo\'llanmaydi.';
+      'Bu do‘kon turi ilovada qo‘llab-quvvatlanmaydi.';
 
   @override
   String get unsupportedStoreBack => 'Bosh sahifaga qaytish';
@@ -1451,11 +1907,11 @@ class AppLocalizationsUz extends AppLocalizations {
       'Kerakli mahsulotni topmadingizmi, taklifingiz yoki savolingiz bormi? Matn, rasm yoki ovoz orqali yuboring.';
 
   @override
-  String get supportMissingProductTitle => 'Yo\'q tovarlar uchun zakaz berish';
+  String get supportMissingProductTitle => 'Topilmagan mahsulotni so‘rash';
 
   @override
   String get supportMissingProductSubtitle =>
-      'Appda topilmagan mahsulotni bizga ayting';
+      'Ilovada topilmagan mahsulotni bizga ayting';
 
   @override
   String get supportMissingProductHint =>
@@ -1466,22 +1922,22 @@ class AppLocalizationsUz extends AppLocalizations {
 
   @override
   String get supportSuggestionHint =>
-      'Ilovani yaxshilash bo\'yicha taklifingizni yozing';
+      'Ilovani yaxshilash bo‘yicha taklifingizni yozing';
 
   @override
-  String get supportHelpTitle => 'Yordam so\'rash';
+  String get supportHelpTitle => 'Yordam so‘rash';
 
   @override
   String get supportHelpHint => 'Muammo yoki savolingizni yozing';
 
   @override
-  String get supportStoreLabel => 'Do\'kon';
+  String get supportStoreLabel => 'Do‘kon';
 
   @override
   String get supportMessageLabel => 'Xabar';
 
   @override
-  String get supportAddImage => 'Rasm qo\'shish';
+  String get supportAddImage => 'Rasm qo‘shish';
 
   @override
   String get supportTakePhoto => 'Kameradan olish';
@@ -1493,7 +1949,7 @@ class AppLocalizationsUz extends AppLocalizations {
   String get supportRecordVoice => 'Ovoz yozish';
 
   @override
-  String get supportStopRecording => 'To\'xtatish';
+  String get supportStopRecording => 'To‘xtatish';
 
   @override
   String get supportRecording => 'Ovoz yozilmoqda';
@@ -1504,10 +1960,10 @@ class AppLocalizationsUz extends AppLocalizations {
 
   @override
   String get supportRecordingFailed =>
-      'Ovoz yozib bo\'lmadi. Qayta urinib ko\'ring.';
+      'Ovoz yozib bo‘lmadi. Qayta urinib ko‘ring.';
 
   @override
-  String get supportMediaReadFailed => 'Faylni o\'qib bo\'lmadi.';
+  String get supportMediaReadFailed => 'Faylni o‘qib bo‘lmadi.';
 
   @override
   String get supportImageTooLarge => 'Rasm hajmi 8 MBdan oshmasligi kerak.';
@@ -1520,7 +1976,8 @@ class AppLocalizationsUz extends AppLocalizations {
       'Matn yoki rasm/ovozdan kamida bittasini yuboring.';
 
   @override
-  String get supportSelectStore => 'Yo\'q tovar uchun do\'konni tanlang.';
+  String get supportSelectStore =>
+      'Mahsulot qaysi do‘kondan kerakligini tanlang.';
 
   @override
   String get supportSend => 'Yuborish';
@@ -1541,7 +1998,7 @@ class AppLocalizationsUz extends AppLocalizations {
   String get supportStatusOpen => 'Yangi';
 
   @override
-  String get supportStatusInProgress => 'Ko\'rib chiqilmoqda';
+  String get supportStatusInProgress => 'Ko‘rib chiqilmoqda';
 
   @override
   String get supportStatusClosed => 'Yakunlangan';
@@ -1550,11 +2007,11 @@ class AppLocalizationsUz extends AppLocalizations {
   String get supportContactMissing => 'Ism-familiya kiritilmagan';
 
   @override
-  String get supportContactNeededTitle => 'Kontakt ma\'lumoti';
+  String get supportContactNeededTitle => 'Kontakt ma’lumoti';
 
   @override
   String get supportContactNeededSubtitle =>
-      'Admin siz bilan bog\'lanishi uchun ism va familiyangizni kiriting.';
+      'Admin siz bilan bog‘lanishi uchun ism va familiyangizni kiriting.';
 
   @override
   String get supportFirstName => 'Ism';
@@ -1563,10 +2020,10 @@ class AppLocalizationsUz extends AppLocalizations {
   String get supportLastName => 'Familiya';
 
   @override
-  String get supportRequestProductAction => 'Shu mahsulotga zakaz berish';
+  String get supportRequestProductAction => 'Shu mahsulotni so‘rash';
 
   @override
-  String get supportRemoveAttachment => 'Biriktirmani o\'chirish';
+  String get supportRemoveAttachment => 'Biriktirmani o‘chirish';
 
   @override
   String get supportImageAttached => 'Rasm biriktirildi';
@@ -1575,19 +2032,19 @@ class AppLocalizationsUz extends AppLocalizations {
   String get supportVoiceAttached => 'Ovoz biriktirildi';
 
   @override
-  String get supportOneAttachment => '1 ta fayl';
+  String get supportOneAttachment => 'Ko‘pi bilan 1 ta';
 
   @override
-  String get supportChooseStoreQuestion => 'Qaysi do\'kondan?';
+  String get supportChooseStoreQuestion => 'Qaysi do‘kondan?';
 
   @override
-  String get supportResponseHint => 'Operator murojaatingizni ko\'rib chiqadi';
+  String get supportResponseHint => 'Operator murojaatingizni ko‘rib chiqadi';
 
   @override
   String get videoFeedTitle => 'Video lenta';
 
   @override
-  String get videoProductView => 'Mahsulotni ko\'rish';
+  String get videoProductView => 'Mahsulotni ko‘rish';
 
   @override
   String get videoCommentsTitle => 'Izohlar';
@@ -1599,10 +2056,10 @@ class AppLocalizationsUz extends AppLocalizations {
   String get videoCommentSend => 'Yuborish';
 
   @override
-  String get videoCommentsEmpty => 'Hali izoh yo\'q';
+  String get videoCommentsEmpty => 'Hali izoh yo‘q';
 
   @override
-  String get videoLoadError => 'Videolarni yuklab bo\'lmadi.';
+  String get videoLoadError => 'Videolarni yuklab bo‘lmadi.';
 
   @override
   String get videoLike => 'Yoqtirish';
@@ -1611,19 +2068,19 @@ class AppLocalizationsUz extends AppLocalizations {
   String get videoUnmute => 'Ovozni yoqish';
 
   @override
-  String get videoMute => 'Ovozni o\'chirish';
+  String get videoMute => 'Ovozni o‘chirish';
 
   @override
-  String get videoGoToStore => 'Do\'konga o\'tish';
+  String get videoGoToStore => 'Do‘konga o‘tish';
 
   @override
   String get videoProductsTitle => 'Siz uchun mahsulotlar';
 
   @override
-  String get videoSeeAllProducts => 'Barchasini ko\'rish';
+  String get videoSeeAllProducts => 'Barchasini ko‘rish';
 
   @override
-  String get videoProductsLoadError => 'Mahsulotlarni yuklab bo\'lmadi.';
+  String get videoProductsLoadError => 'Mahsulotlarni yuklab bo‘lmadi.';
 
   @override
   String get videoYou => 'Siz';
@@ -1634,23 +2091,22 @@ class AppLocalizationsUz extends AppLocalizations {
   }
 
   @override
-  String get orderStatusDelivering => 'Kuryer yo\'lda';
+  String get orderStatusDelivering => 'Kuryer yo‘lda';
 
   @override
   String get orderStageAwaiting => 'Buyurtma tasdiqlanishi kutilmoqda';
 
   @override
-  String get orderStageAwaitingHint =>
-      'Kuryer buyurtmangizni ko\'rib chiqmoqda';
+  String get orderStageAwaitingHint => 'Kuryer buyurtmangizni ko‘rib chiqmoqda';
 
   @override
   String get orderStagePreparing => 'Buyurtmangiz tayyorlanmoqda';
 
   @override
-  String get orderStagePreparingHint => 'Kuryer do\'konga yo\'l oldi';
+  String get orderStagePreparingHint => 'Kuryer do‘konga yo‘l oldi';
 
   @override
-  String get orderStageOnWay => 'Kuryer siz tomon yo\'lga chiqdi';
+  String get orderStageOnWay => 'Kuryer siz tomon yo‘lga chiqdi';
 
   @override
   String get orderStageOnWayHint => 'Buyurtmangiz manzilingiz tomon kelmoqda';
@@ -1687,7 +2143,7 @@ class AppLocalizationsUz extends AppLocalizations {
   String get orderRecipientPhone => 'Oluvchining raqami';
 
   @override
-  String get orderPaymentMethodLabel => 'To\'lov usuli';
+  String get orderPaymentMethodLabel => 'To‘lov usuli';
 
   @override
   String get orderPaymentCash => 'Naqd, kuryerga';
@@ -1743,7 +2199,7 @@ class AppLocalizationsUz extends AppLocalizations {
   }
 
   @override
-  String get orderCallCourier => 'Qo\'ng\'iroq qilish';
+  String get orderCallCourier => 'Qo‘ng‘iroq qilish';
 
   @override
   String get orderCopyPhone => 'Raqamni nusxalash';
@@ -1753,23 +2209,23 @@ class AppLocalizationsUz extends AppLocalizations {
 
   @override
   String orderLocationUpdated(Object seconds) {
-    return 'Lokatsiya $seconds soniya oldin yangilandi';
+    return 'Joylashuv $seconds soniya oldin yangilandi';
   }
 
   @override
-  String get orderLocationDelayed => 'Lokatsiya yangilanishi kechikmoqda';
+  String get orderLocationDelayed => 'Joylashuv yangilanishi kechikmoqda';
 
   @override
   String get orderLocationUnavailable =>
-      'Kuryer lokatsiyasi vaqtincha mavjud emas';
+      'Kuryer joylashuvi vaqtincha mavjud emas';
 
   @override
   String get orderRouteUnavailable =>
-      'Yo\'l ma\'lumoti olinmadi. Kuryerning joriy nuqtasi ko\'rsatilmoqda.';
+      'Yo‘l ma’lumoti olinmadi. Kuryerning joriy nuqtasi ko‘rsatilmoqda.';
 
   @override
   String orderMapEta(Object minutes) {
-    return 'Xarita bo\'yicha: $minutes daqiqa';
+    return 'Xarita bo‘yicha: $minutes daqiqa';
   }
 
   @override
@@ -1779,10 +2235,10 @@ class AppLocalizationsUz extends AppLocalizations {
   String get notificationsTitle => 'Bildirishnomalar';
 
   @override
-  String get notificationsEmpty => 'Hozircha bildirishnoma yo\'q';
+  String get notificationsEmpty => 'Hozircha bildirishnoma yo‘q';
 
   @override
-  String get notificationsReadAll => 'Barchasini o\'qish';
+  String get notificationsReadAll => 'Barchasini o‘qish';
 
   @override
   String get notificationOpen => 'Ochish';
@@ -1791,7 +2247,7 @@ class AppLocalizationsUz extends AppLocalizations {
   String get productReviewsTitle => 'Baho va izohlar';
 
   @override
-  String get productReviewsEmpty => 'Hozircha izohlar yo\'q';
+  String get productReviewsEmpty => 'Hozircha izohlar yo‘q';
 
   @override
   String get productReviewWrite => 'Baho va izoh yozish';
@@ -1811,6 +2267,14 @@ class AppLocalizationsUz extends AppLocalizations {
   String get productReviewSubmit => 'Yuborish';
 
   @override
+  String get productPhotoZoom => 'Rasmni kattalashtirish';
+
+  @override
+  String productReviewStarLabel(int count) {
+    return '$count yulduz';
+  }
+
+  @override
   String get productReviewSuccess => 'Baho va izohingiz yuborildi';
 
   @override
@@ -1828,7 +2292,7 @@ class AppLocalizationsUz extends AppLocalizations {
 
   @override
   String get ugcPolicyConsent =>
-      'Foydalanish shartlari va hamjamiyat qoidalarini o\'qidim va qabul qilaman';
+      'Foydalanish shartlari va hamjamiyat qoidalarini o‘qidim va qabul qilaman';
 
   @override
   String get ugcAccept => 'Qabul qilish';
@@ -1855,13 +2319,13 @@ class AppLocalizationsUz extends AppLocalizations {
   String get ugcReportSent => 'Shikoyatingiz yuborildi';
 
   @override
-  String get ugcReportDetails => 'Qo\'shimcha ma\'lumot (ixtiyoriy)';
+  String get ugcReportDetails => 'Qo‘shimcha ma’lumot (ixtiyoriy)';
 
   @override
   String get ugcReasonSpam => 'Spam';
 
   @override
-  String get ugcReasonAbuse => 'Haqorat yoki ta\'qib';
+  String get ugcReasonAbuse => 'Haqorat yoki ta’qib';
 
   @override
   String get ugcReasonInappropriate => 'Nomaqbul kontent';
@@ -1880,17 +2344,17 @@ class AppLocalizationsUz extends AppLocalizations {
 
   @override
   String get ugcUserBlocked =>
-      'Foydalanuvchi bloklandi. Uning izohlari sizga ko\'rinmaydi.';
+      'Foydalanuvchi bloklandi. Uning izohlari sizga ko‘rinmaydi.';
 
   @override
   String get ugcBlockedUsers => 'Bloklangan foydalanuvchilar';
 
   @override
-  String get ugcBlockedUsersEmpty => 'Bloklangan foydalanuvchilar yo\'q';
+  String get ugcBlockedUsersEmpty => 'Bloklangan foydalanuvchilar yo‘q';
 
   @override
   String ugcBlockConfirmation(String name) {
-    return '$name foydalanuvchisini bloklaysizmi? Uning public izoh va sharhlari sizga ko\'rinmaydi.';
+    return '$name foydalanuvchisini bloklaysizmi? Uning ommaviy izoh va sharhlari sizga ko‘rinmaydi.';
   }
 
   @override
@@ -1920,11 +2384,11 @@ class AppLocalizationsUz extends AppLocalizations {
 
   @override
   String get checkoutGpsDenied =>
-      'Lokatsiya ruxsati berilmadi. Yetkazish manzilini qo‘lda tanlashingiz mumkin.';
+      'Joylashuv ruxsati berilmadi. Yetkazish manzilini qo‘lda tanlashingiz mumkin.';
 
   @override
   String get checkoutGpsDeniedForever =>
-      'Lokatsiya ruxsatini telefon sozlamalaridan yoqing yoki manzilni qo‘lda tanlang.';
+      'Joylashuv ruxsatini telefon sozlamalaridan yoqing yoki manzilni qo‘lda tanlang.';
 
   @override
   String get checkoutGpsDisabled =>
@@ -1940,7 +2404,7 @@ class AppLocalizationsUz extends AppLocalizations {
 
   @override
   String get checkoutGpsApproximate =>
-      'Joylashuv taxminiy. Telefoningizda aniq lokatsiyani yoqing yoki GPS’ni qayta tekshiring.';
+      'Joylashuv taxminiy. Telefoningizda aniq joylashuvni yoqing yoki GPS’ni qayta tekshiring.';
 
   @override
   String get checkoutGpsSettings => 'Sozlamalarni ochish';
@@ -2008,11 +2472,113 @@ class AppLocalizationsUz extends AppLocalizations {
   @override
   String get storeSwitchKeepsCart =>
       'Har bir do‘kondagi savatingiz va tanlovlaringiz saqlanadi.';
+
+  @override
+  String get addressPinnedOnMap => 'Xaritada belgilangan joy';
+
+  @override
+  String addressDistanceFromStore(String distance) {
+    return 'do‘kondan $distance';
+  }
+
+  @override
+  String dishPriceFrom(String price) {
+    return '${price}dan';
+  }
+
+  @override
+  String dishSizeCount(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count o‘lcham',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get dishSizeTitle => 'O‘lcham';
+
+  @override
+  String dishServingGrams(int grams) {
+    return '≈ $grams g';
+  }
+
+  @override
+  String distanceKm(String value) {
+    return '$value km';
+  }
+
+  @override
+  String distanceMeters(int value) {
+    return '$value m';
+  }
+
+  @override
+  String get orderStageStorePreparingHint => 'Do‘kon buyurtmangizni yig‘moqda';
+
+  @override
+  String get launchStoryCta => 'Xaridlarga';
 }
 
 /// The translations for Uzbek, using the Cyrillic script (`uz_Cyrl`).
 class AppLocalizationsUzCyrl extends AppLocalizationsUz {
   AppLocalizationsUzCyrl() : super('uz_Cyrl');
+
+  @override
+  String get catalogFilters => 'Филтрлар';
+
+  @override
+  String get orderCheckPending => 'Буюртмани текшириш';
+
+  @override
+  String get orderDamaged =>
+      'Олдинги уринишни тиклаб бўлмади. Янги хариддан олдин буюртмаларингизни текширинг.';
+
+  @override
+  String get orderChecked => 'Буюртмаларни текширдим';
+
+  @override
+  String get orderAgain => 'Қайта буюртма';
+
+  @override
+  String get orderAddAvailable => 'Танланганларни саватга қўшиш';
+
+  @override
+  String get orderRecheck => 'Нарх ёки қолдиқ ўзгарди. Қайта текширинг.';
+
+  @override
+  String get orderReselect => 'Қайта танланг';
+
+  @override
+  String get orderLastSync => 'Охирги янгиланиш';
+
+  @override
+  String get orderStale => 'Янгиланмади. Эски маълумот кўрсатилмоқда.';
+
+  @override
+  String get searchAvailable => 'Фақат мавжуд';
+
+  @override
+  String get searchPopular => 'Оммабоп қидирувлар';
+
+  @override
+  String get paymeCheckFailed => 'Payme ҳолатини текшириб бўлмади';
+
+  @override
+  String get homeMarinade => 'Мариновка';
+
+  @override
+  String get homeNoStores => 'Ҳозирча очиқ дўкон йўқ';
+
+  @override
+  String get shashlikSubtitle => 'Пиширишга тайёр маринадланган маҳсулотлар';
+
+  @override
+  String get shashlikSearchHint => 'Шашлик, кўмир ёки бошқа маҳсулот';
+
+  @override
+  String get shashlikKg => 'кг';
 
   @override
   String get shashlikCartUpdated => 'Сават янгиланди';
@@ -2042,7 +2608,7 @@ class AppLocalizationsUzCyrl extends AppLocalizationsUz {
 
   @override
   String cartItemsLine(int count) {
-    return '$count та товар';
+    return '$count та маҳсулот';
   }
 
   @override
@@ -2050,7 +2616,7 @@ class AppLocalizationsUzCyrl extends AppLocalizationsUz {
 
   @override
   String cartPerUnit(String price) {
-    return '$price/dona';
+    return '$price/дона';
   }
 
   @override
@@ -2069,7 +2635,7 @@ class AppLocalizationsUzCyrl extends AppLocalizationsUz {
   String get checkoutReceiveMethod => 'Олиш усули';
 
   @override
-  String get checkoutCourier => 'Курер';
+  String get checkoutCourier => 'Курьер';
 
   @override
   String get checkoutPickupFree => 'бепул';
@@ -2111,6 +2677,9 @@ class AppLocalizationsUzCyrl extends AppLocalizationsUz {
   String get checkoutRecipientPhoneInvalid => 'Телефон рақамини тўғри киритинг';
 
   @override
+  String get checkoutRecipientNameRequired => 'Олувчининг исмини киритинг';
+
+  @override
   String get checkoutPickupReadyHint => 'Тайёр бўлгач хабар берамиз';
 
   @override
@@ -2124,14 +2693,14 @@ class AppLocalizationsUzCyrl extends AppLocalizationsUz {
 
   @override
   String get checkoutPayOnReceiveCaption =>
-      'Курерга ёки дўконда нақд пул билан';
+      'Курьерга ёки дўконда нақд пул билан';
 
   @override
   String get checkoutPayOnlineCaption =>
-      'Пайме — УЗКАРД, HUMO, Виса, Мастеркард';
+      'Payme — UZCARD, HUMO, Visa, Mastercard';
 
   @override
-  String get checkoutPayWithPayme => 'Пайме орқали тўлаш';
+  String get checkoutPayWithPayme => 'Payme орқали тўлаш';
 
   @override
   String get checkoutDeliveryFree => 'Бепул';
@@ -2173,6 +2742,21 @@ class AppLocalizationsUzCyrl extends AppLocalizationsUz {
   @override
   String get cartStockUnavailable =>
       'Танланган миқдор ҳозирча мавжуд эмас. Миқдорни камайтиринг.';
+
+  @override
+  String cartStockAvailableOnly(int count) {
+    return 'Омборда фақат $count та қолди';
+  }
+
+  @override
+  String cartWeightLimit(String kg) {
+    return 'Бир буюртмада кўпи билан $kg кг гўшт олиш мумкин';
+  }
+
+  @override
+  String cartQuantityLimit(int count) {
+    return 'Битта маҳсулотдан кўпи билан $count та қўшиш мумкин';
+  }
 
   @override
   String get cartProductsTitle => 'Маҳсулотлар';
@@ -2254,6 +2838,47 @@ class AppLocalizationsUzCyrl extends AppLocalizationsUz {
       'Нуқтани яшил доира ичида танланг. Ҳудуддан ташқаридаги манзилни тасдиқлаб бўлмайди.';
 
   @override
+  String get mapLocateMe => 'Жойлашувим';
+
+  @override
+  String get mapChooseHere => 'Шу жойни танлаш';
+
+  @override
+  String get mapAddressDetails => 'Манзил тафсилотлари';
+
+  @override
+  String get mapMoveHint => 'Харитани суринг ёки керакли жойни босинг';
+
+  @override
+  String get promoTitle => 'Бепул етказишларим';
+
+  @override
+  String promoGuest(int count) {
+    return 'Илк $count та буюртмада етказиш бепул';
+  }
+
+  @override
+  String promoLeft(int limit, int count) {
+    return '$limit тадан $count та бепул етказиш қолди';
+  }
+
+  @override
+  String get promoRules =>
+      'Барча дўконлар учун умумий. Маҳсулотлар пулли. Бир қурилмада фақат биринчи тасдиқланган аккаунт учун.';
+
+  @override
+  String get promoDiscount => 'Етказиш чегирмаси';
+
+  @override
+  String promoSaved(String amount, int count) {
+    return 'Тежайсиз: $amount · Кейин қолади: $count та';
+  }
+
+  @override
+  String get promoChanged =>
+      'Етказиш нархи ўзгарди. Жами суммани қайта текширинг.';
+
+  @override
   String get addressAddTitle => 'Янги манзил қўшиш';
 
   @override
@@ -2279,14 +2904,14 @@ class AppLocalizationsUzCyrl extends AppLocalizationsUz {
   String get addressTypeOther => 'Бошқа';
 
   @override
-  String get addressTypeLabel => 'МАНЗИЛ TURI';
+  String get addressTypeLabel => 'МАНЗИЛ ТУРИ';
 
   @override
-  String get addressCourierNote => 'Курер учун мўлжал ёки изоҳ (ихтиёрий)';
+  String get addressCourierNote => 'Манзилга изоҳ (ихтиёрий)';
 
   @override
   String get addressCourierNoteHint =>
-      'Масалан: магазин орқасидаги дарвоза, домофон коди 124';
+      'Масалан: дўкон орқасидаги дарвоза, домофон коди 124';
 
   @override
   String get addressConfirmPoint => 'Ушбу манзилни тасдиқлаш';
@@ -2368,6 +2993,13 @@ class AppLocalizationsUzCyrl extends AppLocalizationsUz {
   String get checkoutNoteNoOnion => 'Пиёзсиз бўлсин';
 
   @override
+  String get checkoutNotePickupPlaceholder =>
+      'Масалан, қачон олиб кетишингиз ёки буюртма бўйича изоҳ...';
+
+  @override
+  String get checkoutNoteCallWhenReady => 'Тайёр бўлганда қўнғироқ қилинг';
+
+  @override
   String get checkoutCostBreakdown => 'Ҳисоб-китоб';
 
   @override
@@ -2379,6 +3011,10 @@ class AppLocalizationsUzCyrl extends AppLocalizationsUz {
   @override
   String get checkoutReviewHint =>
       'Тасдиқлашдан олдин манзил ва буюртмани текширинг';
+
+  @override
+  String get checkoutReviewHintPickup =>
+      'Тасдиқлашдан олдин филиал ва буюртмани текширинг';
 
   @override
   String get checkoutHelpTitle => 'Буюртма ҳақида';
@@ -2398,8 +3034,11 @@ class AppLocalizationsUzCyrl extends AppLocalizationsUz {
   String get catalogImagelessShow => 'Расмсизларни кўрсатиш';
 
   @override
+  String get catalogUnavailableShow => 'Сотувда йўқ маҳсулотларни кўрсатиш';
+
+  @override
   String get addressLocationUnavailable =>
-      'Локацияни аниқлаб бўлмади. ГПСъни текширинг ёки харитада нуқтани қўлда танланг.';
+      'Жойлашувни аниқлаб бўлмади. GPS’ни текширинг ёки харитада нуқтани қўлда танланг.';
 
   @override
   String get appName => 'Besh Kashtan';
@@ -2430,6 +3069,9 @@ class AppLocalizationsUzCyrl extends AppLocalizationsUz {
 
   @override
   String get commonLoading => 'Юкланмоқда...';
+
+  @override
+  String get commonLoadingSlow => 'Бироз кўпроқ вақт кетяпти…';
 
   @override
   String get commonEmpty => 'Ҳозирча бўш';
@@ -2483,11 +3125,19 @@ class AppLocalizationsUzCyrl extends AppLocalizationsUz {
   String get authPhoneSubtitle => 'Кириш учун рақамингизни киритинг';
 
   @override
-  String get authRequiredTitle => 'Аввал иловага киринг';
+  String get authRequiredTitle => 'Хуш келибсиз!';
 
   @override
-  String get authRequiredSubtitle =>
-      'Давом этиш учун телефон рақамингизни киритинг';
+  String get authRequiredSubtitle => 'Кириш усулини танланг';
+
+  @override
+  String get authByPhone => 'Телефон рақами орқали кириш';
+
+  @override
+  String get authOr => 'ёки';
+
+  @override
+  String get authBotNumber => 'Ботдан код олиш учун рақамингизни киритинг';
 
   @override
   String get authPhoneHint => '90 123 45 67';
@@ -2586,6 +3236,61 @@ class AppLocalizationsUzCyrl extends AppLocalizationsUz {
   String get storeMeat => 'Гўшт маҳсулотлари';
 
   @override
+  String get storeMeatAssortment => 'Мол, қўй ва от гўшти, қази';
+
+  @override
+  String get meatShop => 'Гўшт дўкони';
+
+  @override
+  String get meatSearch => 'Гўшт ва қази қидиринг';
+
+  @override
+  String get meatBeef => 'Мол';
+
+  @override
+  String get meatLamb => 'Қўй';
+
+  @override
+  String get meatHorse => 'От';
+
+  @override
+  String get meatLiver => 'Жигар';
+
+  @override
+  String get meatOther => 'Бошқа';
+
+  @override
+  String get meatChooseWeight => 'Вазн танлаш';
+
+  @override
+  String get meatChooseCount => 'Миқдор танлаш';
+
+  @override
+  String get meatWeight => 'Вазн';
+
+  @override
+  String get meatGram => 'г';
+
+  @override
+  String get meatKg => 'кг';
+
+  @override
+  String meatRemaining(String kg) {
+    return 'Яна $kg кг қўшиш мумкин';
+  }
+
+  @override
+  String get meatLimitReached => 'Вазн чегарасига етдингиз';
+
+  @override
+  String get meatOrderWeight => 'Буюртма вазни';
+
+  @override
+  String meatOverLimit(String kg) {
+    return 'Вазнни $kg кг га камайтиринг';
+  }
+
+  @override
   String get meatProductLamb => 'Қўй гўшти';
 
   @override
@@ -2663,7 +3368,14 @@ class AppLocalizationsUzCyrl extends AppLocalizationsUz {
       'Миқдорни суриб танланг ёки рақамни босиб киритинг';
 
   @override
-  String get shashlikQuantityInvalid => '1 дан 999 999 гача бутун сон киритинг';
+  String shashlikQuantityInvalid(int max) {
+    return '1 дан $max гача бутун сон киритинг';
+  }
+
+  @override
+  String meatWeightLimitHint(String kg) {
+    return 'Бир буюртмада кўпи билан $kg кг';
+  }
 
   @override
   String get shashlikAddToCart => 'Саватга қўшиш';
@@ -2737,7 +3449,7 @@ class AppLocalizationsUzCyrl extends AppLocalizationsUz {
   String get checkoutAddProducts => 'Маҳсулот қўшиш';
 
   @override
-  String get cartEmptyStore => 'сават бўш';
+  String get cartEmptyStore => 'Сават бўш';
 
   @override
   String get cartMainSubtitle =>
@@ -2804,6 +3516,15 @@ class AppLocalizationsUzCyrl extends AppLocalizationsUz {
   String get profileAddresses => 'Манзиллар';
 
   @override
+  String get profileSectionAccount => 'Ҳисоб';
+
+  @override
+  String get profileSectionHelp => 'Ёрдам';
+
+  @override
+  String get profileSectionLegal => 'Ҳуқуқий маълумот';
+
+  @override
   String get profileNotifications => 'Билдиришномалар';
 
   @override
@@ -2857,13 +3578,81 @@ class AppLocalizationsUzCyrl extends AppLocalizationsUz {
   String get authChangeNumber => 'Рақамни ўзгартириш';
 
   @override
-  String get authOtpHint => 'СМСъдаги 6 хонали код';
+  String get authOtpHint => 'SMS’даги 6 хонали код';
 
   @override
   String get authOtpExpired => 'Код муддати тугади';
 
   @override
   String get authPhoneInvalidOperator => 'Бундай оператор коди мавжуд эмас.';
+
+  @override
+  String get authTelegramContinue => 'Telegram орқали код олиш';
+
+  @override
+  String get authOtpTelegramFallback => 'SMS келмадими? Telegram орқали олинг';
+
+  @override
+  String authOtpSubtitleTelegram(String phone) {
+    return '$phone учун код Telegram’даги Besh Kashtan ботига келади: ботда «Start» тугмасини босинг ва кодни шу ерга киритинг.';
+  }
+
+  @override
+  String get authTelegramOpen => 'Telegram’ни очиш';
+
+  @override
+  String get authOtpPaste => 'Кодни қўйиш';
+
+  @override
+  String get authOtpPasteEmpty => 'Нусхаланган 6 хонали код топилмади.';
+
+  @override
+  String get authOtpViaSms => 'Кодни SMS орқали олиш';
+
+  @override
+  String get authErrorTelegramUnavailable =>
+      'Telegram орқали кириш ҳозир ишламаяпти. Кодни SMS орқали олинг.';
+
+  @override
+  String get authTelegramOpenFailed =>
+      'Telegram очилмади. У ўрнатилганини текширинг ёки кодни SMS орқали олинг.';
+
+  @override
+  String get authTelegramLogin => 'Telegram орқали кириш';
+
+  @override
+  String get authOtpTelegramLogin => 'SMS келмадими? Telegram орқали киринг';
+
+  @override
+  String get authTelegramLoginHint =>
+      'Telegram’да киришни тасдиқланг ва рақамингизни улашишга рухсат беринг.';
+
+  @override
+  String get authTelegramLoginCompleting => 'Кирилмоқда…';
+
+  @override
+  String get authTelegramLoginCancelled =>
+      'Telegram’да кириш тасдиқланмади. Қайтадан уриниб кўринг ёки SMS орқали киринг.';
+
+  @override
+  String get authErrorTelegramLoginExpired =>
+      'Кириш муддати тугади. «Telegram орқали кириш»ни қайта босинг.';
+
+  @override
+  String get authErrorTelegramLoginFailed =>
+      'Telegram орқали кириб бўлмади. Қайтадан уриниб кўринг ёки SMS орқали киринг.';
+
+  @override
+  String get authErrorTelegramPhoneRequired =>
+      'Telegram рақамингизни бермади. Қайтадан уриниб, рақамни улашишга рухсат беринг ёки SMS орқали киринг.';
+
+  @override
+  String get authErrorTelegramPhoneNotUz =>
+      'Telegram’даги рақамингиз Ўзбекистон рақами эмас. SMS орқали киринг.';
+
+  @override
+  String get authErrorAccountBlocked =>
+      'Бу ҳисоб блокланган. Қўллаб-қувватлаш хизматига мурожаат қилинг.';
 
   @override
   String get homeGreeting => 'Хуш келибсиз!';
@@ -2878,7 +3667,58 @@ class AppLocalizationsUzCyrl extends AppLocalizationsUz {
   String get homeAddressNotSelected => 'Манзил танланмаган';
 
   @override
+  String get homeReturn => 'Бош саҳифага қайтиш';
+
+  @override
+  String get homeMeatLabel => 'Гўшт';
+
+  @override
+  String get homeSearchHint => 'Маҳсулот ёки таом қидиринг';
+
+  @override
+  String get homeTrackOrder => 'Буюртмани кузатиш';
+
+  @override
   String get homeStoresTitle => 'Дўконлар';
+
+  @override
+  String get homePreparedGrill => 'Тайёр шашлик';
+
+  @override
+  String get homeHouseholdBrand => 'Хозмак';
+
+  @override
+  String get homeMarinadeCaption => 'Мангал учун';
+
+  @override
+  String get homePreparedMeals => 'Тайёр таомлар';
+
+  @override
+  String get homeHouseholdDescription => 'Хозмак · Кундалик буюмлар';
+
+  @override
+  String get homeShashlikTitle => 'Шашлик мариновка';
+
+  @override
+  String get homeShashlikDescription => 'Мангалда пиширишга тайёр';
+
+  @override
+  String get homeOfiyatTitle => 'Офият ресторани';
+
+  @override
+  String get homeOfiyatSubtitle => 'Миллий таомлар';
+
+  @override
+  String get homeOfiyatOrderAction => 'Менюни очиш';
+
+  @override
+  String get homeGrocerySubtitle => 'Кундалик маҳсулотлар';
+
+  @override
+  String get homeHouseholdSubtitle => 'Уй-рўзғор моллари';
+
+  @override
+  String get homeShashlikSubtitle => 'Пиширишга тайёр';
 
   @override
   String get homeMissingProductAction => 'Маҳсулот топилмадими?';
@@ -2902,7 +3742,7 @@ class AppLocalizationsUzCyrl extends AppLocalizationsUz {
   String get searchEmpty => 'Ҳеч нарса топилмади';
 
   @override
-  String searchResultsCount(int count) {
+  String searchResultsCount(String count) {
     return 'Натижалар $count';
   }
 
@@ -2911,7 +3751,7 @@ class AppLocalizationsUzCyrl extends AppLocalizationsUz {
 
   @override
   String get searchMissingSubtitle =>
-      'Йўқ товар буюртмаси беринг — матн, расм ёки овоз';
+      'Керакли маҳсулотни сўранг — матн, расм ёки овоз орқали';
 
   @override
   String get storeComingSoon => 'Бу бўлим кейинги босқичда қурилади';
@@ -2982,6 +3822,43 @@ class AppLocalizationsUzCyrl extends AppLocalizationsUz {
   String get householdSearchHint => 'Хозмакдан қидириш';
 
   @override
+  String get catalogSort => 'Саралаш';
+
+  @override
+  String get catalogStandard => 'Одатий тартиб';
+
+  @override
+  String get catalogCheapest => 'Аввал арзонлари';
+
+  @override
+  String get catalogExpensive => 'Аввал қимматлари';
+
+  @override
+  String get catalogBestRated => 'Юқори баҳоланган';
+
+  @override
+  String get catalogPrice => 'Нарх';
+
+  @override
+  String get catalogPriceMin => 'Энг кам';
+
+  @override
+  String get catalogPriceMax => 'Энг кўп';
+
+  @override
+  String get catalogInvalidRange =>
+      'Энг кам нарх энг юқори нархдан ошмаслиги керак';
+
+  @override
+  String get catalogReset => 'Филтрларни тозалаш';
+
+  @override
+  String get catalogApply => 'Қўллаш';
+
+  @override
+  String get catalogExplore => 'Кўриш';
+
+  @override
   String get householdCategorySearchHint => 'Категория қидириш';
 
   @override
@@ -3001,6 +3878,37 @@ class AppLocalizationsUzCyrl extends AppLocalizationsUz {
 
   @override
   String get restaurantCartDishes => 'Таомлар';
+
+  @override
+  String get restaurantPriceList => 'Нархлар';
+
+  @override
+  String get restaurantGrid => 'Карталар';
+
+  @override
+  String get restaurantOnlyAvailable => 'Фақат мавжуд таомлар';
+
+  @override
+  String get restaurantRecent => 'Охирги қидирувлар';
+
+  @override
+  String get restaurantPair => 'Бирга мазалироқ';
+
+  @override
+  String get restaurantSizeReset =>
+      'Ўлчам ўзгарди. Қўшимчаларни қайта танланг.';
+
+  @override
+  String get restaurantMore => 'Яна';
+
+  @override
+  String get restaurantClearHistory => 'Тозалаш';
+
+  @override
+  String get restaurantLess => 'Йиғиш';
+
+  @override
+  String get restaurantPopularSearch => 'Кўп танланадиган таомлар';
 
   @override
   String get restaurantMenuTab => 'Меню';
@@ -3103,6 +4011,19 @@ class AppLocalizationsUzCyrl extends AppLocalizationsUz {
   String get productSoldOutDetail => 'Бу таом ҳозирча тугаган.';
 
   @override
+  String get productOutOfStockDetail => 'Бу маҳсулот омборда қолмаган.';
+
+  @override
+  String productStockLeft(int count) {
+    return 'Қолдиқ: $count та';
+  }
+
+  @override
+  String productInStock(int count) {
+    return 'Омборда: $count та';
+  }
+
+  @override
   String get paymeAwaitingPayment => 'Тўлов кутилмоқда';
 
   @override
@@ -3113,14 +4034,18 @@ class AppLocalizationsUzCyrl extends AppLocalizationsUz {
   String get paymePaymentRefunded => 'Пул қайтарилди';
 
   @override
-  String get paymePayButton => 'Пайме орқали тўлаш';
+  String get paymePayButton => 'Payme орқали тўлаш';
 
   @override
   String get paymeCheckPayment => 'Тўловни текшириш';
 
   @override
   String get paymeUnavailable =>
-      'Пайме орқали тўлов хизмати вақтинча мавжуд эмас';
+      'Payme орқали тўлов хизмати вақтинча мавжуд эмас';
+
+  @override
+  String get cartStoreConflict =>
+      'Саватда бошқа дўкон маҳсулотлари бор. Аввал саватни тозаланг, кейин қайта қўшинг.';
 
   @override
   String get paymePaymentPaid => 'Тўлов амалга оширилди';
@@ -3177,7 +4102,7 @@ class AppLocalizationsUzCyrl extends AppLocalizationsUz {
   String get productGoToCart => 'Саватга ўтиш';
 
   @override
-  String get productAdded => 'Товар саватга қўшилди';
+  String get productAdded => 'Маҳсулот саватга қўшилди';
 
   @override
   String productImageCount(int count) {
@@ -3191,7 +4116,13 @@ class AppLocalizationsUzCyrl extends AppLocalizationsUz {
   String get productRelated => 'Ўхшаш маҳсулотлар';
 
   @override
-  String get homeForYou => 'Сиз учун';
+  String get productShare => 'Улашиш';
+
+  @override
+  String get productShareNotFound => 'Маҳсулот топилмади ёки сотувдан олинган.';
+
+  @override
+  String get homeForYou => 'Сиз учун таомлар';
 
   @override
   String get homeForYouSubtitle => 'Қизиқишларингизга қараб танладик';
@@ -3301,10 +4232,10 @@ class AppLocalizationsUzCyrl extends AppLocalizationsUz {
   String get checkoutPaymentMethod => 'Тўлов усули';
 
   @override
-  String get checkoutPayPayme => 'Пайме';
+  String get checkoutPayPayme => 'Payme';
 
   @override
-  String get checkoutPayCashCourier => 'Курерга нақд';
+  String get checkoutPayCashCourier => 'Курьерга нақд';
 
   @override
   String get checkoutPayCashStore => 'Дўконда нақд';
@@ -3362,10 +4293,10 @@ class AppLocalizationsUzCyrl extends AppLocalizationsUz {
 
   @override
   String get addressLocationDenied =>
-      'Локация рухсати берилмади. Нуқтани харитада қўлда танланг.';
+      'Жойлашув рухсати берилмади. Нуқтани харитада қўлда танланг.';
 
   @override
-  String get addressLocationRequired => 'Харитада локацияни танланг';
+  String get addressLocationRequired => 'Харитада жойлашувни танланг';
 
   @override
   String get addressesEmpty => 'Ҳозирча манзил қўшилмаган';
@@ -3374,19 +4305,55 @@ class AppLocalizationsUzCyrl extends AppLocalizationsUz {
   String get addressDefaultLabel => 'Асосий';
 
   @override
-  String get ordersToday => 'Бугунги';
+  String get orderOverdueTitle => 'Буюртма кечикяпти';
+
+  @override
+  String get orderOverdueHint =>
+      'Кечикиш учун узр сўраймиз. Саволингиз бўлса, ёрдамга ёзинг.';
+
+  @override
+  String orderCancelReason(String reason) {
+    return 'Сабаб: $reason';
+  }
+
+  @override
+  String get cartDeliveryFeePending => 'Манзил танлангач ҳисобланади';
+
+  @override
+  String get storeOpenNow => 'Очиқ';
+
+  @override
+  String storeOpenUntil(String time) {
+    return 'Очиқ · $time гача';
+  }
+
+  @override
+  String get storeClosedNow => 'Ҳозир ёпиқ';
+
+  @override
+  String storeClosedOpensAt(String time) {
+    return 'Ёпиқ · $time да очилади';
+  }
+
+  @override
+  String storeClosedOpensTomorrow(String time) {
+    return 'Ёпиқ · эртага $time да очилади';
+  }
+
+  @override
+  String get ordersToday => 'Фаол ва бугунги';
 
   @override
   String get ordersHistory => 'Тарих';
 
   @override
-  String get ordersTodayEmpty => 'Бугун буюртмалар йўқ';
+  String get ordersTodayEmpty => 'Фаол буюртмалар йўқ';
 
   @override
   String get ordersHistoryEmpty => 'Буюртмалар тарихи бўш';
 
   @override
-  String ordersMoreProducts(Object count) {
+  String ordersMoreProducts(int count) {
     return '+$count та маҳсулот';
   }
 
@@ -3406,7 +4373,7 @@ class AppLocalizationsUzCyrl extends AppLocalizationsUz {
   String get orderPickupBranch => 'Олиб кетиш филиали';
 
   @override
-  String get orderCourier => 'Курер';
+  String get orderCourier => 'Курьер';
 
   @override
   String get orderCancel => 'Буюртмани бекор қилиш';
@@ -3416,21 +4383,21 @@ class AppLocalizationsUzCyrl extends AppLocalizationsUz {
 
   @override
   String get orderCancelCallCourier =>
-      'Курер буюртмангизни олиб йўлга чиқди. Бекор қилиш учун курерга қўнғироқ қилинг.';
+      'Курьер буюртмангизни олиб йўлга чиқди. Бекор қилиш учун курьерга қўнғироқ қилинг.';
 
   @override
-  String get orderCancelCallAction => 'Курерга қўнғироқ қилиш';
+  String get orderCancelCallAction => 'Курьерга қўнғироқ қилиш';
 
   @override
   String get orderCourierPhoneUnavailable =>
-      'Курер телефон рақами ҳозирча мавжуд эмас.';
+      'Курьер телефон рақами ҳозирча мавжуд эмас.';
 
   @override
   String get unsupportedStoreTitle => 'Номаълум дўкон';
 
   @override
   String get unsupportedStoreMessage =>
-      'Бу дўкон тури илова томонидан қўлланмайди.';
+      'Бу дўкон тури иловада қўллаб-қувватланмайди.';
 
   @override
   String get unsupportedStoreBack => 'Бош саҳифага қайтиш';
@@ -3450,11 +4417,11 @@ class AppLocalizationsUzCyrl extends AppLocalizationsUz {
       'Керакли маҳсулотни топмадингизми, таклифингиз ёки саволингиз борми? Матн, расм ёки овоз орқали юборинг.';
 
   @override
-  String get supportMissingProductTitle => 'Йўқ товарлар учун заказ бериш';
+  String get supportMissingProductTitle => 'Топилмаган маҳсулотни сўраш';
 
   @override
   String get supportMissingProductSubtitle =>
-      'Аппда топилмаган маҳсулотни бизга айтинг';
+      'Иловада топилмаган маҳсулотни бизга айтинг';
 
   @override
   String get supportMissingProductHint =>
@@ -3519,7 +4486,8 @@ class AppLocalizationsUzCyrl extends AppLocalizationsUz {
       'Матн ёки расм/овоздан камида биттасини юборинг.';
 
   @override
-  String get supportSelectStore => 'Йўқ товар учун дўконни танланг.';
+  String get supportSelectStore =>
+      'Маҳсулот қайси дўкондан кераклигини танланг.';
 
   @override
   String get supportSend => 'Юбориш';
@@ -3562,7 +4530,7 @@ class AppLocalizationsUzCyrl extends AppLocalizationsUz {
   String get supportLastName => 'Фамилия';
 
   @override
-  String get supportRequestProductAction => 'Шу маҳсулотга заказ бериш';
+  String get supportRequestProductAction => 'Шу маҳсулотни сўраш';
 
   @override
   String get supportRemoveAttachment => 'Бириктирмани ўчириш';
@@ -3574,7 +4542,7 @@ class AppLocalizationsUzCyrl extends AppLocalizationsUz {
   String get supportVoiceAttached => 'Овоз бириктирилди';
 
   @override
-  String get supportOneAttachment => '1 та файл';
+  String get supportOneAttachment => 'Кўпи билан 1 та';
 
   @override
   String get supportChooseStoreQuestion => 'Қайси дўкондан?';
@@ -3633,22 +4601,22 @@ class AppLocalizationsUzCyrl extends AppLocalizationsUz {
   }
 
   @override
-  String get orderStatusDelivering => 'Курер йўлда';
+  String get orderStatusDelivering => 'Курьер йўлда';
 
   @override
   String get orderStageAwaiting => 'Буюртма тасдиқланиши кутилмоқда';
 
   @override
-  String get orderStageAwaitingHint => 'Курер буюртмангизни кўриб чиқмоқда';
+  String get orderStageAwaitingHint => 'Курьер буюртмангизни кўриб чиқмоқда';
 
   @override
   String get orderStagePreparing => 'Буюртмангиз тайёрланмоқда';
 
   @override
-  String get orderStagePreparingHint => 'Курер дўконга йўл олди';
+  String get orderStagePreparingHint => 'Курьер дўконга йўл олди';
 
   @override
-  String get orderStageOnWay => 'Курер сиз томон йўлга чиқди';
+  String get orderStageOnWay => 'Курьер сиз томон йўлга чиқди';
 
   @override
   String get orderStageOnWayHint => 'Буюртмангиз манзилингиз томон келмоқда';
@@ -3663,7 +4631,7 @@ class AppLocalizationsUzCyrl extends AppLocalizationsUz {
   String get orderDeliveryWindowTitle => 'Етказиб берадиган вақтимиз';
 
   @override
-  String get orderDeliveryWindowPending => 'Курер тасдиқлагач аниқланади';
+  String get orderDeliveryWindowPending => 'Курьер тасдиқлагач аниқланади';
 
   @override
   String orderDeliveredAt(String time) {
@@ -3688,10 +4656,10 @@ class AppLocalizationsUzCyrl extends AppLocalizationsUz {
   String get orderPaymentMethodLabel => 'Тўлов усули';
 
   @override
-  String get orderPaymentCash => 'Нақд, курерга';
+  String get orderPaymentCash => 'Нақд, курьерга';
 
   @override
-  String get orderPaymentPayme => 'Пайме';
+  String get orderPaymentPayme => 'Payme';
 
   @override
   String get orderDeliveryFree => 'Бепул';
@@ -3712,7 +4680,7 @@ class AppLocalizationsUzCyrl extends AppLocalizationsUz {
   String get orderStatusPreparing => 'Тайёрланмоқда';
 
   @override
-  String get orderCourierRole => 'Курер';
+  String get orderCourierRole => 'Курьер';
 
   @override
   String get orderVehicleFoot => 'Пиёда';
@@ -3751,18 +4719,19 @@ class AppLocalizationsUzCyrl extends AppLocalizationsUz {
 
   @override
   String orderLocationUpdated(Object seconds) {
-    return 'Локация $seconds сония олдин янгиланди';
+    return 'Жойлашув $seconds сония олдин янгиланди';
   }
 
   @override
-  String get orderLocationDelayed => 'Локация янгиланиши кечикмоқда';
+  String get orderLocationDelayed => 'Жойлашув янгиланиши кечикмоқда';
 
   @override
-  String get orderLocationUnavailable => 'Курер локацияси вақтинча мавжуд эмас';
+  String get orderLocationUnavailable =>
+      'Курьер жойлашуви вақтинча мавжуд эмас';
 
   @override
   String get orderRouteUnavailable =>
-      'Йўл маълумоти олинмади. Курернинг жорий нуқтаси кўрсатилмоқда.';
+      'Йўл маълумоти олинмади. Курьернинг жорий нуқтаси кўрсатилмоқда.';
 
   @override
   String orderMapEta(Object minutes) {
@@ -3806,6 +4775,14 @@ class AppLocalizationsUzCyrl extends AppLocalizationsUz {
 
   @override
   String get productReviewSubmit => 'Юбориш';
+
+  @override
+  String get productPhotoZoom => 'Расмни катталаштириш';
+
+  @override
+  String productReviewStarLabel(int count) {
+    return '$count юлдуз';
+  }
 
   @override
   String get productReviewSuccess => 'Баҳо ва изоҳингиз юборилди';
@@ -3887,7 +4864,7 @@ class AppLocalizationsUzCyrl extends AppLocalizationsUz {
 
   @override
   String ugcBlockConfirmation(String name) {
-    return '$name фойдаланувчисини блоклайсизми? Унинг публик изоҳ ва шарҳлари сизга кўринмайди.';
+    return '$name фойдаланувчисини блоклайсизми? Унинг оммавий изоҳ ва шарҳлари сизга кўринмайди.';
   }
 
   @override
@@ -3917,11 +4894,11 @@ class AppLocalizationsUzCyrl extends AppLocalizationsUz {
 
   @override
   String get checkoutGpsDenied =>
-      'Локация рухсати берилмади. Етказиш манзилини қўлда танлашингиз мумкин.';
+      'Жойлашув рухсати берилмади. Етказиш манзилини қўлда танлашингиз мумкин.';
 
   @override
   String get checkoutGpsDeniedForever =>
-      'Локация рухсатини телефон созламаларидан ёқинг ёки манзилни қўлда танланг.';
+      'Жойлашув рухсатини телефон созламаларидан ёқинг ёки манзилни қўлда танланг.';
 
   @override
   String get checkoutGpsDisabled =>
@@ -3937,7 +4914,7 @@ class AppLocalizationsUzCyrl extends AppLocalizationsUz {
 
   @override
   String get checkoutGpsApproximate =>
-      'Жойлашув тахминий. Телефонингизда аниқ локацияни ёқинг ёки ГПСъни қайта текширинг.';
+      'Жойлашув тахминий. Телефонингизда аниқ жойлашувни ёқинг ёки GPS’ни қайта текширинг.';
 
   @override
   String get checkoutGpsSettings => 'Созламаларни очиш';
@@ -4004,4 +4981,51 @@ class AppLocalizationsUzCyrl extends AppLocalizationsUz {
   @override
   String get storeSwitchKeepsCart =>
       'Ҳар бир дўкондаги саватингиз ва танловларингиз сақланади.';
+
+  @override
+  String get addressPinnedOnMap => 'Харитада белгиланган жой';
+
+  @override
+  String addressDistanceFromStore(String distance) {
+    return 'дўкондан $distance';
+  }
+
+  @override
+  String dishPriceFrom(String price) {
+    return '$priceдан';
+  }
+
+  @override
+  String dishSizeCount(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count ўлчам',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get dishSizeTitle => 'Ўлчам';
+
+  @override
+  String dishServingGrams(int grams) {
+    return '≈ $grams г';
+  }
+
+  @override
+  String distanceKm(String value) {
+    return '$value км';
+  }
+
+  @override
+  String distanceMeters(int value) {
+    return '$value м';
+  }
+
+  @override
+  String get orderStageStorePreparingHint => 'Дўкон буюртмангизни йиғмоқда';
+
+  @override
+  String get launchStoryCta => 'Харидларга';
 }

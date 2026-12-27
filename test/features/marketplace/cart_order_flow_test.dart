@@ -6,8 +6,8 @@ import 'package:beshkashtan_customer/core/routing/auth_gate.dart';
 import 'package:beshkashtan_customer/core/routing/routes.dart';
 import 'package:beshkashtan_customer/core/storage/prefs_store.dart';
 import 'package:beshkashtan_customer/core/store_scope/store_type.dart';
-import 'package:beshkashtan_customer/core/ui/theme/app_colors.dart';
 import 'package:beshkashtan_customer/core/ui/theme/app_theme.dart';
+import 'package:beshkashtan_customer/core/ui/theme/xozmak_theme.dart';
 import 'package:beshkashtan_customer/features/auth/data/auth_models.dart';
 import 'package:beshkashtan_customer/features/auth/domain/auth_controller.dart';
 import 'package:beshkashtan_customer/features/auth/domain/auth_state.dart';
@@ -17,6 +17,7 @@ import 'package:beshkashtan_customer/features/cart/domain/cart_controller.dart';
 import 'package:beshkashtan_customer/features/cart/domain/cart_recommendations_provider.dart';
 import 'package:beshkashtan_customer/features/cart/presentation/cart_screen.dart';
 import 'package:beshkashtan_customer/features/catalog/data/product_models.dart';
+import 'package:beshkashtan_customer/features/catalog/domain/catalog_controller.dart';
 import 'package:beshkashtan_customer/features/catalog/domain/product_report_controller.dart';
 import 'package:beshkashtan_customer/features/checkout/data/checkout_api.dart';
 import 'package:beshkashtan_customer/features/checkout/data/checkout_models.dart';
@@ -62,17 +63,22 @@ ProductSummary _product(
   StoreType type, {
   String id = 'product',
   String price = '8000',
+  String? name,
   bool image = false,
+  int? stockLeft,
 }) => ProductSummary.fromJson({
   'id': id,
-  'name': 'Kundalik foydalanish uchun foydali mahsulot',
+  'name': name ?? 'Kundalik foydalanish uchun foydali mahsulot',
   'price': price,
   'store_type': type.wire,
   'is_purchasable': true,
   'variants': <Object>[],
   'main_image': image ? 'https://example.test/product.jpg' : null,
-  'unit': type == StoreType.shashlik ? 'kg' : 'piece',
+  'unit': (type == StoreType.shashlik || type == StoreType.meat)
+      ? 'kg'
+      : 'piece',
   'store': {'id': 'store', 'name': 'Do‘kon', 'store_type': type.wire},
+  'stock_left': ?stockLeft,
 });
 
 class _Auth extends AuthController {
@@ -124,12 +130,32 @@ class _Addresses extends AddressesController {
   Future<void> refresh() async {}
 }
 
+class _GrillCatalog extends CatalogController {
+  _GrillCatalog() : super(StoreType.shashlik);
+  @override
+  Future<CatalogState> build() async => CatalogState(
+    items: [
+      _product(
+        StoreType.shashlik,
+        id: 'recommendation',
+        name: 'Tosh ko‘mir',
+        price: '7000',
+      ),
+    ],
+  );
+}
+
 class _CartApi extends Fake implements CartApi {
   _CartApi(this.type, {this.unitPrice = 8000});
   final StoreType type;
   final int unitPrice;
+  bool grill = false;
   int quantity = 1;
   bool extra = false, fail = false, offline = false, configured = false;
+
+  /// Xozmak qoldig'i (`stock_left`) va qatorning `unavailable_reason_code`i.
+  int? stockLeft;
+  String? unavailableReason;
   Completer<void>? pending;
   final log = <String>[];
   @override
@@ -139,6 +165,7 @@ class _CartApi extends Fake implements CartApi {
     return CartData(
       id: 'cart',
       storeTypeWire: storeType,
+      maxWeightKg: type == StoreType.meat ? 10 : null,
       minimumDeliveryOrderAmount: '20000',
       subtotal: '${quantity * unitPrice + (extra ? 7000 : 0)}',
       totalItems: extra ? 2 : 1,
@@ -147,7 +174,14 @@ class _CartApi extends Fake implements CartApi {
         if (quantity > 0)
           CartItem(
             id: 'line',
-            product: _product(type, price: '$unitPrice'),
+            product: _product(
+              type,
+              name: grill ? 'Mol jazz kilolik' : null,
+              price: '$unitPrice',
+              stockLeft: stockLeft,
+            ),
+            isOrderable: unavailableReason == null,
+            unavailableReasonCode: unavailableReason,
             quantity: quantity,
             variant: configured
                 ? ProductVariant.fromJson({
@@ -174,6 +208,7 @@ class _CartApi extends Fake implements CartApi {
             product: _product(
               type,
               id: 'recommendation',
+              name: grill ? 'Tosh ko‘mir' : null,
               price: '7000',
               image: true,
             ),
@@ -284,15 +319,19 @@ Future<_Harness> _mount(
   bool guest = false,
   bool savedAddress = false,
   bool realCheckout = false,
+  void Function(_CartApi cart)? configure,
 }) async {
   SharedPreferences.setMockInitialValues({});
   final prefs = await PrefsStore.load();
   final cart = _CartApi(type, unitPrice: unitPrice)..quantity = empty ? 0 : 1;
+  configure?.call(cart);
   final api = _Api(cart.log)
     ..branchCount = branchCount
     ..savedAddresses = confirmed || savedAddress ? [_address] : [];
   final container = ProviderContainer(
     overrides: [
+      if (cart.grill)
+        catalogControllerProvider(type).overrideWith(_GrillCatalog.new),
       prefsStoreProvider.overrideWithValue(prefs),
       apiLangProvider.overrideWithValue('uz'),
       authControllerProvider.overrideWith(() => _Auth(guest: guest)),
@@ -316,7 +355,7 @@ Future<_Harness> _mount(
             ? [_product(type, id: 'recommendation', price: '7000', image: true)]
             : [],
       ),
-      addressLocationAccessProvider.overrideWithValue(() async {
+      addressLocationStatusProvider.overrideWithValue(() async {
         cart.log.add('gps');
         throw const DeviceLocationException(DeviceLocationFailure.denied);
       }),
@@ -417,46 +456,77 @@ Future<void> _show(WidgetTester tester, Finder finder) async {
 }
 
 void main() {
-  testWidgets(
-    'pending preparation disables switch and never navigates from a covered cart',
-    (tester) async {
+  testWidgets('pending preparation never navigates from a covered cart', (
+    tester,
+  ) async {
+    final h = await _mount(
+      tester,
+      type: StoreType.meat,
+      confirmed: true,
+      unitPrice: 50000,
+      router: true,
+    );
+    h.api.pendingQuote = Completer<void>();
+    await tester.tap(_primary);
+    await tester.pump(const Duration(milliseconds: 100));
+    // Savatda do'kon almashtirish yo'q (faqat katalog sarlavhasida).
+    expect(find.byKey(const ValueKey('store-switch-button')), findsNothing);
+    final router = GoRouter.of(tester.element(find.byType(CartScreen)));
+    unawaited(router.push<void>('/other'));
+    await tester.pump(const Duration(milliseconds: 300));
+    h.api.pendingQuote!.complete();
+    await tester.pumpAndSettle();
+    expect(find.text('Other destination'), findsOneWidget);
+    expect(find.text('Compact checkout'), findsNothing);
+    expect(tester.takeException(), isNull);
+  });
+  testWidgets('ko‘mir taklifi yagona, savatda ko‘mir bo‘lsa yashiriladi', (
+    tester,
+  ) async {
+    final h = await _mount(
+      tester,
+      type: StoreType.shashlik,
+      confirmed: true,
+      unitPrice: 50000,
+      configure: (cart) => cart.grill = true,
+    );
+    final offer = find.byKey(const ValueKey('shashlik-coal-offer'));
+    expect(offer, findsOneWidget);
+    final add = find.byKey(const ValueKey('shashlik-coal-recommendation'));
+    await _show(tester, add);
+    await tester.tap(add);
+    await tester.pumpAndSettle();
+    expect(
+      find.byKey(const ValueKey('shashlik-selector-dialog')),
+      findsOneWidget,
+    );
+    await tester.tap(find.byIcon(Icons.close).last);
+    await tester.pumpAndSettle();
+    h.cart.extra = true;
+    await h.container
+        .read(cartControllerProvider(StoreType.shashlik).notifier)
+        .refresh();
+    await tester.pumpAndSettle();
+    expect(offer, findsNothing);
+  });
+  for (final kind in [StoreType.shashlik, StoreType.meat]) {
+    testWidgets('$kind guest chooses address only after login and cart merge', (
+      tester,
+    ) async {
       final h = await _mount(
         tester,
-        type: StoreType.meat,
-        confirmed: true,
-        unitPrice: 50000,
-        router: true,
-      );
-      h.api.pendingQuote = Completer<void>();
-      await tester.tap(_primary);
-      await tester.pump(const Duration(milliseconds: 100));
-      final switcher = tester.widget<IconButton>(
-        find.byKey(const ValueKey('store-switch-button')),
-      );
-      expect(switcher.onPressed, isNull);
-      final router = GoRouter.of(tester.element(find.byType(CartScreen)));
-      unawaited(router.push<void>('/other'));
-      await tester.pump(const Duration(milliseconds: 300));
-      h.api.pendingQuote!.complete();
-      await tester.pumpAndSettle();
-      expect(find.text('Other destination'), findsOneWidget);
-      expect(find.text('Compact checkout'), findsNothing);
-      expect(tester.takeException(), isNull);
-    },
-  );
-  testWidgets(
-    'shashlik guest chooses address only after login and cart merge',
-    (tester) async {
-      final h = await _mount(
-        tester,
-        type: StoreType.shashlik,
+        type: kind,
         guest: true,
         savedAddress: true,
         unitPrice: 50000,
         router: true,
       );
       expect(h.api.requests, 0);
-      await tester.tap(find.byKey(const ValueKey('shashlik-cart-location')));
+      await tester.tap(_primary);
+      await tester.pumpAndSettle();
+      final address = find.byKey(ValueKey('${kind.wire}-cart-location'));
+      await _show(tester, address);
+      await tester.tap(address);
       await tester.pumpAndSettle();
       expect(h.cart.log, contains('login'));
       expect(h.cart.log, contains('merge'));
@@ -472,8 +542,8 @@ void main() {
       await tester.binding.handlePopRoute();
       await tester.pumpAndSettle();
       expect(find.byType(CartScreen), findsOneWidget);
-    },
-  );
+    });
+  }
   testWidgets(
     'shashlik unknown delivery stays in cart and does not invent fee or minimum',
     (tester) async {
@@ -500,47 +570,45 @@ void main() {
     },
   );
 
-  testWidgets(
-    'shashlik confirmed minimum blocks then opens compact checkout when met',
-    (tester) async {
-      final h = await _mount(
-        tester,
-        type: StoreType.shashlik,
-        confirmed: true,
-        router: true,
-        realCheckout: true,
-      );
-      expect(find.textContaining('yana 7 000'), findsWidgets);
-      expect(_button(tester).onPressed, isNull);
-      h.cart.quantity = 2;
-      await h.container
-          .read(cartControllerProvider(StoreType.shashlik).notifier)
-          .refresh();
-      await tester.pumpAndSettle();
-      expect(find.byKey(const ValueKey('cart-minimum-progress')), findsNothing);
-      expect(_button(tester).onPressed, isNotNull);
-      await tester.tap(_primary);
-      await tester.pumpAndSettle();
-      expect(
-        find.byKey(const ValueKey('shashlik-checkout-content')),
-        findsOneWidget,
-      );
-      expect(find.byType(SegmentedButton<FulfillmentType>), findsNothing);
-      expect(find.byKey(const ValueKey('checkout-payment-cash')), findsNothing);
-      final draft = h.container.read(orderDraftProvider(StoreType.shashlik));
-      expect(draft.addressId, 'home');
-      await tester.tap(
-        find.byKey(const ValueKey('shashlik-checkout-edit-address')),
-      );
-      await tester.pumpAndSettle();
-      expect(find.byType(CartScreen), findsOneWidget);
-      expect(
-        h.container.read(orderDraftProvider(StoreType.shashlik)).addressId,
-        'home',
-      );
-      expect(_button(tester).onPressed, isNotNull);
-    },
-  );
+  testWidgets('shashlik minimum blocks then allows checkout in place', (
+    tester,
+  ) async {
+    final h = await _mount(
+      tester,
+      type: StoreType.shashlik,
+      confirmed: true,
+      router: true,
+      realCheckout: true,
+    );
+    expect(find.textContaining('yana 7 000'), findsWidgets);
+    expect(_button(tester).onPressed, isNull);
+    h.cart.quantity = 2;
+    await h.container
+        .read(cartControllerProvider(StoreType.shashlik).notifier)
+        .refresh();
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('cart-minimum-progress')), findsNothing);
+    expect(_button(tester).onPressed, isNotNull);
+    final payment = find.byKey(const ValueKey('shashlik-cart-payment'));
+    await tester.scrollUntilVisible(
+      payment,
+      150,
+      scrollable: find
+          .descendant(
+            of: find.byKey(const ValueKey('shashlik-cart-content')),
+            matching: find.byType(Scrollable),
+          )
+          .first,
+    );
+    expect(payment, findsOneWidget);
+    expect(find.byType(CheckoutScreen), findsNothing);
+    expect(find.byType(CartScreen), findsOneWidget);
+    expect(
+      h.container.read(orderDraftProvider(StoreType.shashlik)).addressId,
+      'home',
+    );
+    expect(_button(tester).onPressed, isNotNull);
+  });
 
   testWidgets(
     'shashlik pickup is chosen in cart and bypasses delivery minimum',
@@ -559,12 +627,7 @@ void main() {
       );
       expect(find.byKey(const ValueKey('cart-minimum-progress')), findsNothing);
       expect(_button(tester).onPressed, isNotNull);
-      await tester.tap(_primary);
-      await tester.pumpAndSettle();
-      expect(
-        find.byKey(const ValueKey('shashlik-checkout-content')),
-        findsOneWidget,
-      );
+      expect(find.byType(CheckoutScreen), findsNothing);
       expect(find.text('Filial 0'), findsOneWidget);
       expect(find.text('Uy'), findsNothing);
       expect(h.api.requests, 0);
@@ -594,47 +657,47 @@ void main() {
     },
   );
 
-  testWidgets(
-    'meat confirmed minimum blocks then opens compact checkout when met',
-    (tester) async {
-      final h = await _mount(
-        tester,
-        type: StoreType.meat,
-        confirmed: true,
-        router: true,
-        realCheckout: true,
-      );
-      expect(find.textContaining('yana 7 000'), findsWidgets);
-      expect(_button(tester).onPressed, isNull);
-      h.cart.quantity = 2;
-      await h.container
-          .read(cartControllerProvider(StoreType.meat).notifier)
-          .refresh();
-      await tester.pumpAndSettle();
-      expect(find.byKey(const ValueKey('cart-minimum-progress')), findsNothing);
-      expect(_button(tester).onPressed, isNotNull);
-      await tester.tap(_primary);
-      await tester.pumpAndSettle();
-      expect(
-        find.byKey(const ValueKey('meat-checkout-content')),
-        findsOneWidget,
-      );
-      expect(find.byType(SegmentedButton<FulfillmentType>), findsNothing);
-      expect(find.byKey(const ValueKey('checkout-payment-cash')), findsNothing);
-      final draft = h.container.read(orderDraftProvider(StoreType.meat));
-      expect(draft.addressId, 'home');
-      await tester.tap(
-        find.byKey(const ValueKey('meat-checkout-edit-address')),
-      );
-      await tester.pumpAndSettle();
-      expect(find.byType(CartScreen), findsOneWidget);
-      expect(
-        h.container.read(orderDraftProvider(StoreType.meat)).addressId,
-        'home',
-      );
-      expect(_button(tester).onPressed, isNotNull);
-    },
-  );
+  testWidgets('meat minimum blocks then allows checkout on the same screen', (
+    tester,
+  ) async {
+    final h = await _mount(
+      tester,
+      type: StoreType.meat,
+      confirmed: true,
+      router: true,
+      realCheckout: true,
+    );
+    expect(find.textContaining('yana 7 000'), findsWidgets);
+    expect(find.textContaining('1 / 10'), findsOneWidget);
+    expect(_button(tester).onPressed, isNull);
+    h.cart.quantity = 2;
+    await h.container
+        .read(cartControllerProvider(StoreType.meat).notifier)
+        .refresh();
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('cart-minimum-progress')), findsNothing);
+    expect(_button(tester).onPressed, isNotNull);
+    expect(find.textContaining('2 / 10'), findsOneWidget);
+    final payment = find.byKey(const ValueKey('meat-cart-payment'));
+    await tester.scrollUntilVisible(
+      payment,
+      140,
+      scrollable: find
+          .descendant(
+            of: find.byKey(const ValueKey('meat-cart-content')),
+            matching: find.byType(Scrollable),
+          )
+          .first,
+    );
+    expect(payment, findsOneWidget);
+    expect(find.byType(CheckoutScreen), findsNothing);
+    expect(find.byType(CartScreen), findsOneWidget);
+    expect(
+      h.container.read(orderDraftProvider(StoreType.meat)).addressId,
+      'home',
+    );
+    expect(_button(tester).onPressed, isNotNull);
+  });
 
   testWidgets('meat pickup is chosen in cart and bypasses delivery minimum', (
     tester,
@@ -653,9 +716,7 @@ void main() {
     );
     expect(find.byKey(const ValueKey('cart-minimum-progress')), findsNothing);
     expect(_button(tester).onPressed, isNotNull);
-    await tester.tap(_primary);
-    await tester.pumpAndSettle();
-    expect(find.byKey(const ValueKey('meat-checkout-content')), findsOneWidget);
+    expect(find.byType(CheckoutScreen), findsNothing);
     expect(find.text('Filial 0'), findsOneWidget);
     expect(find.text('Uy'), findsNothing);
     expect(h.api.requests, 0);
@@ -671,7 +732,10 @@ void main() {
           .read(cartControllerProvider(StoreType.shashlik).notifier)
           .refresh();
       await tester.pumpAndSettle();
-      final qty = find.text('10 kilogram');
+      final qty = find.descendant(
+        of: find.byType(CartQuantityStepper),
+        matching: find.text('10 kg'),
+      );
       await _show(tester, qty);
       await tester.tap(qty);
       await tester.pumpAndSettle();
@@ -871,7 +935,7 @@ void main() {
   );
 
   testWidgets(
-    'cart shows items, summary and recommendations; no address or GPS on entry',
+    'cart shows items and summary without recommendations; no address or GPS on entry',
     (tester) async {
       final h = await _mount(tester, recommendations: true);
       expect(find.byType(DeliveryAddressScreen), findsNothing);
@@ -900,9 +964,16 @@ void main() {
         find.byKey(const ValueKey('cart-item-favorite-line')),
         findsOneWidget,
       );
-      await _show(
-        tester,
+      final trash = find.byKey(const ValueKey('cart-item-delete-line'));
+      expect(trash, findsOneWidget);
+      expect(
+        tester.getCenter(trash).dx,
+        lessThan(tester.getCenter(find.byType(CartQuantityStepper).first).dx),
+      );
+      // Minimal summa muammosi yo'q — savatda tavsiya chiqmaydi.
+      expect(
         find.byKey(const ValueKey('cart-recommendation-recommendation')),
+        findsNothing,
       );
       expect(
         find.descendant(of: _primary, matching: find.text('Manzil tanlash')),
@@ -981,7 +1052,7 @@ void main() {
     expect(minimum, findsNothing);
     expect(
       _button(tester).style!.backgroundColor!.resolve({}),
-      AppColors.primary,
+      XozmakTheme.primary,
     );
     final remove = find.descendant(
       of: find.byType(CartQuantityStepper),
@@ -1121,7 +1192,10 @@ void main() {
         ),
         findsOneWidget,
       );
-      expect(find.text('2 kilogram'), findsOneWidget);
+      expect(
+        find.descendant(of: row, matching: find.text('2 kg')),
+        findsOneWidget,
+      );
       expect(
         find.descendant(
           of: find.byKey(const ValueKey('cart-item-price-line')),
@@ -1155,7 +1229,13 @@ void main() {
       expect(find.textContaining('yana 7 000'), findsWidgets);
       expect(h.container.read(orderDraftProvider(type)).addressId, 'home');
       if (type == StoreType.shashlik) {
-        expect(find.text('1 kilogram'), findsOneWidget);
+        expect(
+          find.descendant(
+            of: find.byType(CartQuantityStepper),
+            matching: find.text('1 kg'),
+          ),
+          findsOneWidget,
+        );
       }
     });
   }
@@ -1184,4 +1264,65 @@ void main() {
       }
     }
   }
+
+  final stepperAdd = find.descendant(
+    of: find.byType(CartQuantityStepper),
+    matching: find.widgetWithIcon(IconButton, Icons.add),
+  );
+
+  testWidgets(
+    'Xozmak: qoldiqdan oshgan qator o‘chirilmaydi — kamaytiriladi, "+" o‘chiq',
+    (tester) async {
+      final h = await _mount(
+        tester,
+        confirmed: true,
+        configure: (cart) => cart
+          ..quantity = 3
+          ..stockLeft = 2
+          ..unavailableReason = 'stock_unavailable',
+      );
+      expect(find.text('Omborda faqat 2 ta qoldi'), findsOneWidget);
+      expect(find.text('Qoldiq: 2 ta'), findsOneWidget);
+      expect(
+        find.byKey(const ValueKey('remove-unavailable-line')),
+        findsNothing,
+      );
+      expect(tester.widget<IconButton>(stepperAdd).onPressed, isNull);
+      expect(_button(tester).onPressed, isNull);
+
+      // Kamaytirilgach server qatorni yana buyurtma qilinadigan deb qaytaradi.
+      h.cart.unavailableReason = null;
+      final remove = find.descendant(
+        of: find.byType(CartQuantityStepper),
+        matching: find.byIcon(Icons.remove),
+      );
+      await _show(tester, remove);
+      await tester.tap(remove);
+      await tester.pumpAndSettle();
+      expect(h.cart.quantity, 2);
+      expect(find.text('Omborda faqat 2 ta qoldi'), findsNothing);
+      // 2 ta = qoldiq: "+" baribir o'chiq, checkout esa ochiladi.
+      expect(tester.widget<IconButton>(stepperAdd).onPressed, isNull);
+      expect(_button(tester).onPressed, isNotNull);
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets('Xozmak: omborda qolmagan qator faqat o‘chiriladi', (
+    tester,
+  ) async {
+    await _mount(
+      tester,
+      configure: (cart) => cart
+        ..stockLeft = 0
+        ..unavailableReason = 'stock_unavailable',
+    );
+    expect(find.text('Bu mahsulot omborda qolmagan.'), findsOneWidget);
+    expect(find.textContaining('Qoldiq'), findsNothing);
+    expect(find.byType(CartQuantityStepper), findsNothing);
+    expect(
+      find.byKey(const ValueKey('remove-unavailable-line')),
+      findsOneWidget,
+    );
+  });
 }

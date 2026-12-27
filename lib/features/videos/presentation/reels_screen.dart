@@ -11,6 +11,7 @@ import '../../../core/routing/back_navigation.dart';
 import '../../../core/routing/route_visibility.dart';
 import '../../../core/routing/routes.dart';
 import '../../../core/ui/theme/app_dimens.dart';
+import '../../../core/ui/widgets/ornament_loading.dart';
 import '../../../generated/l10n/app_localizations.dart';
 import '../../home/domain/home_tab_controller.dart';
 import '../../store/presentation/widgets/store_state_views.dart';
@@ -75,16 +76,39 @@ class _ReelsScreenState extends ConsumerState<ReelsScreen>
     super.dispose();
   }
 
+  /// Ustiga sahifa ochildi (mahsulot, do'kon): player'lar faqat pauza emas,
+  /// bo'shatiladi — aks holda 3 ta player dekoder va ~50 s bufer bilan
+  /// rasmga boy sahifalar ostida xotira va trafikni band qilib turardi.
   @override
-  void didPushNext() => _pool.pauseAll();
+  void didPushNext() {
+    _pool.pauseAll();
+    unawaited(_pool.release());
+  }
 
   @override
-  void didPopNext() => _playActiveIfAllowed();
+  void didPopNext() {
+    if (ref.read(homeTabProvider) == HomeTab.videos) {
+      unawaited(_pool.resume());
+    }
+    _playActiveIfAllowed();
+  }
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
-    if (state != AppLifecycleState.resumed) _pool.pauseAll();
-    if (state == AppLifecycleState.resumed) _playActiveIfAllowed();
+    switch (state) {
+      case AppLifecycleState.resumed:
+        if (ref.read(homeTabProvider) == HomeTab.videos) {
+          unawaited(_pool.resume());
+        }
+        _playActiveIfAllowed();
+      // Haqiqiy fon: player'lar bo'shatiladi (xotira/dekoder).
+      case AppLifecycleState.paused:
+      case AppLifecycleState.detached:
+        unawaited(_pool.release());
+      case AppLifecycleState.inactive:
+      case AppLifecycleState.hidden:
+        _pool.pauseAll();
+    }
   }
 
   @override
@@ -98,9 +122,11 @@ class _ReelsScreenState extends ConsumerState<ReelsScreen>
     // Tab almashganda RouteAware ishlamaydi — provider orqali pauza/davom.
     ref.listen<HomeTab>(homeTabProvider, (_, tab) {
       if (tab == HomeTab.videos) {
+        unawaited(_pool.resume());
         _playActiveIfAllowed();
       } else {
-        _pool.pauseAll();
+        // Boshqa tabda videolar ko'rinmaydi — player'lar xotirada turmasin.
+        unawaited(_pool.release());
       }
     });
     final notifier = ref.read(reelsFeedControllerProvider.notifier);
@@ -134,7 +160,7 @@ class _ReelsScreenState extends ConsumerState<ReelsScreen>
                 : l10n.videoLoadError,
             onRetry: notifier.refresh,
           ),
-          _ => const Center(child: CircularProgressIndicator()),
+          _ => const OrnamentLoading(),
         },
       ),
     );
@@ -322,7 +348,15 @@ class _ReelsScreenState extends ConsumerState<ReelsScreen>
       context: context,
       isScrollControlled: true,
       useSafeArea: true,
-      builder: (_) => VideoCommentsSheet(videoId: video.id),
+      builder: (_) => VideoCommentsSheet(
+        videoId: video.id,
+        onCountDelta: (delta) {
+          if (!mounted) return;
+          ref
+              .read(reelsFeedControllerProvider.notifier)
+              .changeCommentCount(video.id, delta);
+        },
+      ),
     );
     _modalOpen = false;
     _playActiveIfAllowed();

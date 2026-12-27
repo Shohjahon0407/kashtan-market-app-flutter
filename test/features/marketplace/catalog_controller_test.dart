@@ -29,6 +29,29 @@ ProductSummary _product(String id) => ProductSummary.fromJson({
 });
 
 void main() {
+  _filterRaceTests();
+
+  test('catalog pauses before sold-out pages until explicitly expanded', () {
+    final out = ProductSummary.fromJson({
+      'id': 'out',
+      'image': 'https://example.com/out.jpg',
+      'stock_left': 0,
+    });
+    final state = CatalogState(
+      items: [out, _product('ready')],
+      query: 'lamp',
+      nextUrl: 'https://example.com/out',
+      nextPhase: 'image_sold_out',
+    );
+    expect(state.visibleItems.map((item) => item.id), ['ready']);
+    expect(state.canAutoLoadMore, isFalse);
+    expect(state.canRevealUnavailable, isTrue);
+    final revealed = state.copyWith(unavailableRevealed: true);
+    expect(revealed.visibleItems.map((item) => item.id), ['ready', 'out']);
+    expect(revealed.canAutoLoadMore, isTrue);
+    expect(revealed.canRevealUnavailable, isFalse);
+  });
+
   test('late cache revalidation cannot replace a selected category', () async {
     SharedPreferences.setMockInitialValues({});
     final prefs = await PrefsStore.load();
@@ -214,4 +237,69 @@ void main() {
     expect(value.items.map((item) => item.id), ['1', '2']);
     expect(value.hasMore, isFalse);
   });
+}
+
+void _filterRaceTests() {
+  test(
+    'filtr so\'rovi ketayotganda loadMore eski ro\'yxatni qaytarmaydi',
+    () async {
+      SharedPreferences.setMockInitialValues({});
+      final prefs = await PrefsStore.load();
+      final api = _MockCatalogApi();
+      final cache = _MockCache();
+      when(() => cache.read(any())).thenAnswer((_) async => null);
+      ProductSummary withImage(String id) => ProductSummary.fromJson({
+        'id': id,
+        'name': 'Mahsulot $id',
+        'price': '100',
+        'store_type': 'household',
+        'image': 'https://cdn.example/$id.jpg',
+      });
+      when(() => api.fetchProducts(storeType: 'household')).thenAnswer(
+        (_) async => CursorPage(
+          items: [withImage('old')],
+          nextUrl: 'https://api.example/next',
+        ),
+      );
+      final filtered = Completer<CursorPage<ProductSummary>>();
+      when(
+        () => api.fetchProducts(
+          storeType: 'household',
+          categoryId: null,
+          query: 'sut',
+        ),
+      ).thenAnswer((_) => filtered.future);
+      final container = ProviderContainer(
+        overrides: [
+          prefsStoreProvider.overrideWithValue(prefs),
+          catalogApiProvider.overrideWithValue(api),
+          jsonDiskCacheProvider.overrideWithValue(cache),
+        ],
+      );
+      addTearDown(container.dispose);
+      final provider = catalogControllerProvider(StoreType.household);
+      final sub = container.listen(provider, (_, _) {});
+      addTearDown(sub.close);
+      await container.read(provider.future);
+      expect(container.read(provider).value!.canAutoLoadMore, isTrue);
+
+      final filtering = container
+          .read(provider.notifier)
+          .applyFilter(query: 'sut');
+      await container.pump();
+      // Ekran loading paytida avto-sahifalashni chaqirdi.
+      await container.read(provider.notifier).loadMore();
+      expect(container.read(provider).isLoading, isTrue);
+      verifyNever(
+        () => api.fetchProducts(
+          storeType: 'household',
+          nextUrl: 'https://api.example/next',
+        ),
+      );
+
+      filtered.complete(CursorPage(items: [withImage('sut')], nextUrl: null));
+      await filtering;
+      expect(container.read(provider).value!.items.single.id, 'sut');
+    },
+  );
 }

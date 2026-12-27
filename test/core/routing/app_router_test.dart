@@ -34,6 +34,7 @@ import 'package:beshkashtan_customer/features/notifications/domain/notifications
 import 'package:beshkashtan_customer/features/orders/data/orders_api.dart';
 import 'package:beshkashtan_customer/features/orders/domain/orders_controller.dart';
 import 'package:beshkashtan_customer/features/recommendations/domain/interaction_tracker.dart';
+import 'package:beshkashtan_customer/features/support/domain/support_controller.dart';
 import 'package:beshkashtan_customer/features/videos/data/video_api.dart';
 import 'package:beshkashtan_customer/features/videos/data/video_models.dart';
 import 'package:beshkashtan_customer/features/videos/domain/video_feed_controller.dart';
@@ -229,13 +230,14 @@ void main() {
         authApiProvider.overrideWithValue(api),
         homeApiProvider.overrideWithValue(homeApi),
         recommendationsApiProvider.overrideWithValue(FakeRecommendationsApi()),
+        supportTicketsProvider.overrideWith((_) async => []),
         videoApiProvider.overrideWithValue(videoApi),
         cartApiProvider.overrideWithValue(cartApi),
         checkoutApiProvider.overrideWithValue(checkoutApi),
         if (deliveryCart) ...[
           addressesControllerProvider.overrideWith(_RoutingAddresses.new),
           addressCoverageProvider.overrideWith((_) async => [_routeBranch]),
-          addressLocationAccessProvider.overrideWithValue(() async {
+          addressLocationStatusProvider.overrideWithValue(() async {
             throw const DeviceLocationException(DeviceLocationFailure.denied);
           }),
           addressLocationResolverProvider.overrideWithValue(() async {
@@ -271,18 +273,30 @@ void main() {
     expect(find.byType(PhoneScreen), findsNothing);
   });
 
-  testWidgets('guest request kartasi mavjud login modalni ochadi', (
+  testWidgets('bosh ekranda kartasiz, profil orqali murojaat yo‘li saqlanadi', (
     tester,
   ) async {
-    await pumpApp(tester, homeData: _homeWithStore);
+    await pumpApp(tester, homeData: _homeWithStore, access: 'a', refresh: 'r');
+    when(() => api.me()).thenAnswer((_) async => _user);
+    await auth().restoreSession();
     await tester.pumpAndSettle();
-
-    await tester.tap(find.byKey(const ValueKey('home-missing-product-card')));
-    await tester.pumpAndSettle();
-
-    expect(find.byKey(const ValueKey('auth-prompt-modal')), findsOneWidget);
-    expect(find.byType(PhoneField), findsOneWidget);
     expect(find.byType(HomeScreen), findsOneWidget);
+    expect(
+      find.byKey(const ValueKey('home-missing-product-card')),
+      findsNothing,
+    );
+    await tester.tap(find.byKey(const ValueKey('home-nav-profile')));
+    await tester.pumpAndSettle();
+    final request = find.text('Topilmagan mahsulotni so‘rash');
+    await tester.ensureVisible(request);
+    await tester.pumpAndSettle();
+    await tester.tap(request);
+    await tester.pumpAndSettle();
+    expect(
+      AppBackCoordinator.of(container.read(appRouterProvider)).location,
+      Routes.missingProductRequest,
+    );
+    await unmountApp(tester);
   });
 
   testWidgets('protected amal blur modal ochadi va fon bosilganda yopilmaydi', (
@@ -297,7 +311,8 @@ void main() {
     expect(find.byType(HomeScreen), findsOneWidget);
     expect(find.byKey(const ValueKey('auth-prompt-modal')), findsOneWidget);
     expect(find.byType(BackdropFilter), findsOneWidget);
-    expect(find.byType(PhoneField), findsOneWidget);
+    expect(find.byType(PhoneField), findsNothing);
+    expect(find.byKey(const ValueKey('auth-telegram-login')), findsOneWidget);
 
     await tester.tapAt(const Offset(2, 2));
     await tester.pump();
@@ -339,6 +354,9 @@ void main() {
     );
 
     await tester.tap(find.byTooltip('Profil'));
+    await tester.pumpAndSettle();
+    expect(find.byType(PhoneField), findsNothing);
+    await tester.tap(find.byKey(const ValueKey('auth-by-phone')));
     await tester.pumpAndSettle();
     await tester.enterText(
       find.descendant(
@@ -528,7 +546,7 @@ void main() {
         AppBackCoordinator.of(router).location,
         Routes.cartDeliveryAddressNew('household'),
       );
-      expect(find.text('Manzilni saqlash'), findsOneWidget);
+      expect(find.text('Shu joyni tanlash'), findsOneWidget);
       await tester.binding.handlePopRoute();
       await tester.pumpAndSettle();
       expect(find.byType(DeliveryAddressScreen), findsOneWidget);
@@ -595,12 +613,8 @@ void main() {
           expect(find.byType(DeliveryAddressScreen), findsOneWidget);
         } else {
           expect(find.byType(AddressFormScreen), findsOneWidget);
-          expect(
-            find.text('Manzilni saqlash'),
-            url.contains('/cart/address/select/')
-                ? findsOneWidget
-                : findsNothing,
-          );
+          expect(find.text('Shu joyni tanlash'), findsOneWidget);
+          expect(find.text('Manzilni saqlash'), findsNothing);
         }
         router.pop();
         await tester.pumpAndSettle();

@@ -15,7 +15,11 @@ class LangInterceptor extends Interceptor {
 
   @override
   void onRequest(RequestOptions options, RequestInterceptorHandler handler) {
-    if (options.method.toUpperCase() == 'GET') {
+    if (options.method.toUpperCase() == 'GET' &&
+        // `next` URL (getUrl) `lang` ni yo'lning o'zida olib yuradi —
+        // queryParameters bo'sh bo'lgani uchun ilgari `&lang=uz` ikkinchi
+        // marta qo'shilardi (kesh kaliti ham ikkiga bo'linardi).
+        !Uri.parse(options.path).queryParameters.containsKey('lang')) {
       options.queryParameters.putIfAbsent('lang', _apiLang);
     }
     handler.next(options);

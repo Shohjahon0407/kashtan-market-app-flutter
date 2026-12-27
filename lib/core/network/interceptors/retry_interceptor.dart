@@ -32,6 +32,10 @@ class RetryInterceptor extends Interceptor {
 
   static const String _attemptKey = 'retry.attempt';
 
+  /// `extra` kaliti: so'rov holatni o'zgartirmaydi, GET kabi qayta
+  /// yuborish xavfsiz ([ApiClient.post] `retrySafe`).
+  static const String retrySafeKey = 'retry.safe';
+
   @override
   Future<void> onError(
     DioException err,
@@ -69,7 +73,10 @@ class RetryInterceptor extends Interceptor {
     // A timeout may occur AFTER the server committed a mutation. Only safe
     // reads and explicitly idempotent requests may be replayed automatically.
     final request = err.requestOptions;
-    final safe = request.method == 'GET' || request.method == 'HEAD';
+    final safe =
+        request.method == 'GET' ||
+        request.method == 'HEAD' ||
+        request.extra[retrySafeKey] == true;
     final idempotent = request.headers.entries.any(
       (entry) =>
           entry.key.toLowerCase() == 'idempotency-key' &&

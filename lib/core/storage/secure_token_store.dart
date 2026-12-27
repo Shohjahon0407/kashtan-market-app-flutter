@@ -41,7 +41,15 @@ class SecureTokenStore implements TokenStore, GuestCartTokenStore {
   String? _accessCache;
   String? _refreshCache;
   String? _guestCartCache;
-  bool _warmed = false;
+  Future<void>? _warming;
+  Future<void> _writes = Future.value();
+
+  // A logout queued during a token write must win, even on slow keychains.
+  Future<void> _serialize(Future<void> Function() write) {
+    final operation = _writes.then((_) => write());
+    _writes = operation.catchError((Object _) {});
+    return operation;
+  }
 
   /// Xavfsiz ombor ba'zi qurilmalarda (keystore buzilgan, MIUI cheklovlari,
   /// birinchi ishga tushishdagi migratsiya) xato berishi mumkin.
@@ -50,8 +58,9 @@ class SecureTokenStore implements TokenStore, GuestCartTokenStore {
   /// hisoblanadi va foydalanuvchi qaytadan kiradi. Aks holda xato butun
   /// interceptor zanjiridan o'tib, "Internet aloqasi yo'q" kabi mutlaqo
   /// aloqasiz xabarga aylanardi.
-  Future<void> _warm() async {
-    if (_warmed) return;
+  Future<void> _warm() => _warming ??= _readStoredTokens();
+
+  Future<void> _readStoredTokens() async {
     try {
       _accessCache = await _storage.read(key: _kAccess);
       _refreshCache = await _storage.read(key: _kRefresh);
@@ -69,7 +78,6 @@ class SecureTokenStore implements TokenStore, GuestCartTokenStore {
         ),
       );
     }
-    _warmed = true;
   }
 
   @override
@@ -85,20 +93,27 @@ class SecureTokenStore implements TokenStore, GuestCartTokenStore {
   }
 
   @override
-  Future<void> save({required String access, required String refresh}) async {
-    _accessCache = access;
-    _refreshCache = refresh;
-    _warmed = true;
-    await _storage.write(key: _kAccess, value: access);
-    await _storage.write(key: _kRefresh, value: refresh);
-  }
+  Future<void> save({required String access, required String refresh}) =>
+      _serialize(() async {
+        await _warm();
+        try {
+          await _storage.write(key: _kAccess, value: access);
+          await _storage.write(key: _kRefresh, value: refresh);
+        } on Object {
+          await _clearTokens();
+          rethrow;
+        }
+        _accessCache = access;
+        _refreshCache = refresh;
+      });
 
   @override
-  Future<void> saveAccess(String access) async {
-    _accessCache = access;
-    _warmed = true;
+  Future<void> saveAccess(String access) => _serialize(() async {
+    await _warm();
+    if (_refreshCache == null) return;
     await _storage.write(key: _kAccess, value: access);
-  }
+    _accessCache = access;
+  });
 
   @override
   Future<String?> readGuestCartToken() async {
@@ -107,25 +122,37 @@ class SecureTokenStore implements TokenStore, GuestCartTokenStore {
   }
 
   @override
-  Future<void> saveGuestCartToken(String token) async {
-    _guestCartCache = token;
-    _warmed = true;
+  Future<void> saveGuestCartToken(String token) => _serialize(() async {
+    await _warm();
     await _storage.write(key: _kGuestCart, value: token);
-  }
+    _guestCartCache = token;
+  });
 
   @override
-  Future<void> clearGuestCartToken() async {
+  Future<void> clearGuestCartToken() => _serialize(() async {
+    await _warm();
     _guestCartCache = null;
     await _storage.delete(key: _kGuestCart);
-  }
+  });
 
   @override
-  Future<void> clear() async {
+  Future<void> clear() => _serialize(_clearTokens);
+
+  Future<void> _clearTokens() async {
+    await _warm();
     _accessCache = null;
     _refreshCache = null;
-    _warmed = true;
-    await _storage.delete(key: _kAccess);
-    await _storage.delete(key: _kRefresh);
+    await Future.wait([
+      for (final key in [_kAccess, _kRefresh]) _deleteToken(key),
+    ]);
+  }
+
+  Future<void> _deleteToken(String key) async {
+    try {
+      await _storage.delete(key: key);
+    } on Object {
+      await _storage.write(key: key, value: '');
+    }
   }
 }
 

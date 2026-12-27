@@ -13,15 +13,20 @@ import '../../../core/routing/routes.dart';
 import '../../../core/routing/store_navigation.dart';
 import '../../../core/store_scope/store_type.dart';
 import '../../../core/ui/formatters/uzs.dart';
+import '../../../core/ui/lifecycle/background_resume.dart';
 import '../../../core/ui/theme/app_buttons.dart';
 import '../../../core/ui/theme/app_colors.dart';
 import '../../../core/ui/theme/app_dimens.dart';
+import '../../../core/ui/theme/xozmak_theme.dart';
 import '../../../core/ui/widgets/marketplace_background.dart';
+import '../../../core/ui/widgets/ornament_loading.dart';
 import '../../../core/ui/widgets/smooth_press.dart';
 import '../../../generated/l10n/app_localizations.dart';
 import '../../auth/domain/auth_controller.dart';
 import '../../catalog/data/product_models.dart';
 import '../../catalog/domain/catalog_controller.dart';
+import '../../catalog/presentation/widgets/meat_product_image.dart';
+import '../../catalog/presentation/widgets/product_card.dart';
 import '../../catalog/presentation/widgets/product_image.dart';
 import '../../catalog/presentation/widgets/shashlik_catalog.dart';
 import '../../checkout/data/checkout_models.dart';
@@ -32,16 +37,19 @@ import '../../checkout/presentation/address_display.dart';
 import '../../checkout/presentation/delivery_address_navigation.dart';
 import '../../checkout/presentation/delivery_estimate_message.dart';
 import '../../checkout/presentation/widgets/delivery_minimum_progress.dart';
+import '../../checkout/presentation/widgets/free_delivery.dart';
 import '../../favorites/domain/favorites_controller.dart';
 import '../../home/data/home_models.dart';
 import '../../home/domain/home_controller.dart';
-import '../../store/presentation/widgets/store_switch_button.dart';
+import '../../home/presentation/home_palette.dart';
 import '../data/cart_models.dart';
 import '../domain/cart_controller.dart';
 import '../domain/cart_recommendations_provider.dart';
 import '../domain/main_cart_overview_provider.dart';
+import 'single_page_cart.dart';
 import 'widgets/cart_recommendations.dart';
 import 'widgets/empty_cart_view.dart';
+import 'widgets/meat_weight.dart';
 
 part 'widgets/shashlik_cart_flow.dart';
 
@@ -56,6 +64,12 @@ class MainCartScreen extends ConsumerWidget {
       l10n,
     );
     final overview = ref.watch(mainCartOverviewProvider);
+    final allEmpty = overview.isSettled && !overview.hasAnyItem;
+    final visibleStores = [
+      for (final store in stores)
+        if (overview.carts[store.type]?.value?.cart.items.isNotEmpty ?? true)
+          store,
+    ];
     return Scaffold(
       backgroundColor: MarketplaceSurface.canvas,
       appBar: AppBar(
@@ -69,7 +83,6 @@ class MainCartScreen extends ConsumerWidget {
       ),
       body: RefreshIndicator(
         onRefresh: () async {
-          ref.invalidate(cartRecommendationsProvider(null));
           await Future.wait([
             ref.read(homeControllerProvider.notifier).refresh(),
             for (final type in StoreType.values)
@@ -85,23 +98,52 @@ class MainCartScreen extends ConsumerWidget {
               physics: const AlwaysScrollableScrollPhysics(),
               padding: const EdgeInsets.fromLTRB(16, 8, 16, 28),
               children: [
-                Text(
-                  l10n.cartMainSubtitle,
-                  style: Theme.of(context).textTheme.bodySmall,
-                ),
-                const SizedBox(height: 16),
-                for (var index = 0; index < stores.length; index++) ...[
-                  _StoreCartOverview(
-                    key: ValueKey(
-                      'main-cart-section-${stores[index].type.wire}',
+                // Hamma savat bo'sh: beshta "savat bo'sh" kartasi o'rniga
+                // bitta aniq bo'sh holat. Aks holda faqat mahsulotli
+                // do'konlar ko'rsatiladi.
+                if (allEmpty)
+                  EmptyCartView(
+                    onBrowse: () {
+                      AppBackCoordinator.of(GoRouter.of(context)).clear();
+                      context.go(Routes.home);
+                    },
+                  )
+                else ...[
+                  Container(
+                    padding: const EdgeInsets.all(14),
+                    decoration: BoxDecoration(
+                      color: HomePalette.sage,
+                      borderRadius: BorderRadius.circular(16),
                     ),
-                    store: stores[index],
+                    child: Row(
+                      children: [
+                        const Icon(
+                          Icons.local_shipping_outlined,
+                          color: HomePalette.deepGreen,
+                        ),
+                        const SizedBox(width: 12),
+                        Expanded(
+                          child: Text(
+                            l10n.cartMainSubtitle,
+                            style: Theme.of(context).textTheme.bodyMedium
+                                ?.copyWith(
+                                  color: HomePalette.deepGreen,
+                                  fontWeight: FontWeight.w600,
+                                ),
+                          ),
+                        ),
+                      ],
+                    ),
                   ),
-                  const SizedBox(height: 12),
+                  const SizedBox(height: 16),
+                  for (final store in visibleStores) ...[
+                    _StoreCartOverview(
+                      key: ValueKey('main-cart-section-${store.type.wire}'),
+                      store: store,
+                    ),
+                    const SizedBox(height: 12),
+                  ],
                 ],
-                if (overview.isSettled && !overview.hasAnyItem)
-                  const EmptyCartView(),
-                const CartRecommendations(),
               ],
             ),
           ),
@@ -122,9 +164,10 @@ class _StoreCartOverview extends ConsumerWidget {
     final l10n = AppLocalizations.of(context);
     return Material(
       color: Colors.white,
-      elevation: MarketplaceSurface.elevation,
+      elevation: 2,
       shadowColor: MarketplaceSurface.shadow,
-      shape: MarketplaceSurface.cardShape(),
+      surfaceTintColor: Colors.transparent,
+      shape: HomePalette.cardShape,
       clipBehavior: Clip.antiAlias,
       child: InkWell(
         key: ValueKey('open-store-cart-${store.type.wire}'),
@@ -133,13 +176,24 @@ class _StoreCartOverview extends ConsumerWidget {
           padding: const EdgeInsets.all(16),
           child: Row(
             children: [
-              Container(
-                padding: const EdgeInsets.all(12),
-                decoration: BoxDecoration(
-                  color: AppColors.lightSunken,
-                  borderRadius: BorderRadius.circular(14),
+              // Bosh sahifadagidek do'kon rasmi (avval hamma do'konda bir xil
+              // umumiy ikonka edi).
+              ClipRRect(
+                borderRadius: BorderRadius.circular(14),
+                child: Image.asset(
+                  'assets/stores/${store.type.wire}.webp',
+                  width: 52,
+                  height: 52,
+                  fit: BoxFit.cover,
+                  cacheWidth: (52 * MediaQuery.devicePixelRatioOf(context))
+                      .round(),
+                  errorBuilder: (_, _, _) => Container(
+                    width: 52,
+                    height: 52,
+                    color: AppColors.lightSunken,
+                    child: const Icon(Icons.storefront_outlined),
+                  ),
                 ),
-                child: const Icon(Icons.storefront_outlined),
               ),
               const SizedBox(width: 12),
               Expanded(
@@ -157,6 +211,10 @@ class _StoreCartOverview extends ConsumerWidget {
                       Text(
                         data.items.isEmpty
                             ? l10n.cartEmptyStore
+                            : store.type == StoreType.meat
+                            ? meatCartSummary(l10n, data)
+                            : store.type == StoreType.shashlik
+                            ? shashlikCartSummary(l10n, data)
                             : l10n.cartItemsCount(data.totalQuantity),
                         style: Theme.of(context).textTheme.bodySmall,
                       )
@@ -168,13 +226,33 @@ class _StoreCartOverview extends ConsumerWidget {
                         child: Text(l10n.commonRetry),
                       )
                     else
-                      const LinearProgressIndicator(minHeight: 2),
-                    if (data?.items.isNotEmpty == true) ...[
+                      const OrnamentLoading(compact: true),
+                    if (data != null && data.items.isNotEmpty) ...[
+                      const SizedBox(height: 6),
+                      Wrap(
+                        spacing: 4,
+                        runSpacing: 4,
+                        children: [
+                          for (final line in data.items.take(3))
+                            ClipRRect(
+                              borderRadius: BorderRadius.circular(8),
+                              child: SizedBox.square(
+                                dimension: 36,
+                                child: ProductImageView(
+                                  imageUrl: line.product.imageUrl,
+                                  memCacheWidth: 108,
+                                  iconSize: 18,
+                                ),
+                              ),
+                            ),
+                        ],
+                      ),
                       const SizedBox(height: 4),
                       Text(
-                        Uzs.format(data!.subtotal),
-                        style: TextStyle(
-                          color: Theme.of(context).colorScheme.primary,
+                        Uzs.formatWithFraction(data.subtotal),
+                        style: const TextStyle(
+                          color: HomePalette.deepGreen,
+                          fontSize: 17,
                           fontWeight: FontWeight.w800,
                         ),
                       ),
@@ -192,19 +270,125 @@ class _StoreCartOverview extends ConsumerWidget {
   }
 }
 
+class CartScreen extends StatelessWidget {
+  const CartScreen({required this.storeType, this.initialFocus, super.key});
+  final StoreType storeType;
+  final String? initialFocus;
+  @override
+  Widget build(BuildContext context) {
+    final meat = storeType == StoreType.meat;
+    if (!meat && storeType != StoreType.shashlik) {
+      return _PreparedCart(storeType: storeType, initialFocus: initialFocus);
+    }
+    final l = AppLocalizations.of(context);
+    return SinglePageCart(
+      storeType: storeType,
+      initialFocus: initialFocus,
+      heading: l.navProducts,
+      countLabel: (cart) =>
+          meat ? meatCartSummary(l, cart) : shashlikCartSummary(l, cart),
+      lineBuilder: (item, enabled) => AbsorbPointer(
+        absorbing: !enabled,
+        child: _CartItemRow(item: item, storeType: storeType),
+      ),
+      itemsFooter: meat ? (cart) => MeatWeightMeter(cart: cart) : null,
+      suggestionsBuilder: meat
+          ? null
+          : (cart) => _CharcoalSuggestion(cart: cart),
+    );
+  }
+}
+
+class _CharcoalSuggestion extends ConsumerWidget {
+  const _CharcoalSuggestion({required this.cart});
+  final CartData cart;
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    if (!cart.items.any((i) => i.isOrderable && isShashlikKebab(i.product)) ||
+        cart.items.any((i) => isShashlikCharcoal(i.product))) {
+      return const SizedBox.shrink();
+    }
+    final products = ref.watch(
+      catalogControllerProvider(
+        StoreType.shashlik,
+      ).select((s) => s.value?.items),
+    );
+    if (products == null) return const SizedBox.shrink();
+    final available = ShashlikCatalogGroups.fromProducts(
+      products,
+    ).charcoal.where(canOrderShashlik).toList();
+    if (available.isEmpty) return const SizedBox.shrink();
+    final l = AppLocalizations.of(context);
+    final colors = Theme.of(context).colorScheme;
+    return Container(
+      key: const ValueKey('shashlik-coal-offer'),
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+      margin: const EdgeInsets.only(bottom: 10),
+      decoration: BoxDecoration(
+        color: colors.primaryContainer,
+        borderRadius: BorderRadius.circular(18),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Icon(Icons.local_fire_department_rounded, color: colors.primary),
+              const SizedBox(width: 6),
+              Expanded(
+                child: Text(
+                  l.shashlikCharcoalNudgeTitle,
+                  style: const TextStyle(
+                    fontSize: 16,
+                    fontWeight: FontWeight.w800,
+                  ),
+                ),
+              ),
+            ],
+          ),
+          SingleChildScrollView(
+            scrollDirection: Axis.horizontal,
+            child: Row(
+              children: [
+                for (final p in available)
+                  Padding(
+                    padding: const EdgeInsets.only(right: 8),
+                    child: TextButton.icon(
+                      key: ValueKey('shashlik-coal-${p.id}'),
+                      onPressed: () => chooseShashlik(context, p),
+                      style: TextButton.styleFrom(
+                        backgroundColor: Colors.white,
+                        minimumSize: const Size(48, 44),
+                      ),
+                      icon: const Icon(Icons.add_rounded),
+                      label: Text(
+                        '${p.name} · ${Uzs.formatWithFraction(p.price)} / ${shashlikUnitLabel(l, shashlikUnit(p))}',
+                      ),
+                    ),
+                  ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
 /// Store-local preparation: fulfillment, address, products and recommendations.
 /// Only a ready, confirmed cart may continue to the final checkout.
-class CartScreen extends ConsumerStatefulWidget {
-  const CartScreen({required this.storeType, this.initialFocus, super.key});
+class _PreparedCart extends ConsumerStatefulWidget {
+  const _PreparedCart({required this.storeType, this.initialFocus});
   final StoreType storeType;
   final String? initialFocus;
 
   @override
-  ConsumerState<CartScreen> createState() => _CartScreenState();
+  ConsumerState<_PreparedCart> createState() => _PreparedCartState();
 }
 
-class _CartScreenState extends ConsumerState<CartScreen>
+class _PreparedCartState extends ConsumerState<_PreparedCart>
     with WidgetsBindingObserver {
+  final _backgroundResume = BackgroundResume();
   final _scroll = ScrollController();
   final _productsKey = GlobalKey();
   final _recommendationsKey = GlobalKey();
@@ -238,7 +422,8 @@ class _CartScreenState extends ConsumerState<CartScreen>
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
-    if (state == AppLifecycleState.resumed &&
+    // Tizim oynalaridan (ruxsat, GPS) keyin emas — faqat fondan qaytganda.
+    if (_backgroundResume.shouldRefresh(state) &&
         mounted &&
         ModalRoute.of(context)?.isCurrent == true) {
       unawaited(_refresh());
@@ -335,17 +520,23 @@ class _CartScreenState extends ConsumerState<CartScreen>
   }
 
   @override
-  Widget build(BuildContext context) => _ShashlikCartFlow(
-    storeType: widget.storeType,
-    scroll: _scroll,
-    productsKey: _productsKey,
-    recommendationsKey: _recommendationsKey,
-    working: _working,
-    onRefresh: _refresh,
-    onContinue: _continue,
-    onFocus: _focus,
-    initialFocus: widget.initialFocus,
-  );
+  Widget build(BuildContext context) {
+    final flow = _ShashlikCartFlow(
+      storeType: widget.storeType,
+      scroll: _scroll,
+      productsKey: _productsKey,
+      recommendationsKey: _recommendationsKey,
+      working: _working,
+      onRefresh: _refresh,
+      onContinue: _continue,
+      onFocus: _focus,
+      initialFocus: widget.initialFocus,
+    );
+    return widget.storeType == StoreType.household &&
+            !XozmakTheme.active(context)
+        ? XozmakTheme.wrap(context, flow)
+        : flow;
+  }
 }
 
 class _CartCard extends StatelessWidget {
@@ -356,9 +547,11 @@ class _CartCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Material(
     color: Theme.of(context).colorScheme.surface,
-    elevation: MarketplaceSurface.elevation,
+    elevation: XozmakTheme.active(context) ? 0 : MarketplaceSurface.elevation,
     shadowColor: MarketplaceSurface.shadow,
-    shape: MarketplaceSurface.cardShape(),
+    shape: XozmakTheme.active(context)
+        ? RoundedRectangleBorder(borderRadius: BorderRadius.circular(21))
+        : MarketplaceSurface.cardShape(),
     clipBehavior: Clip.antiAlias,
     child: child,
   );
@@ -405,11 +598,16 @@ class _CartItemRow extends ConsumerWidget {
     // Qator o'z [item]'ini ota'dan oladi — butun savatni kuzatish har bir
     // o'zgarishda HAMMA qatorlarni qayta qurardi.
     final controller = ref.read(cartControllerProvider(storeType).notifier);
-    final quantityText = storeType == StoreType.shashlik
-        ? _shashlikCartQuantityLabel(l10n, item.product, item.quantity)
-        : storeType == StoreType.meat
-        ? '${item.quantity} ${item.variant?.unit ?? item.product.unit}'
+    final meat = storeType == StoreType.meat;
+    final unit = meat
+        ? MeatUnit.of(
+            item.product,
+            item.variant,
+          ).label(l10n, item.product, item.variant)
+        : storeType == StoreType.shashlik
+        ? shashlikUnitLabel(l10n, shashlikUnit(item.product, item.variant))
         : null;
+    final quantityText = unit == null ? null : '${item.quantity} $unit'.trim();
     final needsAddonNames = item.selectedAddons.any(
       (addon) => addon.name.isEmpty,
     );
@@ -442,8 +640,34 @@ class _CartItemRow extends ConsumerWidget {
     );
     final original = item.originalSubtotal;
     void open() => openStoreProduct(context, storeType, item.product.id);
+    // Faqat "+" holati kuzatiladi (999 / ombor qoldig'i / go'sht og'irligi):
+    // boshqa qator o'zgarsa ham shu qator faqat chegara o'zgarganda quriladi.
+    final canIncrease = ref.watch(
+      cartControllerProvider(storeType).select((async) {
+        final cart = async.value?.cart;
+        if (cart == null) return true;
+        final line =
+            cart.items
+                .where(
+                  (i) => i.configurationIdentity == item.configurationIdentity,
+                )
+                .firstOrNull ??
+            item;
+        return cart.canIncrease(
+          line.product,
+          variant: line.variant,
+          line: line,
+        );
+      }),
+    );
+    final stockLeft = item.product.stockLeft;
+    // Qoldiqdan oshib qolgan qator o'chirilmaydi — mijoz miqdorni
+    // kamaytirib to'g'rilay oladi ("+" esa o'chiq).
+    final reducible =
+        item.unavailableReasonCode == 'stock_unavailable' &&
+        (stockLeft ?? 0) > 0;
 
-    final stepper = !item.isOrderable
+    final stepper = !item.isOrderable && !reducible
         ? TextButton.icon(
             key: ValueKey('remove-unavailable-${item.id}'),
             onPressed: () => controller.remove(item),
@@ -454,7 +678,9 @@ class _CartItemRow extends ConsumerWidget {
             quantity: item.quantity,
             quantityText: quantityText,
             onDecrement: () => controller.decrement(item),
-            onIncrement: () => controller.increment(item),
+            onIncrement: canIncrease && item.isOrderable
+                ? () => controller.increment(item)
+                : null,
             semanticLabel: quantityText ?? l10n.cartItemsCount(item.quantity),
             onEdit: storeType == StoreType.shashlik
                 ? () => showShashlikCartQuantityEditor(context, item)
@@ -467,142 +693,236 @@ class _CartItemRow extends ConsumerWidget {
                 : null,
           );
 
-    return Padding(
-      key: ValueKey('cart-item-${item.id}'),
-      padding: const EdgeInsets.fromLTRB(16, 14, 8, 14),
-      child: Row(
+    final household = storeType == StoreType.household;
+    final photo = InkWell(
+      onTap: open,
+      borderRadius: BorderRadius.circular(14),
+      child: ClipRRect(
+        borderRadius: BorderRadius.circular(14),
+        child: SizedBox(
+          width: household ? 96 : 88,
+          height: household ? 96 : 104,
+          child: meat
+              ? MeatProductImage(product: item.product)
+              : ProductImageView(
+                  imageUrl: item.product.imageUrl,
+                  memCacheWidth: 300,
+                  fit: household ? BoxFit.contain : BoxFit.cover,
+                ),
+        ),
+      ),
+    );
+    final action = IconButton(
+      key: ValueKey('cart-item-favorite-${item.id}'),
+      tooltip: storeType == StoreType.shashlik || storeType == StoreType.meat
+          ? l10n.commonDelete
+          : l10n.favoritesTitle,
+      visualDensity: household ? VisualDensity.standard : VisualDensity.compact,
+      style: household
+          ? IconButton.styleFrom(
+              backgroundColor: XozmakTheme.canvas,
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(13),
+              ),
+            )
+          : null,
+      onPressed: storeType == StoreType.shashlik || storeType == StoreType.meat
+          ? () => controller.remove(item)
+          : favoriteBusy
+          ? null
+          : () async {
+              if (!await requireAuthentication(context, ref)) {
+                return;
+              }
+              if (!context.mounted) return;
+              await ref
+                  .read(favoritesControllerProvider.notifier)
+                  .toggle(item.product);
+            },
+      icon: Icon(
+        storeType == StoreType.shashlik || storeType == StoreType.meat
+            ? Icons.delete_outline
+            : isFavorite
+            ? Icons.favorite
+            : Icons.favorite_border,
+        color: isFavorite
+            ? theme.colorScheme.error
+            : theme.colorScheme.onSurfaceVariant,
+      ),
+    );
+    final name = Text(
+      item.product.name,
+      maxLines: 3,
+      overflow: TextOverflow.ellipsis,
+      style: theme.textTheme.bodyLarge?.copyWith(
+        fontWeight: household ? FontWeight.w500 : FontWeight.w600,
+      ),
+    );
+    final description = InkWell(
+      onTap: open,
+      child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          InkWell(
-            onTap: open,
-            borderRadius: BorderRadius.circular(14),
-            child: ClipRRect(
-              borderRadius: BorderRadius.circular(14),
-              child: SizedBox(
-                width: 88,
-                height: 104,
-                child: ProductImageView(imageUrl: item.product.imageUrl),
+          if (!household) ...[name, const SizedBox(height: 4)],
+          // The server line total includes quantity, variants and extras.
+          Text(
+            item.subtotal.isEmpty ? '—' : Uzs.formatWithFraction(item.subtotal),
+            key: ValueKey('cart-item-price-${item.id}'),
+            style:
+                (household
+                        ? theme.textTheme.titleLarge
+                        : theme.textTheme.titleMedium)
+                    ?.copyWith(
+                      fontWeight: FontWeight.w900,
+                      color: household
+                          ? (original == null
+                                ? AppColors.lightTextPrimary
+                                : XozmakTheme.ink)
+                          : theme.colorScheme.primary,
+                    ),
+          ),
+          if (original != null)
+            Text(
+              Uzs.formatWithFraction(original),
+              style: theme.textTheme.bodySmall?.copyWith(
+                decoration: TextDecoration.lineThrough,
+                color: theme.colorScheme.onSurfaceVariant,
               ),
             ),
-          ),
-          const SizedBox(width: 12),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Row(
+          if (household) ...[const SizedBox(height: 6), name],
+        ],
+      ),
+    );
+    return Padding(
+      key: ValueKey('cart-item-${item.id}'),
+      padding: EdgeInsets.fromLTRB(
+        unit != null
+            ? 0
+            : household
+            ? 12
+            : 16,
+        14,
+        unit != null
+            ? 0
+            : household
+            ? 12
+            : 8,
+        14,
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              photo,
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Expanded(
-                      child: InkWell(
-                        onTap: open,
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              // Server qator jami: variant, qo'shimchalar va
-                              // soni bilan (katalog narxidan farqli).
-                              item.subtotal.isEmpty
-                                  ? '—'
-                                  : Uzs.formatWithFraction(item.subtotal),
-                              key: ValueKey('cart-item-price-${item.id}'),
-                              style: theme.textTheme.titleMedium?.copyWith(
-                                fontWeight: FontWeight.w900,
-                                color: AppColors.primary,
-                              ),
-                            ),
-                            if (original != null)
-                              Text(
-                                Uzs.format(original),
-                                style: theme.textTheme.bodySmall?.copyWith(
-                                  decoration: TextDecoration.lineThrough,
-                                  color: theme.colorScheme.onSurfaceVariant,
-                                ),
-                              ),
-                            const SizedBox(height: 4),
-                            Text(
-                              item.product.name,
-                              maxLines: 3,
-                              overflow: TextOverflow.ellipsis,
-                              style: theme.textTheme.bodyLarge?.copyWith(
-                                fontWeight: FontWeight.w600,
-                              ),
-                            ),
+                    if (household)
+                      description
+                    else
+                      Row(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Expanded(child: description),
+                          action,
+                        ],
+                      ),
+                    if (!item.isOrderable)
+                      Text(
+                        ValidationFailure('', {
+                          'reason_code': [
+                            item.unavailableReasonCode ?? 'product_unavailable',
                           ],
+                          // "Omborda faqat N ta qoldi" — server xatosi bilan bir xil.
+                          if (stockLeft != null)
+                            'available_quantity': ['$stockLeft'],
+                        }).localize(l10n),
+                        style: TextStyle(color: theme.colorScheme.error),
+                      ),
+                    if (configuration.isNotEmpty) ...[
+                      const SizedBox(height: 4),
+                      Text(
+                        configuration,
+                        maxLines: 3,
+                        overflow: TextOverflow.ellipsis,
+                        style: theme.textTheme.bodySmall?.copyWith(
+                          color: theme.colorScheme.onSurfaceVariant,
                         ),
                       ),
-                    ),
-                    IconButton(
-                      key: ValueKey('cart-item-favorite-${item.id}'),
-                      tooltip:
-                          storeType == StoreType.shashlik ||
-                              storeType == StoreType.meat
-                          ? l10n.commonDelete
-                          : l10n.favoritesTitle,
-                      visualDensity: VisualDensity.compact,
-                      onPressed:
-                          storeType == StoreType.shashlik ||
-                              storeType == StoreType.meat
-                          ? () => controller.remove(item)
-                          : favoriteBusy
-                          ? null
-                          : () async {
-                              if (!await requireAuthentication(context, ref)) {
-                                return;
-                              }
-                              if (!context.mounted) return;
-                              await ref
-                                  .read(favoritesControllerProvider.notifier)
-                                  .toggle(item.product);
-                            },
-                      icon: Icon(
-                        storeType == StoreType.shashlik ||
-                                storeType == StoreType.meat
-                            ? Icons.delete_outline
-                            : isFavorite
-                            ? Icons.favorite
-                            : Icons.favorite_border,
-                        color: isFavorite
-                            ? theme.colorScheme.error
-                            : theme.colorScheme.onSurfaceVariant,
+                    ],
+                    if ((unit != null || item.quantity > 1) &&
+                        item.subtotal.isNotEmpty) ...[
+                      const SizedBox(height: 4),
+                      Text(
+                        unit != null && unit.isNotEmpty
+                            ? '${Uzs.formatWithFraction(item.unitPrice)} / $unit'
+                            : l10n.cartPerUnit(
+                                Uzs.formatWithFraction(item.unitPrice),
+                              ),
+                        style: theme.textTheme.bodySmall?.copyWith(
+                          color: theme.colorScheme.onSurfaceVariant,
+                        ),
                       ),
-                    ),
+                    ],
+                    // Xozmak: kam qolganda mijoz jami nechta olishi mumkinligi.
+                    if (ProductStockLeftLine.isLowStock(stockLeft)) ...[
+                      const SizedBox(height: 4),
+                      Text(
+                        l10n.productStockLeft(stockLeft!),
+                        key: ValueKey('cart-item-stock-${item.id}'),
+                        style: theme.textTheme.bodySmall?.copyWith(
+                          color: theme.colorScheme.onSurfaceVariant,
+                        ),
+                      ),
+                    ],
+
+                    if (!household && unit == null) ...[
+                      const SizedBox(height: 10),
+                      Align(alignment: Alignment.centerLeft, child: stepper),
+                    ],
                   ],
                 ),
-                if (!item.isOrderable)
-                  Text(
-                    ValidationFailure('', {
-                      'reason_code': [
-                        item.unavailableReasonCode ?? 'product_unavailable',
-                      ],
-                    }).localize(l10n),
-                    style: TextStyle(color: theme.colorScheme.error),
-                  ),
-                if (configuration.isNotEmpty) ...[
-                  const SizedBox(height: 4),
-                  Text(
-                    configuration,
-                    maxLines: 3,
-                    overflow: TextOverflow.ellipsis,
-                    style: theme.textTheme.bodySmall?.copyWith(
-                      color: theme.colorScheme.onSurfaceVariant,
-                    ),
-                  ),
-                ],
-                if (item.quantity > 1 && item.subtotal.isNotEmpty) ...[
-                  const SizedBox(height: 4),
-                  Text(
-                    l10n.cartPerUnit(Uzs.format(item.unitPrice)),
-                    style: theme.textTheme.bodySmall?.copyWith(
-                      color: theme.colorScheme.onSurfaceVariant,
-                    ),
-                  ),
-                ],
-                const SizedBox(height: 10),
-                Align(alignment: Alignment.centerLeft, child: stepper),
+              ),
+            ],
+          ),
+          if (unit != null)
+            Align(alignment: Alignment.centerRight, child: stepper),
+          if (household) ...[
+            const SizedBox(height: 12),
+            Wrap(
+              alignment: WrapAlignment.spaceBetween,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              runSpacing: 8,
+              children: [
+                Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    if (item.isOrderable || reducible) ...[
+                      IconButton(
+                        key: ValueKey('cart-item-delete-${item.id}'),
+                        tooltip: l10n.commonDelete,
+                        onPressed: () => controller.remove(item),
+                        style: IconButton.styleFrom(
+                          backgroundColor: XozmakTheme.canvas,
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(13),
+                          ),
+                        ),
+                        icon: const Icon(Icons.delete_outline_rounded),
+                      ),
+                      const SizedBox(width: 8),
+                    ],
+                    action,
+                  ],
+                ),
+                stepper,
               ],
             ),
-          ),
+          ],
         ],
       ),
     );
@@ -622,7 +942,9 @@ class CartQuantityStepper extends StatelessWidget {
 
   final int quantity;
   final VoidCallback onDecrement;
-  final VoidCallback onIncrement;
+
+  /// `null` — chegarada (999 / ombor qoldig'i / go'sht og'irligi) "+" o'chiq.
+  final VoidCallback? onIncrement;
   final String semanticLabel;
   final String? quantityText;
   final VoidCallback? onEdit;
@@ -634,7 +956,11 @@ class CartQuantityStepper extends StatelessWidget {
       child: Container(
         decoration: BoxDecoration(
           color: Theme.of(context).colorScheme.surface,
-          border: Border.all(color: AppColors.primary),
+          border: Border.all(
+            color: XozmakTheme.active(context)
+                ? XozmakTheme.soft
+                : Theme.of(context).colorScheme.primary,
+          ),
           borderRadius: BorderRadius.circular(8),
         ),
         child: Row(
@@ -681,19 +1007,6 @@ class CartQuantityStepper extends StatelessWidget {
   }
 }
 
-String _shashlikCartQuantityLabel(
-  AppLocalizations l10n,
-  ProductSummary product,
-  int quantity,
-) {
-  final unit = product.unitCode.trim().toLowerCase();
-  final normalizedName = product.name.toLowerCase();
-  final isKilogram = unit == 'kg' || normalizedName.contains('kilo');
-  return isKilogram
-      ? l10n.shashlikKilogramQuantity(quantity)
-      : l10n.shashlikPieceQuantity(quantity);
-}
-
 class _StepperButton extends StatelessWidget {
   const _StepperButton({required this.icon, required this.onPressed});
 
@@ -704,7 +1017,7 @@ class _StepperButton extends StatelessWidget {
   Widget build(BuildContext context) => SmoothPress(
     enabled: onPressed != null,
     child: IconButton(
-      color: AppColors.primary,
+      color: XozmakTheme.accent(context),
       visualDensity: VisualDensity.standard,
       constraints: const BoxConstraints.tightFor(width: 48, height: 48),
       padding: EdgeInsets.zero,
@@ -884,7 +1197,8 @@ List<_CartStore> _orderedStores(HomeData? home, AppLocalizations l10n) {
     result.add(
       _CartStore(
         type,
-        item.label.trim().isEmpty
+        // Restoran bosh sahifada "Ofiyat restorani" — savatda ham shunday.
+        type == StoreType.restaurant || item.label.trim().isEmpty
             ? _fallbackStoreLabel(l10n, type)
             : item.label.trim(),
       ),
@@ -902,7 +1216,7 @@ String _fallbackStoreLabel(AppLocalizations l10n, StoreType type) =>
     switch (type) {
       StoreType.grocery => l10n.storeGrocery,
       StoreType.household => l10n.storeHousehold,
-      StoreType.restaurant => l10n.storeRestaurant,
+      StoreType.restaurant => l10n.homeOfiyatTitle,
       StoreType.shashlik => l10n.storeShashlik,
       StoreType.meat => l10n.storeMeat,
     };

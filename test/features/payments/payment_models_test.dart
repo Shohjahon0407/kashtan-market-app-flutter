@@ -1,4 +1,5 @@
 import 'package:beshkashtan_customer/core/network/api_failure.dart';
+import 'package:beshkashtan_customer/core/store_scope/store_type.dart';
 import 'package:beshkashtan_customer/features/checkout/data/checkout_models.dart';
 import 'package:beshkashtan_customer/features/payments/data/payment_models.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -24,6 +25,38 @@ void main() {
     });
     expect(value.productionReady, isTrue);
     expect(value.stores, {'household': true, 'restaurant': false});
+    expect(value.allowsPayme(StoreType.household, allowSandbox: false), isTrue);
+    expect(
+      value.allowsPayme(StoreType.restaurant, allowSandbox: false),
+      isFalse,
+    );
+  });
+  test('explicit readiness is strict and scoped to each store', () {
+    for (final ready in [
+      null,
+      <Object?>[],
+      {'restaurant': 'true'},
+      {'restaurant': true},
+    ]) {
+      final value = PaymentCapabilities.fromJson({
+        'payme': {'household': true, 'restaurant': true, 'meat': false},
+        'payme_production_ready': true,
+        'payme_production_ready_by_store': ready,
+      });
+      expect(
+        value.allowsPayme(StoreType.household, allowSandbox: false),
+        isFalse,
+      );
+      expect(
+        value.allowsPayme(StoreType.restaurant, allowSandbox: false),
+        ready is Map && ready['restaurant'] == true,
+      );
+      expect(
+        value.allowsPayme(StoreType.restaurant, allowSandbox: true),
+        isTrue,
+      );
+      expect(value.allowsPayme(StoreType.meat, allowSandbox: true), isFalse);
+    }
   });
   group('PaymentMethod.wireFor', () {
     test('payme har ikkala fulfillment uchun ham payme yuboradi', () {

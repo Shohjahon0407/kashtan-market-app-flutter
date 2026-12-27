@@ -84,7 +84,7 @@ abstract final class CheckoutRules {
         FulfillmentType.delivery =>
           (cart?.meetsDeliveryMinimumIncluding(
                     !isEstimating && estimate?.available == true
-                        ? estimate?.deliveryPrice
+                        ? estimate?.minimumFee
                         : null,
                   ) ??
                   true) &&

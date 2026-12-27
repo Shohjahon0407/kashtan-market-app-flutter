@@ -107,13 +107,13 @@ void main() {
     // faqat kirish qatori (soni + jami).
     expect(find.byKey(const ValueKey('order-summary-entry')), findsOneWidget);
     expect(find.text('Buyurtma tafsilotlari'), findsOneWidget);
-    expect(find.text("2 ta mahsulot · 17\u00A0000 so'm"), findsOneWidget);
+    expect(find.text('1 ta mahsulot · 17\u00A0000 so‘m'), findsOneWidget);
     expect(find.text('Olma × 2'), findsNothing);
     expect(find.textContaining('BK-SECRET'), findsNothing);
     expect(find.text('1234'), findsNothing);
     expect(find.text('Qabul qildim'), findsNothing);
     expect(find.text('Buyurtma tarixi'), findsNothing);
-    expect(find.text("To'lov"), findsNothing);
+    expect(find.text('To‘lov'), findsNothing);
   });
 
   for (final hasMap in [false, true]) {
@@ -167,8 +167,8 @@ void main() {
     );
     final ru = await AppLocalizations.delegate.load(const Locale('ru'));
 
-    expect(uz.orderStatusDelivering, "Kuryer yo'lda");
-    expect(cyrl.orderStatusDelivering, 'Курер йўлда');
+    expect(uz.orderStatusDelivering, 'Kuryer yo‘lda');
+    expect(cyrl.orderStatusDelivering, 'Курьер йўлда');
     expect(ru.orderStatusDelivering, 'Курьер в пути');
     expect(uz.orderStatusAwaiting, 'Tasdiqlanishi kutilmoqda');
     expect(uz.orderStatusPreparing, 'Tayyorlanmoqda');

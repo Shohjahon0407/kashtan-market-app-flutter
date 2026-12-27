@@ -1,5 +1,31 @@
+import 'dart:math' as math;
+
 import '../../../core/network/json_read.dart';
 import '../../catalog/data/product_models.dart';
+
+/// Bitta savat qatoridagi eng katta miqdor (server `max_value=999`).
+const maxCartLineQuantity = 999;
+
+// Server (`apps/cart/limits.py`) bilan bir xil: shu birliklar grammda,
+// qolgan hamma birlik kilogramm deb hisoblanadi.
+const _gramUnitCodes = {'gr', 'g', 'gramm', 'gram', 'г', 'гр'};
+
+/// Qator og'irligi grammda — chegarani kasr xatosisiz taqqoslash uchun.
+int cartLineWeightGrams(String unitCode, int quantity) =>
+    _gramUnitCodes.contains(unitCode.trim().toLowerCase())
+    ? quantity
+    : quantity * 1000;
+
+/// Qator og'irligi kg da: `gr` birligi 1000 ga bo'linadi, qolgani kg.
+double cartLineWeightKg(String unitCode, int quantity) =>
+    cartLineWeightGrams(unitCode, quantity) / 1000;
+
+/// Qator birligi: variant tanlangan bo'lsa uning birligi, aks holda
+/// mahsulotniki (server `unit_symbol` qoidasi).
+String cartLineUnitCode(ProductSummary product, ProductVariant? variant) {
+  final variantUnit = variant?.unitCode.trim() ?? '';
+  return variantUnit.isNotEmpty ? variantUnit : product.unitCode;
+}
 
 class SelectedAddon {
   const SelectedAddon({required this.id, this.name = '', this.price = '0'});
@@ -130,6 +156,8 @@ class CartData {
     required this.subtotal,
     this.minimumDeliveryOrderAmount,
     this.revision,
+    this.maxWeightKg,
+    this.totalWeightKg = 0,
   });
 
   factory CartData.fromJson(Map<String, dynamic> json) => CartData(
@@ -145,16 +173,21 @@ class CartData {
     minimumDeliveryOrderAmount: JsonRead.nullableString(
       json['minimum_delivery_order_amount'],
     ),
+    maxWeightKg: _positiveKg(json['max_weight_kg']),
+    totalWeightKg: _positiveKg(json['total_weight_kg']) ?? 0,
   );
 
-  factory CartData.empty(String storeTypeWire) => CartData(
-    id: '',
-    storeTypeWire: storeTypeWire,
-    items: const [],
-    totalItems: 0,
-    totalQuantity: 0,
-    subtotal: '0',
-  );
+  /// [maxWeightKg] — tozalangan savat ham do'kon chegarasini yo'qotmasin.
+  factory CartData.empty(String storeTypeWire, {double? maxWeightKg}) =>
+      CartData(
+        id: '',
+        storeTypeWire: storeTypeWire,
+        items: const [],
+        totalItems: 0,
+        totalQuantity: 0,
+        subtotal: '0',
+        maxWeightKg: maxWeightKg,
+      );
 
   final String id;
   final String storeTypeWire;
@@ -167,6 +200,14 @@ class CartData {
 
   /// Null for older servers: do not invent a store-specific policy.
   final String? minimumDeliveryOrderAmount;
+
+  /// Bir buyurtmadagi og'irlik chegarasi (go'sht do'koni: 10 kg);
+  /// `null` — cheklov yo'q.
+  final double? maxWeightKg;
+
+  /// Oxirgi GET bo'yicha server hisoblagan jami og'irlik. Optimistik
+  /// o'zgarishlar ham ko'rinsin deb chegaralar [items] dan hisoblanadi.
+  final double totalWeightKg;
 
   /// Chegirmagacha mahsulotlar jami (Uzum'dagi "N tovar" qatori).
   String get originalSubtotal => _formatMoneyMinor(
@@ -209,6 +250,93 @@ class CartData {
   int quantityForProduct(String productId) => items
       .where((item) => item.product.id == productId)
       .fold(0, (total, item) => total + item.quantity);
+
+  /// Mahsulot uchun ma'lum eng kichik qoldiq. Katalog va savat nusxalari
+  /// turli vaqtda olingan bo'lishi mumkin — ehtiyot uchun kichigi olinadi.
+  /// `null` — do'kon qoldiqni hisobga olmaydi.
+  int? stockLimitFor(ProductSummary product) {
+    var limit = product.stockLeft;
+    for (final item in items) {
+      final left = item.product.stockLeft;
+      if (item.product.id != product.id || left == null) continue;
+      limit = limit == null ? left : math.min(limit, left);
+    }
+    return limit;
+  }
+
+  /// [line] dan tashqari qatorlarning jami og'irligi (kg).
+  double weightKgExcluding(CartItem? line) =>
+      _weightGramsExcluding(line) / 1000;
+
+  int _weightGramsExcluding(CartItem? line) {
+    final identity = line?.configurationIdentity;
+    var grams = 0;
+    for (final item in items) {
+      if (item.configurationIdentity == identity) continue;
+      grams += cartLineWeightGrams(
+        cartLineUnitCode(item.product, item.variant),
+        item.quantity,
+      );
+    }
+    return grams;
+  }
+
+  /// Og'irlik chegarasi bo'yicha [line] (yoki yangi qator) uchun eng katta
+  /// miqdor mahsulot birligida; `null` — savatda og'irlik chegarasi yo'q.
+  int? maxQuantityByWeight(
+    ProductSummary product, {
+    ProductVariant? variant,
+    CartItem? line,
+  }) {
+    final limitKg = maxWeightKg;
+    if (limitKg == null) return null;
+    final remaining = (limitKg * 1000).round() - _weightGramsExcluding(line);
+    if (remaining <= 0) return 0;
+    final unit = cartLineUnitCode(product, variant ?? line?.variant);
+    return remaining ~/ cartLineWeightGrams(unit, 1);
+  }
+
+  /// Qatorga ruxsat etilgan eng katta miqdor: [maxCartLineQuantity], ombor
+  /// qoldig'i (mahsulotning BARCHA qatorlari jami) va og'irlik chegarasi.
+  /// [line] — o'zgarayotgan qator ("boshqa qatorlar"ga kirmaydi); yangi
+  /// qatorda `null`. Kamaytirish bu chegaradan qat'i nazar har doim mumkin.
+  int maxQuantityFor(
+    ProductSummary product, {
+    ProductVariant? variant,
+    CartItem? line,
+  }) {
+    if (!product.isAvailableForBrowsing ||
+        line?.isOrderable == false ||
+        line?.product.isAvailableForBrowsing == false) {
+      return 0;
+    }
+    var result = maxCartLineQuantity;
+    final stock = stockLimitFor(product);
+    if (stock != null) {
+      final identity = line?.configurationIdentity;
+      final others = items
+          .where(
+            (item) =>
+                item.product.id == product.id &&
+                item.configurationIdentity != identity,
+          )
+          .fold<int>(0, (total, item) => total + item.quantity);
+      result = math.min(result, stock - others);
+    }
+    final byWeight = maxQuantityByWeight(product, variant: variant, line: line);
+    if (byWeight != null) result = math.min(result, byWeight);
+    return math.max(0, result);
+  }
+
+  /// [line] ni (yoki yangi qatorni) yana [by] taga oshirish mumkinmi.
+  bool canIncrease(
+    ProductSummary product, {
+    ProductVariant? variant,
+    CartItem? line,
+    int by = 1,
+  }) =>
+      (line?.quantity ?? 0) + by <=
+      maxQuantityFor(product, variant: variant, line: line);
 
   CartData replaceItem(CartItem replacement) {
     final updated = <CartItem>[
@@ -259,7 +387,15 @@ class CartData {
     subtotal: subtotal ?? this.subtotal,
     minimumDeliveryOrderAmount: minimumDeliveryOrderAmount,
     revision: revision,
+    maxWeightKg: maxWeightKg,
+    totalWeightKg: totalWeightKg,
   );
+}
+
+/// Musbat kg yoki `null` (yo'q, buzuq yoki ≤ 0 — server ham cheklov qo'ymaydi).
+double? _positiveKg(Object? value) {
+  final kg = JsonRead.nullableDouble(value);
+  return kg != null && kg.isFinite && kg > 0 ? kg : null;
 }
 
 int _parseMoneyMinor(String raw) {

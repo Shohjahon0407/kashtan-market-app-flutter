@@ -1,6 +1,8 @@
 import '../../catalog/data/product_models.dart';
 import 'dish_search.dart';
+import 'dish_sizes.dart';
 import 'restaurant_menu.dart';
+import 'restaurant_menu_view.dart';
 
 /// Stable public menu keys, independent of CRM titles and display language.
 enum RestaurantCategory {
@@ -86,7 +88,8 @@ class RestaurantBrowse {
       sections.add(
         RestaurantBrowseSection(
           category: category,
-          dishes: _availableFirst(primary),
+          // O'lchamlar ("Oshlar" + "Osh kg" ham shu bo'limda) — bitta karta.
+          dishes: _availableFirst(collapseSizes(primary)),
           imageUrl:
               covers[category] ??
               _availableFirst(items)
@@ -96,12 +99,58 @@ class RestaurantBrowse {
                   .firstOrNull,
           extraGroups: {
             for (final entry in groups.entries)
-              entry.key: _availableFirst(entry.value),
+              entry.key: _availableFirst(collapseSizes(entry.value)),
           },
         ),
       );
     }
     return RestaurantBrowse._(sections, legacy);
+  }
+
+  List<ProductSummary> pairings(Iterable<ProductSummary> cart) {
+    final inCart = {for (final dish in cart) dishGroupKey(dish)};
+    final ids = {for (final dish in cart) dish.id};
+    final wanted = <RestaurantCategory>{};
+    for (final section in sections) {
+      bool matches(ProductSummary dish) =>
+          inCart.contains(dishGroupKey(dish)) ||
+          ids.contains(dish.id) ||
+          (dish.sizeGroup?.sizes.any((size) => ids.contains(size.productId)) ??
+              false);
+      if (section.dishes.any(matches) &&
+          const {
+            RestaurantCategory.osh,
+            RestaurantCategory.grill,
+            RestaurantCategory.mains,
+          }.contains(section.category)) {
+        wanted.addAll([
+          RestaurantCategory.salad,
+          RestaurantCategory.bread,
+          RestaurantCategory.drinks,
+        ]);
+      }
+      if ((section.category == RestaurantCategory.soup &&
+              section.dishes.any(matches)) ||
+          section.extraGroups.values.any((list) => list.any(matches))) {
+        wanted.addAll([RestaurantCategory.bread, RestaurantCategory.drinks]);
+      }
+    }
+    final suggestions = <ProductSummary>[];
+    for (final category in wanted) {
+      final section = sections.where((s) => s.category == category).firstOrNull;
+      final item = section?.dishes
+          .where(
+            (d) =>
+                canOrderDish(d) &&
+                !ids.contains(d.id) &&
+                !inCart.contains(dishGroupKey(d)) &&
+                !(d.sizeGroup?.sizes.any((s) => ids.contains(s.productId)) ??
+                    false),
+          )
+          .firstOrNull;
+      if (item != null && inCart.add(dishGroupKey(item))) suggestions.add(item);
+    }
+    return suggestions;
   }
 
   final List<RestaurantBrowseSection> sections;

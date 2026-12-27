@@ -6,5 +6,21 @@
   "authPhoneHint": "90 123 45 67",
   "devPlaygroundTitle": "API текшируви",
   "shashlikKilogramUnit": "килограмм",
-  "addressMapHelpBody": "GPS тугмасини босинг ёки харитани суриб исталган жойдаги нуқтани белгиланг. Уй ёки ишхонани танлаб, курьер учун кириш йўли ва эшик кодини ёзишингиз мумкин. Манзил фақат тасдиқлаганингиздан кейин сақланади. Етказиш имконияти ва нархи буюртмани расмийлаштиришда текширилади."
+  "addressMapHelpBody": "GPS тугмасини босинг ёки харитани суриб исталган жойдаги нуқтани белгиланг. Уй ёки ишхонани танлаб, курьер учун кириш йўли ва эшик кодини ёзишингиз мумкин. Манзил фақат тасдиқлаганингиздан кейин сақланади. Етказиш имконияти ва нархи буюртмани расмийлаштиришда текширилади.",
+  "cartPerUnit": "{price}/дона",
+  "addressTypeLabel": "МАНЗИЛ ТУРИ",
+  "authTelegramContinue": "Telegram орқали код олиш",
+  "authOtpTelegramFallback": "SMS келмадими? Telegram орқали олинг",
+  "authOtpSubtitleTelegram": "{phone} учун код Telegram’даги Besh Kashtan ботига келади: ботда «Start» тугмасини босинг ва кодни шу ерга киритинг.",
+  "authTelegramOpen": "Telegram’ни очиш",
+  "authErrorTelegramUnavailable": "Telegram орқали кириш ҳозир ишламаяпти. Кодни SMS орқали олинг.",
+  "authTelegramOpenFailed": "Telegram очилмади. У ўрнатилганини текширинг ёки кодни SMS орқали олинг.",
+  "authTelegramLogin": "Telegram орқали кириш",
+  "authOtpTelegramLogin": "SMS келмадими? Telegram орқали киринг",
+  "authTelegramLoginHint": "Telegram’да киришни тасдиқланг ва рақамингизни улашишга рухсат беринг.",
+  "authTelegramLoginCancelled": "Telegram’да кириш тасдиқланмади. Қайтадан уриниб кўринг ёки SMS орқали киринг.",
+  "authErrorTelegramLoginExpired": "Кириш муддати тугади. «Telegram орқали кириш»ни қайта босинг.",
+  "authErrorTelegramLoginFailed": "Telegram орқали кириб бўлмади. Қайтадан уриниб кўринг ёки SMS орқали киринг.",
+  "authErrorTelegramPhoneRequired": "Telegram рақамингизни бермади. Қайтадан уриниб, рақамни улашишга рухсат беринг ёки SMS орқали киринг.",
+  "authErrorTelegramPhoneNotUz": "Telegram’даги рақамингиз Ўзбекистон рақами эмас. SMS орқали киринг."
 }

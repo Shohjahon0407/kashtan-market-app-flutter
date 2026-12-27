@@ -1,5 +1,6 @@
 import 'package:dio/dio.dart';
 import 'package:flutter/foundation.dart' show kDebugMode, kIsWeb;
+import 'package:flutter/services.dart';
 
 import '../config/api_endpoints.dart';
 import '../config/app_config.dart';
@@ -58,6 +59,7 @@ class ApiClient {
 
     BaseOptions baseOptions() => BaseOptions(
       baseUrl: AppConfig.apiBaseUrl,
+      followRedirects: false,
       connectTimeout: AppConfig.connectTimeout,
       receiveTimeout: AppConfig.receiveTimeout,
       sendTimeout: AppConfig.sendTimeout,
@@ -129,11 +131,15 @@ class ApiClient {
     Map<String, dynamic>? headers,
     String? contentType,
     Duration? receiveTimeout,
+    bool retrySafe = false,
   }) => Options(
     headers: headers,
     contentType: contentType,
     receiveTimeout: receiveTimeout,
-    extra: {if (_sessionOwner != null) authOwnerKey: _sessionOwner()},
+    extra: {
+      if (_sessionOwner != null) authOwnerKey: _sessionOwner(),
+      if (retrySafe) RetryInterceptor.retrySafeKey: true,
+    },
   );
   int _localEvidenceRevision = 0;
 
@@ -159,21 +165,31 @@ class ApiClient {
     ),
   );
 
-  /// Sahifalashning absolut `next` URL'ini AYNAN oladi.
-  ///
-  /// Dio absolut URL'da `baseUrl` ni chetlab o'tadi, lekin interceptorlar
-  /// baribir ishlaydi — ya'ni Bearer qo'shiladi va `lang` buzilmaydi.
-  Future<dynamic> getUrl(String absoluteUrl, {CancelToken? cancelToken}) =>
-      _send(
-        () => _dio.get<dynamic>(
-          absoluteUrl,
-          options: _ownedOptions(),
-          cancelToken: cancelToken,
-        ),
-      );
+  /// Validate server-provided cursors before adding any account/device headers.
+  Future<dynamic> getUrl(String absoluteUrl, {CancelToken? cancelToken}) async {
+    final base = Uri.parse('${AppConfig.apiBaseUrl}/');
+    final cursor = Uri.tryParse(absoluteUrl);
+    if (cursor == null ||
+        cursor.userInfo.isNotEmpty ||
+        absoluteUrl.trim().isEmpty ||
+        cursor.hasFragment) {
+      throw const UnknownFailure.malformed('Invalid pagination URL');
+    }
+    final uri = base.resolveUri(cursor);
+    if (uri.scheme != base.scheme ||
+        uri.host != base.host ||
+        uri.port != base.port ||
+        !uri.path.startsWith(base.path)) {
+      throw const UnknownFailure.malformed('Invalid pagination URL');
+    }
+    return get(uri.toString(), cancelToken: cancelToken);
+  }
 
   /// [receiveTimeout] — og'ir, lekin kalit bilan himoyalangan mutatsiyalar
   /// (buyurtma yaratish) uchun umumiy taymautdan uzunroq kutish.
+  ///
+  /// [retrySafe] — POST faqat hisoblaydi, hech narsa o'zgartirmaydi
+  /// (masalan yetkazish narxi): tarmoq uzilsa GET kabi qayta yuboriladi.
   Future<dynamic> post(
     String path, {
     Object? body,
@@ -181,12 +197,17 @@ class ApiClient {
     Map<String, dynamic>? headers,
     CancelToken? cancelToken,
     Duration? receiveTimeout,
+    bool retrySafe = false,
   }) => _send(
     () => _dio.post<dynamic>(
       path,
       data: body,
       queryParameters: query,
-      options: _ownedOptions(headers: headers, receiveTimeout: receiveTimeout),
+      options: _ownedOptions(
+        headers: headers,
+        receiveTimeout: receiveTimeout,
+        retrySafe: retrySafe,
+      ),
       cancelToken: cancelToken,
     ),
   );
@@ -304,6 +325,7 @@ class TokenRefreshClient {
     : _dio = Dio(
         BaseOptions(
           baseUrl: AppConfig.apiBaseUrl,
+          followRedirects: false,
           connectTimeout: AppConfig.connectTimeout,
           receiveTimeout: AppConfig.receiveTimeout,
           headers: apiDefaultHeaders(),
@@ -371,8 +393,31 @@ class DeviceIdInterceptor extends Interceptor {
 
   final String? Function() _deviceId;
 
+  static const _channel = MethodChannel('uz.beshkashtan.customer/promotion');
+  static Future<String?> promotionDevice() async {
+    try {
+      return await _channel.invokeMethod<String>('device');
+    } on Object {
+      return null;
+    }
+  }
+
   @override
-  void onRequest(RequestOptions options, RequestInterceptorHandler handler) {
+  void onRequest(
+    RequestOptions options,
+    RequestInterceptorHandler handler,
+  ) async {
+    if (options.method == 'POST' &&
+        const {
+          Api.verifyOtp,
+          Api.telegramLoginComplete,
+          Api.deliveryEstimate,
+          Api.promotion,
+          Api.orders,
+        }.contains(options.path)) {
+      final key = await promotionDevice();
+      if (key != null) options.headers['X-Promo-Device'] = key;
+    }
     final value = _deviceId();
     if (value != null && value.isNotEmpty) options.headers[header] = value;
     handler.next(options);

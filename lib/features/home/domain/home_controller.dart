@@ -27,6 +27,9 @@ final homeApiProvider = Provider<HomeApi>(
 /// (stale-while-revalidate). Internet ishlamasa kesh ko'rsatilib turaveradi.
 final homeControllerProvider = AsyncNotifierProvider<HomeController, HomeData>(
   HomeController.new,
+  // GET transport already retries network failures; reveal the retry action
+  // on terminal failure instead of restarting the whole page request.
+  retry: (_, _) => null,
 );
 
 class HomeController extends AsyncNotifier<HomeData> {
@@ -75,11 +78,25 @@ class HomeController extends AsyncNotifier<HomeData> {
 
   /// Pull-to-refresh: eski ma'lumot ekranda qoladi (RefreshIndicator o'z
   /// spinnerini ko'rsatadi), xato bo'lsa ham eski ro'yxat yo'qolmaydi.
-  Future<void> refresh() async {
+  ///
+  /// Bir vaqtda bitta so'rov; xato ekranidan qayta urinishda spinner
+  /// ko'rinadi (aks holda tugma hech narsa qilmayotgandek tuyulib, ketma-ket
+  /// bosishlar parallel GET'lar yuborardi).
+  Future<void> refresh() => _refreshInFlight ??= _refresh().whenComplete(
+    () => _refreshInFlight = null,
+  );
+
+  Future<void>? _refreshInFlight;
+
+  Future<void> _refresh() async {
     final previous = state.value;
+    if (previous == null) state = const AsyncLoading();
     try {
-      state = AsyncData(await ref.read(homeApiProvider).fetch());
+      final fresh = await ref.read(homeApiProvider).fetch();
+      if (!ref.mounted) return;
+      state = AsyncData(fresh);
     } on Object catch (error, stack) {
+      if (!ref.mounted) return;
       if (previous != null) {
         state = AsyncData(previous);
       } else {

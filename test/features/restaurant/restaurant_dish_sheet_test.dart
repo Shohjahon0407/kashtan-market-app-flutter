@@ -161,7 +161,7 @@ Finder get _add => find.byKey(const ValueKey('restaurant-dish-add'));
 
 /// Tugmadagi jami summa (`35\u00a0000`).
 Finder _total(String amount) =>
-    find.descendant(of: _add, matching: find.text("$amount so'm"));
+    find.descendant(of: _add, matching: find.text('$amount so‘m'));
 FilledButton _addButton(WidgetTester tester) =>
     tester.widget<FilledButton>(_add);
 
@@ -192,7 +192,7 @@ void main() {
     expect(harness.cart.adds.single.quantity, 3);
     expect(harness.cart.adds.single.configuration.productId, 'plain');
     expect(find.byType(RestaurantDishBody), findsNothing);
-    expect(find.text('Tovar savatga qo\'shildi'), findsOneWidget);
+    expect(find.text('Mahsulot savatga qo‘shildi'), findsOneWidget);
   });
 
   testWidgets('detail kelguncha ro\'yxat ma\'lumoti ko\'rinadi', (
@@ -366,6 +366,6 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(harness.cart.adds.single.configuration.productId, 'plain');
-    expect(find.text('Tovar savatga qo\'shildi'), findsOneWidget);
+    expect(find.text('Mahsulot savatga qo‘shildi'), findsOneWidget);
   });
 }

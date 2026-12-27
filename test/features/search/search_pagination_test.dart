@@ -6,6 +6,7 @@ import 'package:beshkashtan_customer/core/network/api_client.dart';
 import 'package:beshkashtan_customer/core/network/api_failure.dart';
 import 'package:beshkashtan_customer/core/network/network_providers.dart';
 import 'package:beshkashtan_customer/core/storage/prefs_store.dart';
+import 'package:beshkashtan_customer/features/catalog/data/catalog_api.dart';
 import 'package:beshkashtan_customer/features/search/domain/search_controller.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -55,7 +56,35 @@ void main() {
       );
       addTearDown(subscription.close);
       final controller = container.read(searchControllerProvider.notifier);
-      await controller.search('old');
+      await controller.filter(
+        'old',
+        store: 'meat',
+        selection: (
+          order: CatalogOrder.cheapest,
+          inStock: true,
+          discounted: true,
+          minPrice: 10000,
+          maxPrice: 50000,
+        ),
+      );
+      final firstQuery = verify(
+        () => client.get(
+          Api.productSearch,
+          query: captureAny(named: 'query'),
+          cancelToken: any(named: 'cancelToken'),
+        ),
+      ).captured.single;
+      expect(firstQuery, {
+        'q': 'old',
+        'store_type': 'meat',
+        'page_size': 20,
+        'ordering': 'price',
+        'price_across_images': true,
+        'has_discount': true,
+        'min_price': 10000,
+        'max_price': 50000,
+        'in_stock': 'true',
+      });
       await controller.loadMore();
       expect(
         container.read(searchControllerProvider).paginationFailure,
@@ -65,7 +94,7 @@ void main() {
       expect(container.read(searchControllerProvider).nextUrl, '/next');
       when(
         () => client.getUrl('/next', cancelToken: any(named: 'cancelToken')),
-      ).thenAnswer((_) async => page(['old', 'second'], '/next'));
+      ).thenAnswer((_) async => page(['old', 'second'], '/third'));
       await controller.loadMore();
       expect(container.read(searchControllerProvider).items.map((x) => x.id), [
         'old',
@@ -73,7 +102,7 @@ void main() {
       ]);
       final delayed = Completer<Map<String, dynamic>>();
       when(
-        () => client.getUrl('/next', cancelToken: any(named: 'cancelToken')),
+        () => client.getUrl('/third', cancelToken: any(named: 'cancelToken')),
       ).thenAnswer((_) => delayed.future);
       final oldPage = controller.loadMore();
       await controller.search('new');
@@ -81,6 +110,11 @@ void main() {
       await oldPage;
       expect(container.read(searchControllerProvider).items.single.id, 'new');
       expect(container.read(searchControllerProvider).isLoadingMore, isFalse);
+      when(
+        () => client.getUrl('/next', cancelToken: any(named: 'cancelToken')),
+      ).thenAnswer((_) async => page(['new'], '/next'));
+      await controller.loadMore();
+      expect(container.read(searchControllerProvider).hasMore, isFalse);
     },
   );
 }

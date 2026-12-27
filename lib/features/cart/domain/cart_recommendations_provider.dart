@@ -19,8 +19,7 @@ final cartRecommendationsProvider = FutureProvider.autoDispose
         // Older servers may ignore images_only/store_type.
         return page.items.where((product) {
           return (product.imageUrl?.trim().isNotEmpty ?? false) &&
-              product.isPurchasable &&
-              !product.inReview &&
+              product.isAvailableForBrowsing &&
               StoreType.fromWire(product.storeTypeWire) != null &&
               (storeType == null || product.storeTypeWire == storeType.wire) &&
               seen.add(product.id);

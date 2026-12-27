@@ -27,6 +27,15 @@ enum AuthStatus {
   authenticated,
 }
 
+/// Kod qaysi kanal orqali kutilmoqda.
+enum OtpChannel {
+  /// SMS (asosiy).
+  sms,
+
+  /// Telegram'dagi @beshkashtan_bot — mijoz botda «Start» bosadi, kod chatga keladi.
+  telegram,
+}
+
 class AuthState {
   const AuthState({
     required this.status,
@@ -36,6 +45,8 @@ class AuthState {
     this.codeSentAt,
     this.resendAvailableAt,
     this.codeExpiresAt,
+    this.channel = OtpChannel.sms,
+    this.telegramUrl,
   });
 
   const AuthState.unauthenticated({this.failure})
@@ -44,7 +55,9 @@ class AuthState {
       user = null,
       codeSentAt = null,
       resendAvailableAt = null,
-      codeExpiresAt = null;
+      codeExpiresAt = null,
+      channel = OtpChannel.sms,
+      telegramUrl = null;
 
   const AuthState.checking()
     : status = AuthStatus.checkingSession,
@@ -53,7 +66,9 @@ class AuthState {
       failure = null,
       codeSentAt = null,
       resendAvailableAt = null,
-      codeExpiresAt = null;
+      codeExpiresAt = null,
+      channel = OtpChannel.sms,
+      telegramUrl = null;
 
   const AuthState.authenticated(AuthUser this.user)
     : status = AuthStatus.authenticated,
@@ -61,7 +76,9 @@ class AuthState {
       failure = null,
       codeSentAt = null,
       resendAvailableAt = null,
-      codeExpiresAt = null;
+      codeExpiresAt = null,
+      channel = OtpChannel.sms,
+      telegramUrl = null;
 
   final AuthStatus status;
 
@@ -92,6 +109,14 @@ class AuthState {
   /// `null` bo'lsa UI [codeSentAt] + [OtpPolicy.codeLifetime] ni oladi.
   final DateTime? codeExpiresAt;
 
+  /// Kod qaysi kanaldan kutilmoqda. Telegram kanalida eskirish taymeri
+  /// ko'rsatilmaydi: kod bot yuborgan paytdan amal qiladi (server tekshiradi).
+  final OtpChannel channel;
+
+  /// Telegram kanalida @beshkashtan_bot havolasi (`https://t.me/<bot>?start=...`)
+  /// — «Telegram'ni ochish» tugmasi shuni qayta ochadi.
+  final Uri? telegramUrl;
+
   bool get isAuthenticated => status == AuthStatus.authenticated;
   bool get isCheckingSession => status == AuthStatus.checkingSession;
   bool get isSendingCode => status == AuthStatus.sendingCode;
@@ -115,5 +140,7 @@ class AuthState {
     codeSentAt: codeSentAt ?? this.codeSentAt,
     resendAvailableAt: resendAvailableAt,
     codeExpiresAt: codeExpiresAt,
+    channel: channel,
+    telegramUrl: telegramUrl,
   );
 }

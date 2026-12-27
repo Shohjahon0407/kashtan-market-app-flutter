@@ -3,6 +3,7 @@ import 'package:beshkashtan_customer/core/network/api_failure.dart';
 import 'package:beshkashtan_customer/core/storage/prefs_store.dart';
 import 'package:beshkashtan_customer/core/store_scope/store_type.dart';
 import 'package:beshkashtan_customer/core/ui/theme/app_theme.dart';
+import 'package:beshkashtan_customer/core/ui/theme/xozmak_theme.dart';
 import 'package:beshkashtan_customer/features/cart/data/cart_api.dart';
 import 'package:beshkashtan_customer/features/cart/data/cart_models.dart';
 import 'package:beshkashtan_customer/features/cart/domain/cart_controller.dart';
@@ -51,7 +52,22 @@ final _restaurantProduct = ProductSummary.fromJson({
   'variants': <Map<String, dynamic>>[],
 });
 
-CartData _cart(int quantity) => CartData(
+/// Xozmak mahsuloti ombor qoldig'i bilan (`stock_left`).
+ProductSummary _stockProduct(int stockLeft, {bool purchasable = true}) =>
+    ProductSummary.fromJson({
+      'id': 'product-1',
+      'name': 'Temir choynak',
+      'description': '',
+      'price': '15000.00',
+      'main_image': null,
+      'unit_display': 'dona',
+      'is_purchasable': purchasable,
+      'store_type': 'household',
+      'stock_left': stockLeft,
+      'variants': <Map<String, dynamic>>[],
+    });
+
+CartData _cart(int quantity, {ProductSummary? product}) => CartData(
   id: 'cart-1',
   storeTypeWire: 'household',
   items: quantity == 0
@@ -59,7 +75,7 @@ CartData _cart(int quantity) => CartData(
       : [
           CartItem(
             id: 'line-1',
-            product: _product,
+            product: product ?? _product,
             quantity: quantity,
             selectedAddons: const [],
             note: '',
@@ -88,9 +104,12 @@ void main() {
     WidgetTester tester, {
     required CartApi cartApi,
     bool browsing = false,
+    bool marketplace = false,
     double scale = 1,
     Locale locale = const Locale('uz'),
+    ProductSummary? product,
   }) async {
+    final shown = product ?? _product;
     final favoritesApi = _MockFavoritesApi();
     when(() => favoritesApi.fetch()).thenAnswer((_) async => <FavoriteEntry>[]);
     await tester.pumpWidget(
@@ -122,17 +141,19 @@ void main() {
                 ? LayoutBuilder(
                     builder: (context, constraints) => GridView(
                       padding: const EdgeInsets.all(16),
-                      gridDelegate: ProductCard.browsingGrid(
+                      gridDelegate: ProductCard.browsingGridDelegate(
                         context,
-                        width: constraints.maxWidth - 32,
                         spacing: 8,
+                        hasStockLine: shown.stockLeft != null,
+                        marketplace: marketplace,
                       ),
                       children: [
                         ProductCard(
                           key: const ValueKey('browse-card'),
-                          product: _product,
+                          product: shown,
                           storeType: StoreType.household,
                           browsingLayout: true,
+                          marketplace: marketplace,
                         ),
                       ],
                     ),
@@ -142,7 +163,7 @@ void main() {
                       width: 180,
                       height: 310,
                       child: ProductCard(
-                        product: _product,
+                        product: shown,
                         storeType: StoreType.household,
                       ),
                     ),
@@ -153,6 +174,36 @@ void main() {
     );
     await tester.pumpAndSettle();
   }
+
+  testWidgets('Xozmak price, discount and mint cart button fit at 200%', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(320, 700);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final cartApi = _MockCartApi();
+    when(() => cartApi.fetch('household')).thenAnswer((_) async => _cart(0));
+    await pumpCard(
+      tester,
+      cartApi: cartApi,
+      browsing: true,
+      marketplace: true,
+      scale: 2,
+    );
+    final badge = tester.widget<DecoratedBox>(
+      find.byKey(const ValueKey('xozmak-discount-product-1')),
+    );
+    expect((badge.decoration as BoxDecoration).color, XozmakTheme.sun);
+    expect(find.text('−31%'), findsOneWidget);
+    final add = find.byKey(const ValueKey('product-card-buy-product-1'));
+    final price = find.byKey(const ValueKey('browse-price-product-1'));
+    expect(tester.getRect(add).top, greaterThan(tester.getRect(price).bottom));
+    expect(tester.getRect(add).height, greaterThanOrEqualTo(48));
+    final button = tester.widget<FilledButton>(add);
+    expect(button.style?.backgroundColor?.resolve({}), XozmakTheme.soft);
+    expect(button.style?.foregroundColor?.resolve({}), XozmakTheme.ink);
+    expect(tester.takeException(), isNull);
+  });
 
   for (final (size, locale) in [
     (const Size(320, 640), const Locale('uz')),
@@ -310,6 +361,76 @@ void main() {
     expect(find.byIcon(Icons.favorite_border), findsNothing);
   });
 
+  testWidgets(
+    'ixcham kartada katta shriftda ham narx va tugma kesilmaydi (130%)',
+    (tester) async {
+      final cartApi = _MockCartApi();
+      when(() => cartApi.fetch('household')).thenAnswer((_) async => _cart(0));
+      final favoritesApi = _MockFavoritesApi();
+      when(
+        () => favoritesApi.fetch(),
+      ).thenAnswer((_) async => <FavoriteEntry>[]);
+      final pricey = ProductSummary.fromJson({
+        'id': 'p-big',
+        'name': 'Achchiq gosht',
+        'price': '1250000.00',
+        'is_purchasable': true,
+        'store_type': 'household',
+      });
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            prefsStoreProvider.overrideWithValue(_reliabilityPrefs),
+            apiLangProvider.overrideWithValue('uz'),
+            cartApiProvider.overrideWithValue(cartApi),
+            favoritesApiProvider.overrideWithValue(favoritesApi),
+          ],
+          child: MaterialApp(
+            theme: AppTheme.light(),
+            builder: (context, child) => MediaQuery(
+              data: MediaQuery.of(
+                context,
+              ).copyWith(textScaler: const TextScaler.linear(1.3)),
+              child: child!,
+            ),
+            locale: const Locale('uz'),
+            supportedLocales: AppLocalizations.supportedLocales,
+            localizationsDelegates: const [
+              AppLocalizations.delegate,
+              GlobalMaterialLocalizations.delegate,
+              GlobalCupertinoLocalizations.delegate,
+              GlobalWidgetsLocalizations.delegate,
+            ],
+            // Bosh sahifa "Siz uchun" qatoridagi karta kengligi (~113 dp).
+            home: Scaffold(
+              body: Center(
+                child: SizedBox(
+                  width: 113,
+                  height: 330,
+                  child: ProductCard(
+                    product: pricey,
+                    storeType: StoreType.household,
+                    compact: true,
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(tester.takeException(), isNull);
+      // Narx va tugma yozuvi to'liq (ellipsis yo'q) — sig'guncha kichrayadi.
+      final price = tester.widget<Text>(
+        find.textContaining(RegExp(r'1\s250\s000')),
+      );
+      expect(price.overflow, isNot(TextOverflow.ellipsis));
+      final buy = tester.widget<Text>(find.text('Savatga'));
+      expect(buy.overflow, isNot(TextOverflow.ellipsis));
+    },
+  );
+
   testWidgets('Xarid qilish add, snackbar, stepper va delete oqimi ishlaydi', (
     tester,
   ) async {
@@ -337,7 +458,7 @@ void main() {
 
     await pumpCard(tester, cartApi: cartApi);
 
-    expect(find.text('Xarid qilish'), findsOneWidget);
+    expect(find.text('Savatga'), findsOneWidget);
     final photo = tester.widget<ProductImageView>(
       find.byType(ProductImageView),
     );
@@ -352,16 +473,17 @@ void main() {
             as ProductImageMagnifier;
     expect((magnifier.child as Image).fit, BoxFit.contain);
     expect(find.text('dona'), findsNothing);
+    // Rasm soni belgisi kartochkada yo'q (galereya mahsulot sahifasida).
     expect(
       find.byKey(const ValueKey('product-card-image-count-product-1')),
-      findsOneWidget,
+      findsNothing,
     );
 
     await tester.tap(find.byKey(const ValueKey('product-card-buy-product-1')));
     await tester.pump(const Duration(milliseconds: 200));
     await tester.pumpAndSettle();
 
-    expect(find.text("Tovar savatga qo'shildi"), findsOneWidget);
+    expect(find.text('Mahsulot savatga qo‘shildi'), findsOneWidget);
     expect(
       find.byKey(const ValueKey('product-card-stepper-product-1')),
       findsOneWidget,
@@ -393,7 +515,7 @@ void main() {
     expect(find.text('1'), findsOneWidget);
     await tester.tap(find.byIcon(Icons.remove));
     await tester.pumpAndSettle();
-    expect(find.text('Xarid qilish'), findsOneWidget);
+    expect(find.text('Savatga'), findsOneWidget);
     verify(() => cartApi.deleteItem('line-1')).called(1);
   });
 
@@ -415,8 +537,139 @@ void main() {
     await tester.tap(find.byKey(const ValueKey('product-card-buy-product-1')));
     await tester.pumpAndSettle();
 
-    expect(find.text("Tovar savatga qo'shildi"), findsNothing);
+    expect(find.text('Mahsulot savatga qo‘shildi'), findsNothing);
     expect(find.byType(SnackBar), findsOneWidget);
-    expect(find.text('Xarid qilish'), findsOneWidget);
+    expect(find.text('Savatga'), findsOneWidget);
   });
+
+  IconButton stepperPlus(WidgetTester tester) => tester.widget<IconButton>(
+    find.descendant(
+      of: find.byKey(const ValueKey('product-card-stepper-product-1')),
+      matching: find.widgetWithIcon(IconButton, Icons.add),
+    ),
+  );
+
+  testWidgets(
+    'Xozmak: "Qoldiq: 3 ta" ko‘rinadi, qoldiqqa yetganda "+" o‘chadi',
+    (tester) async {
+      final product = _stockProduct(3);
+      final cartApi = _MockCartApi();
+      var quantity = 2;
+      when(
+        () => cartApi.fetch('household'),
+      ).thenAnswer((_) async => _cart(quantity, product: product));
+      when(() => cartApi.updateQuantity('line-1', any())).thenAnswer((
+        call,
+      ) async {
+        quantity = call.positionalArguments[1] as int;
+      });
+
+      await pumpCard(tester, cartApi: cartApi, product: product);
+      expect(find.text('Qoldiq: 3 ta'), findsOneWidget);
+      expect(stepperPlus(tester).onPressed, isNotNull);
+
+      await tester.tap(find.byIcon(Icons.add));
+      await tester.pump(const Duration(milliseconds: 200));
+      await tester.pumpAndSettle();
+      verify(() => cartApi.updateQuantity('line-1', 3)).called(1);
+      expect(stepperPlus(tester).onPressed, isNull);
+
+      // O'chiq "+" so'rov ham, xato snackbar ham bermaydi; "−" ishlaydi.
+      await tester.tap(find.byIcon(Icons.add));
+      await tester.pump(const Duration(milliseconds: 200));
+      await tester.pumpAndSettle();
+      verifyNever(() => cartApi.updateQuantity('line-1', 4));
+      expect(find.byType(SnackBar), findsNothing);
+      await tester.tap(find.byIcon(Icons.remove));
+      await tester.pump(const Duration(milliseconds: 200));
+      await tester.pumpAndSettle();
+      verify(() => cartApi.updateQuantity('line-1', 2)).called(1);
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets('qoldiq 0: «Tugadi» pardasi, xarid tugmasi o‘chiq', (
+    tester,
+  ) async {
+    // Server is_purchasable=false yuborishi kerak; true kelsa ham 0 qoldiq
+    // sotib olinmaydi.
+    final product = _stockProduct(0);
+    final cartApi = _MockCartApi();
+    when(() => cartApi.fetch('household')).thenAnswer((_) async => _cart(0));
+
+    await pumpCard(tester, cartApi: cartApi, product: product);
+    expect(find.text('Tugadi'), findsOneWidget);
+    expect(find.text('Hozir xarid qilib bo‘lmaydi'), findsNothing);
+    expect(find.textContaining('Qoldiq'), findsNothing);
+    final buy = tester.widget<FilledButton>(
+      find.byKey(const ValueKey('product-card-buy-product-1')),
+    );
+    expect(buy.onPressed, isNull);
+    verifyNever(
+      () => cartApi.addItem(
+        storeType: any(named: 'storeType'),
+        configuration: any(named: 'configuration'),
+        quantity: any(named: 'quantity'),
+        idempotencyKey: any(named: 'idempotencyKey'),
+      ),
+    );
+  });
+
+  for (final (size, locale) in [
+    (const Size(320, 640), const Locale('uz')),
+    (const Size(800, 360), const Locale('ru')),
+  ]) {
+    testWidgets(
+      'qoldiq qatori bilan browsing karta 200% da sig‘adi: $size / $locale',
+      (tester) async {
+        tester.view.physicalSize = size;
+        tester.view.devicePixelRatio = 1;
+        addTearDown(tester.view.reset);
+        // Kam qoldiq (<= 5) — qator ko'rinadi.
+        final product = _stockProduct(3);
+        final cartApi = _MockCartApi();
+        var quantity = 0;
+        when(
+          () => cartApi.fetch('household'),
+        ).thenAnswer((_) async => _cart(quantity, product: product));
+        when(
+          () => cartApi.addItem(
+            storeType: 'household',
+            configuration: any(named: 'configuration'),
+            quantity: 1,
+            idempotencyKey: any(named: 'idempotencyKey'),
+          ),
+        ).thenAnswer((_) async => quantity = 1);
+
+        await pumpCard(
+          tester,
+          cartApi: cartApi,
+          browsing: true,
+          scale: 2,
+          locale: locale,
+          product: product,
+        );
+        final stock = find.byKey(
+          const ValueKey('product-stock-left-product-1'),
+        );
+        final price = find.byKey(const ValueKey('browse-price-product-1'));
+        final plus = find.byKey(const ValueKey('product-card-buy-product-1'));
+        expect(stock, findsOneWidget);
+        expect(
+          tester.getTopLeft(stock).dy,
+          greaterThanOrEqualTo(tester.getBottomLeft(price).dy),
+        );
+        await tester.ensureVisible(plus);
+        await tester.pumpAndSettle();
+        expect(tester.getSize(plus), const Size.square(48));
+        await tester.tap(plus);
+        await tester.pumpAndSettle();
+        expect(
+          find.byKey(const ValueKey('product-card-stepper-product-1')),
+          findsOneWidget,
+        );
+        expect(tester.takeException(), isNull);
+      },
+    );
+  }
 }

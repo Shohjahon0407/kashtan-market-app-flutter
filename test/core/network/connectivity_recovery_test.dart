@@ -357,7 +357,7 @@ void main() {
     },
   );
 
-  testWidgets('health probe has a 4s total deadline and no retries', (
+  testWidgets('health probe has an 8s total deadline and no retries', (
     tester,
   ) async {
     final pending = Completer<ResponseBody>();
@@ -365,7 +365,7 @@ void main() {
     final probe = ConnectivityProbe(adapter: adapter);
     final future = probe.check();
     await tester.pump();
-    await tester.pump(const Duration(seconds: 4));
+    await tester.pump(ConnectivityProbe.timeout);
     expect(await future, ProbeResult.unreachable);
     expect(adapter.calls.length, 1);
     pending.complete(_json(200));

@@ -279,18 +279,29 @@ class ConnectivityController extends Notifier<ConnectivityState> {
     });
   }
 
+  /// Diskka oxirgi yozilgan vaqt: Android'da har `setString` butun
+  /// preferences faylini qayta yozib sinxronlaydi — har API javobida emas,
+  /// ko'pi bilan daqiqada bir marta yoziladi (oflayn "oxirgi yangilanish"
+  /// yozuvi uchun daqiqa aniqligi yetarli).
+  DateTime? _lastSyncPersistedAt;
+  static const _persistSyncEvery = Duration(minutes: 1);
+
   void reportSuccess() {
     if (!ref.mounted) return;
     final now = DateTime.now();
-    try {
-      unawaited(
-        ref
-            .read(prefsStoreProvider)
-            .setString(_kLastSync, now.toIso8601String())
-            .catchError((_) {}),
-      );
-    } on Object {
-      // Preference errors cannot turn a successful API call offline.
+    final persisted = _lastSyncPersistedAt;
+    if (persisted == null || now.difference(persisted) >= _persistSyncEvery) {
+      _lastSyncPersistedAt = now;
+      try {
+        unawaited(
+          ref
+              .read(prefsStoreProvider)
+              .setString(_kLastSync, now.toIso8601String())
+              .catchError((_) {}),
+        );
+      } on Object {
+        // Preference errors cannot turn a successful API call offline.
+      }
     }
     _markHealthy(lastSyncAt: now);
   }

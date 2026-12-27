@@ -32,6 +32,7 @@ class OrderItem {
     required this.note,
     required this.addons,
     this.imageUrl,
+    this.unit = '',
   });
 
   factory OrderItem.fromJson(Map<String, dynamic> json) => OrderItem(
@@ -39,6 +40,7 @@ class OrderItem {
     productId: JsonRead.string(json['product_id']),
     productName: JsonRead.string(json['product_name']),
     variantName: JsonRead.string(json['variant_name']),
+    unit: JsonRead.string(json['unit_display'] ?? json['unit']),
     quantity: JsonRead.integer(json['quantity'], 1),
     price: JsonRead.string(json['price'] ?? json['unit_price'], '0'),
     totalPrice: JsonRead.string(json['total_price'], '0'),
@@ -56,6 +58,8 @@ class OrderItem {
   final String productName;
   final String variantName;
   final int quantity;
+  final String unit;
+  String get amount => '$quantity $unit'.trim();
   final String price;
   final String totalPrice;
   final String note;
@@ -142,6 +146,8 @@ class OrderData {
     required this.deliveryFee,
     required this.total,
     required this.items,
+    this.canReorder = false,
+    this.cancelReason = '',
     required this.createdAt,
     required this.courierName,
     required this.courierPhone,
@@ -192,6 +198,8 @@ class OrderData {
           ? null
           : OrderPickupBranch.fromJson(pickupBranch),
       items: JsonRead.list(json['items'], OrderItem.fromJson),
+      canReorder: JsonRead.boolean(json['can_reorder']),
+      cancelReason: JsonRead.string(json['cancel_reason']).trim(),
       courierName: JsonRead.string(json['courier_name']),
       courierPhone: JsonRead.string(json['courier_phone']),
       courierVehicleType: JsonRead.string(json['courier_vehicle_type']),
@@ -229,6 +237,10 @@ class OrderData {
   final UserAddress? address;
   final OrderPickupBranch? pickupBranch;
   final List<OrderItem> items;
+  final bool canReorder;
+
+  /// Bekor qilish sababi; bo'sh — yozilmagan (masalan, mijoz o'zi bekor qilgan).
+  final String cancelReason;
   final String courierName;
   final String courierPhone;
   final String courierVehicleType;
@@ -278,6 +290,41 @@ class OrderData {
     return DeliveryWindow.fromDeadline(deadline);
   }
 
+  /// Va'da qilingan vaqtdan keyin shuncha kutib, «kechikyapti» deymiz.
+  static const lateGrace = Duration(minutes: 15);
+
+  /// Tasdiq odatda bir necha daqiqa; shundan keyin sanagich xavotirga soladi.
+  static const awaitingLimit = Duration(hours: 1);
+
+  /// Yetkazish kechikyaptimi. To'lov kutilayotgan buyurtma bunga kirmaydi.
+  bool isOverdueAt(DateTime now) {
+    if (!isDelivery) return false;
+    switch (customerStage) {
+      case CustomerOrderStage.searching:
+        final created = createdDateTime;
+        final awaitingPayment =
+            paymentMethod == 'payme' &&
+            const {'unpaid', 'pending'}.contains(paymentStatus);
+        return !awaitingPayment &&
+            created != null &&
+            now.difference(created) > awaitingLimit;
+      case CustomerOrderStage.accepted || CustomerOrderStage.onWay:
+        final deadline = deliveryDeadlineAt;
+        return deadline != null && now.difference(deadline) > lateGrace;
+      case _:
+        return false;
+    }
+  }
+
+  bool get isOverdue => isOverdueAt(DateTime.now());
+
+  /// Yakunlangan (yetkazilgan yoki bekor qilingan) buyurtmani qaytarsa bo'ladi.
+  bool get showsReorder =>
+      canReorder &&
+      items.isNotEmpty &&
+      (customerStage == CustomerOrderStage.delivered ||
+          customerStage == CustomerOrderStage.cancelled);
+
   CourierPhase get courierPhase => switch (customerStage) {
     CustomerOrderStage.accepted when isDelivery => CourierPhase.toStore,
     CustomerOrderStage.onWay => CourierPhase.toCustomer,
@@ -315,6 +362,8 @@ class OrderData {
     deliveryFee: deliveryFee,
     total: total,
     items: items,
+    canReorder: canReorder,
+    cancelReason: cancelReason,
     createdAt: createdAt,
     courierName: courierName ?? this.courierName,
     courierPhone: courierPhone ?? this.courierPhone,
@@ -415,6 +464,8 @@ class OrderData {
       deliveryFee: deliveryFee,
       total: total,
       items: items,
+      canReorder: canReorder,
+      cancelReason: cancelReason,
       createdAt: createdAt,
       courierName: searching
           ? ''
@@ -658,6 +709,12 @@ class OrderTrackingData {
   final OrderPickupBranch? pickupBranch;
 
   final bool? serverCanCancel;
+
+  /// Yakunlangan buyurtma (yetkazildi/bekor qilindi): kuzatuv endi
+  /// o'zgarmaydi — so'rov qayta yuborilmaydi.
+  bool get isFinal =>
+      const {'cancelled', 'delivered', 'completed'}.contains(userStatus) ||
+      const {'cancelled', 'delivered', 'completed'}.contains(status);
 
   Duration get refreshInterval => switch (userStatus) {
     'reviewing' || 'pending' => const Duration(seconds: 10),

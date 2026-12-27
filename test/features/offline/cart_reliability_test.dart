@@ -214,27 +214,29 @@ void main() {
       final prefs = await PrefsStore.load();
       final first = CheckoutIdempotencyStore(prefs, 'A');
       final entry = await first.prepare(StoreType.household, {
+        'fulfillment': 'delivery',
+        'payment': 'payme',
         'revision': 4,
         'address': 'old',
         'note': 'old',
       });
+      const changed = {
+        'fulfillment': 'delivery',
+        'payment': 'cash_to_courier',
+        'revision': 9,
+        'address': 'new',
+        'note': '',
+      };
       final restarted = CheckoutIdempotencyStore(prefs, 'A');
-      expect(
-        await restarted.prepare(StoreType.household, {
-          'revision': 9,
-          'address': 'new',
-        }),
-        entry,
-      );
+      expect(await restarted.prepare(StoreType.household, changed), entry);
       expect(
         CheckoutIdempotencyStore(prefs, 'B').pending(StoreType.household),
         isNull,
       );
       await restarted.acknowledge(StoreType.household);
-      final next = await restarted.prepare(StoreType.household, {
-        'revision': 9,
-      });
+      final next = await restarted.prepare(StoreType.household, changed);
       expect(next['key'], isNot(entry['key']));
+      expect(restarted.pending(StoreType.household)?['payload'], changed);
     },
   );
   test(

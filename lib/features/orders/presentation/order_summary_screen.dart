@@ -8,14 +8,16 @@ import '../../../core/ui/formatters/uzs.dart';
 import '../../../core/ui/theme/app_colors.dart';
 import '../../../core/ui/theme/app_dimens.dart';
 import '../../../core/ui/widgets/marketplace_background.dart';
+import '../../../core/ui/widgets/ornament_loading.dart';
+import '../../../core/utils/async_value_x.dart';
 import '../../../generated/l10n/app_localizations.dart';
-import '../../catalog/presentation/widgets/catalog_loading_skeleton.dart';
 import '../../catalog/presentation/widgets/product_image.dart';
 import '../../home/domain/home_controller.dart';
 import '../../store/presentation/widgets/store_state_views.dart';
 import '../data/order_models.dart';
 import '../domain/orders_controller.dart';
 import 'widgets/order_contact.dart';
+import 'widgets/reorder_button.dart';
 
 /// "Buyurtma tafsilotlari": mahsulotlar va hisob-kitob (Jami, mahsulotlar,
 /// yetkazish, to'lov usuli). Buyurtma raqami ko'rsatilMAYDI.
@@ -32,7 +34,8 @@ class OrderSummaryScreen extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final l10n = AppLocalizations.of(context);
-    final detail = ref.watch(orderDetailProvider(orderId));
+    // Fonda yangilanish xato bersa ham ko'rinib turgan tarkib qoladi.
+    final detail = ref.watch(orderDetailProvider(orderId)).keepingShownValue;
     final storeLabel =
         ref
             .watch(homeControllerProvider)
@@ -69,7 +72,7 @@ class OrderSummaryScreen extends ConsumerWidget {
               : l10n.errorUnknown,
           onRetry: () => ref.invalidate(orderDetailProvider(orderId)),
         ),
-        _ => const CatalogRowsSkeleton(itemCount: 4),
+        _ => const OrnamentLoading(),
       }).withMarketplaceBackground(storeType: storeType),
     );
   }
@@ -85,7 +88,11 @@ class _SummaryBody extends StatelessWidget {
     final l10n = AppLocalizations.of(context);
     final theme = Theme.of(context);
     final deliveryFee = double.tryParse(order.deliveryFee) ?? 0;
-    final payment = paymentMethodLabel(l10n, order.paymentMethod);
+    final payment = paymentMethodLabel(
+      l10n,
+      order.paymentMethod,
+      pickup: !order.isDelivery,
+    );
     return ListView(
       padding: const EdgeInsets.fromLTRB(
         AppSpacing.screenH,
@@ -95,28 +102,30 @@ class _SummaryBody extends StatelessWidget {
       ),
       children: [
         for (final item in order.items) _OrderItemTile(item: item),
+        if (order.showsReorder) ReorderButton(order: order),
         const SizedBox(height: AppSpacing.xl),
         Container(
           key: const ValueKey('order-summary-totals'),
-          padding: const EdgeInsets.all(AppSpacing.xl),
+          padding: const EdgeInsets.all(16),
           decoration: BoxDecoration(
             color: AppColors.primarySoft.withValues(alpha: .6),
             borderRadius: BorderRadius.circular(AppRadius.xl),
           ),
           child: Column(
             children: [
-              Row(
+              Wrap(
+                alignment: WrapAlignment.spaceBetween,
+                spacing: 12,
+                runSpacing: 4,
                 children: [
-                  Expanded(
-                    child: Text(
-                      l10n.cartTotal,
-                      style: theme.textTheme.headlineSmall?.copyWith(
-                        fontWeight: FontWeight.w900,
-                      ),
+                  Text(
+                    l10n.cartTotal,
+                    style: theme.textTheme.titleLarge?.copyWith(
+                      fontWeight: FontWeight.w800,
                     ),
                   ),
                   Text(
-                    Uzs.format(order.total),
+                    Uzs.formatWithFraction(order.total),
                     style: theme.textTheme.headlineSmall?.copyWith(
                       fontWeight: FontWeight.w900,
                       color: AppColors.primary,
@@ -127,15 +136,18 @@ class _SummaryBody extends StatelessWidget {
               const SizedBox(height: AppSpacing.lg),
               _TotalRow(
                 label: l10n.cartSubtotal,
-                value: Uzs.format(order.subtotal),
+                value: Uzs.formatWithFraction(order.subtotal),
               ),
-              _TotalRow(
-                label: l10n.cartDeliveryFee,
-                value: deliveryFee > 0
-                    ? Uzs.format(order.deliveryFee)
-                    : l10n.orderDeliveryFree,
-                emphasizeValue: deliveryFee <= 0,
-              ),
+              // Olib ketishda yetkazish qatori yo'q («Yetkazib berish: Bepul»
+              // chalg'itardi).
+              if (order.isDelivery)
+                _TotalRow(
+                  label: l10n.cartDeliveryFee,
+                  value: deliveryFee > 0
+                      ? Uzs.formatWithFraction(order.deliveryFee)
+                      : l10n.orderDeliveryFree,
+                  emphasizeValue: deliveryFee <= 0,
+                ),
               if (payment.isNotEmpty)
                 _TotalRow(label: l10n.orderPaymentMethodLabel, value: payment),
             ],
@@ -207,7 +219,11 @@ class _OrderItemTile extends StatelessWidget {
             borderRadius: BorderRadius.circular(AppRadius.sm),
             child: SizedBox.square(
               dimension: 60,
-              child: ProductImageView(imageUrl: item.imageUrl, iconSize: 24),
+              child: ProductImageView(
+                imageUrl: item.imageUrl,
+                iconSize: 24,
+                memCacheWidth: 220,
+              ),
             ),
           ),
           const SizedBox(width: AppSpacing.md),
@@ -226,13 +242,13 @@ class _OrderItemTile extends StatelessWidget {
                   TextSpan(
                     children: [
                       TextSpan(
-                        text: '${item.quantity} × ',
+                        text: '${item.amount} × ',
                         style: theme.textTheme.bodySmall?.copyWith(
                           color: theme.colorScheme.onSurfaceVariant,
                         ),
                       ),
                       TextSpan(
-                        text: Uzs.format(item.price),
+                        text: Uzs.formatWithFraction(item.price),
                         style: theme.textTheme.bodySmall?.copyWith(
                           color: AppColors.primary,
                           fontWeight: FontWeight.w800,
@@ -255,7 +271,7 @@ class _OrderItemTile extends StatelessWidget {
           ),
           const SizedBox(width: AppSpacing.sm),
           Text(
-            Uzs.format(item.totalPrice),
+            Uzs.formatWithFraction(item.totalPrice),
             style: theme.textTheme.bodyMedium?.copyWith(
               fontWeight: FontWeight.w800,
             ),

@@ -1,7 +1,7 @@
 import 'package:beshkashtan_customer/core/localization/locale_controller.dart';
 import 'package:beshkashtan_customer/core/storage/prefs_store.dart';
 import 'package:beshkashtan_customer/core/store_scope/store_type.dart';
-import 'package:beshkashtan_customer/core/ui/theme/app_colors.dart';
+import 'package:beshkashtan_customer/core/ui/theme/xozmak_theme.dart';
 import 'package:beshkashtan_customer/features/cart/data/cart_api.dart';
 import 'package:beshkashtan_customer/features/cart/data/cart_models.dart';
 import 'package:beshkashtan_customer/features/cart/domain/cart_controller.dart';
@@ -99,7 +99,13 @@ BorderSide _cardBorder(WidgetTester tester, String key) {
     ),
   );
   final context = tester.element(find.byKey(ValueKey(key)));
-  expect(material.color, Theme.of(context).colorScheme.surface);
+  expect(
+    material.color,
+    (material.shape! as RoundedRectangleBorder).side.color ==
+            XozmakTheme.primary
+        ? XozmakTheme.soft.withValues(alpha: .5)
+        : Theme.of(context).colorScheme.surface,
+  );
   return (material.shape! as RoundedRectangleBorder).side;
 }
 
@@ -163,7 +169,7 @@ void main() {
               ),
             ),
             checkoutApiProvider.overrideWithValue(checkoutApi),
-            addressLocationAccessProvider.overrideWithValue(() async {
+            addressLocationStatusProvider.overrideWithValue(() async {
               throw const DeviceLocationException(DeviceLocationFailure.denied);
             }),
             cartControllerProvider.overrideWith2(_TestCartController.new),
@@ -198,7 +204,7 @@ void main() {
         expect(find.text('Kuryerga naqd'), findsOneWidget);
         expect(
           _cardBorder(tester, 'checkout-payment-cash').color,
-          AppColors.primary,
+          XozmakTheme.primary,
         );
         expect(tester.takeException(), isNull);
         return;
@@ -213,20 +219,20 @@ void main() {
         find.byKey(const ValueKey('checkout-payment-cash')),
         findsOneWidget,
       );
-      expect(find.text("To'lov turi"), findsOneWidget);
+      expect(find.text('To‘lov turi'), findsOneWidget);
       expect(find.text('Payme'), findsOneWidget);
       // Yetkazib berish tanlangani uchun naqd yorlig'i kuryerga ishora qiladi.
       expect(find.text('Kuryerga naqd'), findsOneWidget);
 
-      // Default — Payme: both cards keep the neutral surface.
+      // Default — Payme: only the selected household option is tinted.
       expect(
         _cardBorder(tester, 'checkout-payment-payme').color,
-        AppColors.primary,
+        XozmakTheme.primary,
       );
       expect(_cardBorder(tester, 'checkout-payment-payme').width, 2);
       expect(
         _cardBorder(tester, 'checkout-payment-cash').color,
-        isNot(AppColors.primary),
+        isNot(XozmakTheme.primary),
       );
 
       // Naqdga o'tish (bo'lim ro'yxat ichida — avval ko'rinadigan qilamiz).
@@ -238,11 +244,11 @@ void main() {
       await tester.pumpAndSettle();
       expect(
         _cardBorder(tester, 'checkout-payment-payme').color,
-        isNot(AppColors.primary),
+        isNot(XozmakTheme.primary),
       );
       expect(
         _cardBorder(tester, 'checkout-payment-cash').color,
-        AppColors.primary,
+        XozmakTheme.primary,
       );
 
       // Qayta Payme'ga qaytish.
@@ -254,7 +260,7 @@ void main() {
       await tester.pumpAndSettle();
       expect(
         _cardBorder(tester, 'checkout-payment-payme').color,
-        AppColors.primary,
+        XozmakTheme.primary,
       );
     });
   }

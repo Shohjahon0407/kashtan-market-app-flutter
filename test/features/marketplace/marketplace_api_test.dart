@@ -145,6 +145,44 @@ void main() {
     );
   }
 
+  test('Xozmak filters and sort are sent with scoped search', () async {
+    final api = CatalogApi(
+      client(
+        (_, _) => _json({
+          'results': [
+            {..._product(), 'average_rating': '4.7', 'reviews_count': 6},
+          ],
+        }),
+      ),
+    );
+    final page = await api.fetchProducts(
+      storeType: 'household',
+      categoryId: 'tools',
+      query: 'drel',
+      options: (
+        order: CatalogOrder.cheapest,
+        discounted: true,
+        inStock: false,
+        minPrice: 10000,
+        maxPrice: 65000,
+      ),
+    );
+    expect(adapter.requests.single.query, {
+      'store_type': 'household',
+      'page_size': 20,
+      'lang': 'uz',
+      'category': 'tools',
+      'q': 'drel',
+      'ordering': 'price',
+      'price_across_images': true,
+      'min_price': 10000,
+      'max_price': 65000,
+      'has_discount': true,
+    });
+    expect(page.items.single.averageRating, 4.7);
+    expect(page.items.single.reviewsCount, 6);
+  });
+
   test(
     'store qidiruvi dedicated endpointga faqat store_type va q yuboradi',
     () async {
@@ -227,7 +265,13 @@ void main() {
       recoSession: () => 3,
     );
 
-    final dishes = await api.fetchRestaurantMenu();
+    final previews = <List<String>>[];
+    final dishes = await api.fetchRestaurantMenu(
+      onPreview: (items) => previews.add([for (final item in items) item.id]),
+    );
+    expect(previews, [
+      ['dish-1'],
+    ]);
 
     expect(dishes.map((dish) => dish.id), ['dish-1', 'dish-2']);
     expect(adapter.requests, hasLength(2));

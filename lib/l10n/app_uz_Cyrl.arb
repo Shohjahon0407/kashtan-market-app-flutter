@@ -1,4 +1,22 @@
 {
+  "catalogFilters": "Филтрлар",
+  "orderCheckPending": "Буюртмани текшириш",
+  "orderDamaged": "Олдинги уринишни тиклаб бўлмади. Янги хариддан олдин буюртмаларингизни текширинг.",
+  "orderChecked": "Буюртмаларни текширдим",
+  "orderAgain": "Қайта буюртма",
+  "orderAddAvailable": "Танланганларни саватга қўшиш",
+  "orderRecheck": "Нарх ёки қолдиқ ўзгарди. Қайта текширинг.",
+  "orderReselect": "Қайта танланг",
+  "orderLastSync": "Охирги янгиланиш",
+  "orderStale": "Янгиланмади. Эски маълумот кўрсатилмоқда.",
+  "searchAvailable": "Фақат мавжуд",
+  "searchPopular": "Оммабоп қидирувлар",
+  "paymeCheckFailed": "Payme ҳолатини текшириб бўлмади",
+  "homeMarinade": "Мариновка",
+  "homeNoStores": "Ҳозирча очиқ дўкон йўқ",
+  "shashlikSubtitle": "Пиширишга тайёр маринадланган маҳсулотлар",
+  "shashlikSearchHint": "Шашлик, кўмир ёки бошқа маҳсулот",
+  "shashlikKg": "кг",
   "shashlikCartUpdated": "Сават янгиланди",
   "shashlikSaveQuantity": "Миқдорни сақлаш",
   "shashlikChooseQuantity": "Миқдорни танлаш",
@@ -14,7 +32,7 @@
   },
   "cartCheckoutAction": "Расмийлаштириш",
   "cartOrderSummaryTitle": "Буюртмангиз",
-  "cartItemsLine": "{count} та товар",
+  "cartItemsLine": "{count} та маҳсулот",
   "@cartItemsLine": {
     "placeholders": {
       "count": {
@@ -23,7 +41,7 @@
     }
   },
   "cartDiscount": "Чегирма",
-  "cartPerUnit": "{price}/dona",
+  "cartPerUnit": "{price}/дона",
   "@cartPerUnit": {
     "placeholders": {
       "price": {
@@ -42,7 +60,7 @@
     }
   },
   "checkoutReceiveMethod": "Олиш усули",
-  "checkoutCourier": "Курер",
+  "checkoutCourier": "Курьер",
   "checkoutPickupFree": "бепул",
   "checkoutChooseAddressHint": "манзил танланг",
   "checkoutChangeOther": "Бошқасини танлаш",
@@ -56,13 +74,14 @@
   "checkoutRecipientSave": "Сақлаш",
   "checkoutRecipientReset": "Ўзимга",
   "checkoutRecipientPhoneInvalid": "Телефон рақамини тўғри киритинг",
+  "checkoutRecipientNameRequired": "Олувчининг исмини киритинг",
   "checkoutPickupReadyHint": "Тайёр бўлгач хабар берамиз",
   "checkoutPaymentType": "Тўлов тури",
   "checkoutOrderSummary": "Сизнинг буюртмангиз",
   "checkoutPayOnReceive": "Олинганда тўланади",
-  "checkoutPayOnReceiveCaption": "Курерга ёки дўконда нақд пул билан",
-  "checkoutPayOnlineCaption": "Пайме — УЗКАРД, HUMO, Виса, Мастеркард",
-  "checkoutPayWithPayme": "Пайме орқали тўлаш",
+  "checkoutPayOnReceiveCaption": "Курьерга ёки дўконда нақд пул билан",
+  "checkoutPayOnlineCaption": "Payme — UZCARD, HUMO, Visa, Mastercard",
+  "checkoutPayWithPayme": "Payme орқали тўлаш",
   "checkoutDeliveryFree": "Бепул",
   "checkoutTotal": "Жами",
   "checkoutMinimumTitle": "Минимал буюртма суммасига етмади",
@@ -76,6 +95,30 @@
   "cartChoosePickup": "Олиб кетиш филиалини танланг",
   "cartOrderChanged": "Буюртма шартлари ўзгарди. Саватни текширинг.",
   "cartStockUnavailable": "Танланган миқдор ҳозирча мавжуд эмас. Миқдорни камайтиринг.",
+  "cartStockAvailableOnly": "Омборда фақат {count} та қолди",
+  "@cartStockAvailableOnly": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "cartWeightLimit": "Бир буюртмада кўпи билан {kg} кг гўшт олиш мумкин",
+  "@cartWeightLimit": {
+    "placeholders": {
+      "kg": {
+        "type": "String"
+      }
+    }
+  },
+  "cartQuantityLimit": "Битта маҳсулотдан кўпи билан {count} та қўшиш мумкин",
+  "@cartQuantityLimit": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
   "cartProductsTitle": "Маҳсулотлар",
   "cartDeliveryNotAvailable": "Бу манзилга етказиб бериб бўлмайди",
   "cartRefreshError": "Саватни янгилаб бўлмади. Қайта уриниб кўринг.",
@@ -106,6 +149,17 @@
   "checkoutMinimumNeedsAddress": "Етказиш нархини ҳисоблаш учун манзилни танланг.",
   "addressCoverageLoading": "Харита маълумотлари юкланмоқда…",
   "addressRadiusLimit": "Нуқтани яшил доира ичида танланг. Ҳудуддан ташқаридаги манзилни тасдиқлаб бўлмайди.",
+  "mapLocateMe": "Жойлашувим",
+  "mapChooseHere": "Шу жойни танлаш",
+  "mapAddressDetails": "Манзил тафсилотлари",
+  "mapMoveHint": "Харитани суринг ёки керакли жойни босинг",
+  "promoTitle": "Бепул етказишларим",
+  "promoGuest": "Илк {count} та буюртмада етказиш бепул",
+  "promoLeft": "{limit} тадан {count} та бепул етказиш қолди",
+  "promoRules": "Барча дўконлар учун умумий. Маҳсулотлар пулли. Бир қурилмада фақат биринчи тасдиқланган аккаунт учун.",
+  "promoDiscount": "Етказиш чегирмаси",
+  "promoSaved": "Тежайсиз: {amount} · Кейин қолади: {count} та",
+  "promoChanged": "Етказиш нархи ўзгарди. Жами суммани қайта текширинг.",
   "addressAddTitle": "Янги манзил қўшиш",
   "addressEditTitle": "Манзилни таҳрирлаш",
   "addressSelectPoint": "Етказиш нуқтасини белгиланг",
@@ -114,9 +168,9 @@
   "addressTypeHome": "Уй",
   "addressTypeWork": "Ишхона",
   "addressTypeOther": "Бошқа",
-  "addressTypeLabel": "МАНЗИЛ TURI",
-  "addressCourierNote": "Курер учун мўлжал ёки изоҳ (ихтиёрий)",
-  "addressCourierNoteHint": "Масалан: магазин орқасидаги дарвоза, домофон коди 124",
+  "addressTypeLabel": "МАНЗИЛ ТУРИ",
+  "addressCourierNote": "Манзилга изоҳ (ихтиёрий)",
+  "addressCourierNoteHint": "Масалан: дўкон орқасидаги дарвоза, домофон коди 124",
   "addressConfirmPoint": "Ушбу манзилни тасдиқлаш",
   "addressMapRetry": "Харита юкланмади. Қайта юклаш",
   "categoryAdDetails": "Батафсил",
@@ -155,17 +209,21 @@
   "checkoutNoteNoBell": "Эшик қўнғироғини чалманг",
   "checkoutNoteCall": "Етиб келганда қўнғироқ қилинг",
   "checkoutNoteNoOnion": "Пиёзсиз бўлсин",
+  "checkoutNotePickupPlaceholder": "Масалан, қачон олиб кетишингиз ёки буюртма бўйича изоҳ...",
+  "checkoutNoteCallWhenReady": "Тайёр бўлганда қўнғироқ қилинг",
   "checkoutCostBreakdown": "Ҳисоб-китоб",
   "checkoutGrandTotal": "Жами тўлов",
   "checkoutSelectedAddress": "Танланган",
   "checkoutReviewHint": "Тасдиқлашдан олдин манзил ва буюртмани текширинг",
+  "checkoutReviewHintPickup": "Тасдиқлашдан олдин филиал ва буюртмани текширинг",
   "checkoutHelpTitle": "Буюртма ҳақида",
   "checkoutHelpBody": "Етказиш манзилини ва тўлов усулини танланг. Етказиш ҳудуди харитада кўрсатилган. Буюртма фақат манзил ва етказиш нархи текширилгач тасдиқланади. Олиб кетишда мос филиални танланг.",
   "catalogImagelessPull": "Расмсиз маҳсулотларни кўриш учун яна юқорига тортинг",
   "catalogImagelessRelease": "Қўйиб юборинг",
   "catalogImagelessShow": "Расмсизларни кўрсатиш",
+  "catalogUnavailableShow": "Сотувда йўқ маҳсулотларни кўрсатиш",
   "@@locale": "uz_Cyrl",
-  "addressLocationUnavailable": "Локацияни аниқлаб бўлмади. ГПСъни текширинг ёки харитада нуқтани қўлда танланг.",
+  "addressLocationUnavailable": "Жойлашувни аниқлаб бўлмади. GPS’ни текширинг ёки харитада нуқтани қўлда танланг.",
   "appName": "Besh Kashtan",
   "@appName": {
     "description": "Ilova nomi"
@@ -179,6 +237,7 @@
   "commonSearch": "Қидириш",
   "commonAll": "Барчаси",
   "commonLoading": "Юкланмоқда...",
+  "commonLoadingSlow": "Бироз кўпроқ вақт кетяпти…",
   "commonEmpty": "Ҳозирча бўш",
   "commonYes": "Ҳа",
   "commonNo": "Йўқ",
@@ -198,8 +257,11 @@
   "errorForbidden": "Бу амалга рухсат йўқ.",
   "authPhoneTitle": "Телефон рақамингиз",
   "authPhoneSubtitle": "Кириш учун рақамингизни киритинг",
-  "authRequiredTitle": "Аввал иловага киринг",
-  "authRequiredSubtitle": "Давом этиш учун телефон рақамингизни киритинг",
+  "authRequiredTitle": "Хуш келибсиз!",
+  "authRequiredSubtitle": "Кириш усулини танланг",
+  "authByPhone": "Телефон рақами орқали кириш",
+  "authOr": "ёки",
+  "authBotNumber": "Ботдан код олиш учун рақамингизни киритинг",
   "authPhoneHint": "90 123 45 67",
   "authSendCode": "Код олиш",
   "authOtpTitle": "Тасдиқлаш коди",
@@ -250,6 +312,37 @@
   "storeRestaurant": "Ресторан",
   "storeShashlik": "Шашлик",
   "storeMeat": "Гўшт маҳсулотлари",
+  "storeMeatAssortment": "Мол, қўй ва от гўшти, қази",
+  "meatShop": "Гўшт дўкони",
+  "meatSearch": "Гўшт ва қази қидиринг",
+  "meatBeef": "Мол",
+  "meatLamb": "Қўй",
+  "meatHorse": "От",
+  "meatLiver": "Жигар",
+  "meatOther": "Бошқа",
+  "meatChooseWeight": "Вазн танлаш",
+  "meatChooseCount": "Миқдор танлаш",
+  "meatWeight": "Вазн",
+  "meatGram": "г",
+  "meatKg": "кг",
+  "meatRemaining": "Яна {kg} кг қўшиш мумкин",
+  "@meatRemaining": {
+    "placeholders": {
+      "kg": {
+        "type": "String"
+      }
+    }
+  },
+  "meatLimitReached": "Вазн чегарасига етдингиз",
+  "meatOrderWeight": "Буюртма вазни",
+  "meatOverLimit": "Вазнни {kg} кг га камайтиринг",
+  "@meatOverLimit": {
+    "placeholders": {
+      "kg": {
+        "type": "String"
+      }
+    }
+  },
   "meatProductLamb": "Қўй гўшти",
   "meatProductBeef": "Мол гўшти",
   "meatProductHorse": "От гўшти",
@@ -275,7 +368,22 @@
   "shashlikChooseProduct": "Маҳсулот турини ва миқдорини танланг",
   "shashlikQuantity": "Миқдор",
   "shashlikQuantityHint": "Миқдорни суриб танланг ёки рақамни босиб киритинг",
-  "shashlikQuantityInvalid": "1 дан 999 999 гача бутун сон киритинг",
+  "shashlikQuantityInvalid": "1 дан {max} гача бутун сон киритинг",
+  "@shashlikQuantityInvalid": {
+    "placeholders": {
+      "max": {
+        "type": "int"
+      }
+    }
+  },
+  "meatWeightLimitHint": "Бир буюртмада кўпи билан {kg} кг",
+  "@meatWeightLimitHint": {
+    "placeholders": {
+      "kg": {
+        "type": "String"
+      }
+    }
+  },
   "shashlikAddToCart": "Саватга қўшиш",
   "shashlikPriceFrom": "{price} дан",
   "@shashlikPriceFrom": {
@@ -340,7 +448,7 @@
   },
   "checkoutMinimumReached": "Минимал буюртма суммаси тўпланди",
   "checkoutAddProducts": "Маҳсулот қўшиш",
-  "cartEmptyStore": "сават бўш",
+  "cartEmptyStore": "Сават бўш",
   "cartMainSubtitle": "Ҳар бир дўкон алоҳида етказади — буюртмалар ҳам алоҳида берилади",
   "cartItemsCount": "{count} та",
   "@cartItemsCount": {
@@ -374,6 +482,9 @@
   "profileDeleteAccountConfirm": "Бутунлай ўчириш",
   "profileLanguage": "Тил",
   "profileAddresses": "Манзиллар",
+  "profileSectionAccount": "Ҳисоб",
+  "profileSectionHelp": "Ёрдам",
+  "profileSectionLegal": "Ҳуқуқий маълумот",
   "profileNotifications": "Билдиришномалар",
   "profileSupport": "Ёрдам",
   "languageUz": "O'zbekcha",
@@ -402,14 +513,57 @@
     }
   },
   "authChangeNumber": "Рақамни ўзгартириш",
-  "authOtpHint": "СМСъдаги 6 хонали код",
+  "authOtpHint": "SMS’даги 6 хонали код",
   "authOtpExpired": "Код муддати тугади",
   "authPhoneInvalidOperator": "Бундай оператор коди мавжуд эмас.",
+  "authTelegramContinue": "Telegram орқали код олиш",
+  "authOtpTelegramFallback": "SMS келмадими? Telegram орқали олинг",
+  "authOtpSubtitleTelegram": "{phone} учун код Telegram’даги Besh Kashtan ботига келади: ботда «Start» тугмасини босинг ва кодни шу ерга киритинг.",
+  "@authOtpSubtitleTelegram": {
+    "placeholders": {
+      "phone": {
+        "type": "String"
+      }
+    }
+  },
+  "authTelegramOpen": "Telegram’ни очиш",
+  "authOtpPaste": "Кодни қўйиш",
+  "authOtpPasteEmpty": "Нусхаланган 6 хонали код топилмади.",
+  "authOtpViaSms": "Кодни SMS орқали олиш",
+  "authErrorTelegramUnavailable": "Telegram орқали кириш ҳозир ишламаяпти. Кодни SMS орқали олинг.",
+  "authTelegramOpenFailed": "Telegram очилмади. У ўрнатилганини текширинг ёки кодни SMS орқали олинг.",
+  "authTelegramLogin": "Telegram орқали кириш",
+  "authOtpTelegramLogin": "SMS келмадими? Telegram орқали киринг",
+  "authTelegramLoginHint": "Telegram’да киришни тасдиқланг ва рақамингизни улашишга рухсат беринг.",
+  "authTelegramLoginCompleting": "Кирилмоқда…",
+  "authTelegramLoginCancelled": "Telegram’да кириш тасдиқланмади. Қайтадан уриниб кўринг ёки SMS орқали киринг.",
+  "authErrorTelegramLoginExpired": "Кириш муддати тугади. «Telegram орқали кириш»ни қайта босинг.",
+  "authErrorTelegramLoginFailed": "Telegram орқали кириб бўлмади. Қайтадан уриниб кўринг ёки SMS орқали киринг.",
+  "authErrorTelegramPhoneRequired": "Telegram рақамингизни бермади. Қайтадан уриниб, рақамни улашишга рухсат беринг ёки SMS орқали киринг.",
+  "authErrorTelegramPhoneNotUz": "Telegram’даги рақамингиз Ўзбекистон рақами эмас. SMS орқали киринг.",
+  "authErrorAccountBlocked": "Бу ҳисоб блокланган. Қўллаб-қувватлаш хизматига мурожаат қилинг.",
   "homeGreeting": "Хуш келибсиз!",
   "homePlaceholder": "Бош саҳифа кейинги босқичда қурилади.",
   "homeDeliverTitle": "Уйингизга етказиб берамиз",
   "homeAddressNotSelected": "Манзил танланмаган",
+  "homeReturn": "Бош саҳифага қайтиш",
+  "homeMeatLabel": "Гўшт",
+  "homeSearchHint": "Маҳсулот ёки таом қидиринг",
+  "homeTrackOrder": "Буюртмани кузатиш",
   "homeStoresTitle": "Дўконлар",
+  "homePreparedGrill": "Тайёр шашлик",
+  "homeHouseholdBrand": "Хозмак",
+  "homeMarinadeCaption": "Мангал учун",
+  "homePreparedMeals": "Тайёр таомлар",
+  "homeHouseholdDescription": "Хозмак · Кундалик буюмлар",
+  "homeShashlikTitle": "Шашлик мариновка",
+  "homeShashlikDescription": "Мангалда пиширишга тайёр",
+  "homeOfiyatTitle": "Офият ресторани",
+  "homeOfiyatSubtitle": "Миллий таомлар",
+  "homeOfiyatOrderAction": "Менюни очиш",
+  "homeGrocerySubtitle": "Кундалик маҳсулотлар",
+  "homeHouseholdSubtitle": "Уй-рўзғор моллари",
+  "homeShashlikSubtitle": "Пиширишга тайёр",
   "homeMissingProductAction": "Маҳсулот топилмадими?",
   "homeRequestText": "Матн",
   "homeRequestImage": "Расм",
@@ -421,12 +575,12 @@
   "@searchResultsCount": {
     "placeholders": {
       "count": {
-        "type": "int"
+        "type": "String"
       }
     }
   },
   "searchMissingTitle": "Қидирганингиз топилмади?",
-  "searchMissingSubtitle": "Йўқ товар буюртмаси беринг — матн, расм ёки овоз",
+  "searchMissingSubtitle": "Керакли маҳсулотни сўранг — матн, расм ёки овоз орқали",
   "storeComingSoon": "Бу бўлим кейинги босқичда қурилади",
   "profileSheetTitle": "Профил",
   "profileUnnamed": "Фойдаланувчи",
@@ -456,6 +610,18 @@
   "catalogSearchHint": "Шу дўкондан қидиринг",
   "catalogCategoryFilter": "Категориялар",
   "householdSearchHint": "Хозмакдан қидириш",
+  "catalogSort": "Саралаш",
+  "catalogStandard": "Одатий тартиб",
+  "catalogCheapest": "Аввал арзонлари",
+  "catalogExpensive": "Аввал қимматлари",
+  "catalogBestRated": "Юқори баҳоланган",
+  "catalogPrice": "Нарх",
+  "catalogPriceMin": "Энг кам",
+  "catalogPriceMax": "Энг кўп",
+  "catalogInvalidRange": "Энг кам нарх энг юқори нархдан ошмаслиги керак",
+  "catalogReset": "Филтрларни тозалаш",
+  "catalogApply": "Қўллаш",
+  "catalogExplore": "Кўриш",
   "householdCategorySearchHint": "Категория қидириш",
   "householdSectionHomeTools": "Уй, қурилиш ва устачилик",
   "householdSectionTechTransport": "Техника ва транспорт",
@@ -463,6 +629,16 @@
   "householdSectionClothingCare": "Кийим ва шахсий парвариш",
   "householdSectionKidsHobbyOther": "Болалар, ҳобби ва бошқа",
   "restaurantCartDishes": "Таомлар",
+  "restaurantPriceList": "Нархлар",
+  "restaurantGrid": "Карталар",
+  "restaurantOnlyAvailable": "Фақат мавжуд таомлар",
+  "restaurantRecent": "Охирги қидирувлар",
+  "restaurantPair": "Бирга мазалироқ",
+  "restaurantSizeReset": "Ўлчам ўзгарди. Қўшимчаларни қайта танланг.",
+  "restaurantMore": "Яна",
+  "restaurantClearHistory": "Тозалаш",
+  "restaurantLess": "Йиғиш",
+  "restaurantPopularSearch": "Кўп танланадиган таомлар",
   "restaurantMenuTab": "Меню",
   "restaurantCategories": "Бошқа овқатлар",
   "restaurantPullForCategories": "Юқорига тортинг ёки босинг",
@@ -509,12 +685,30 @@
   "productUnavailable": "Ҳозир харид қилиб бўлмайди",
   "productSoldOut": "Тугади",
   "productSoldOutDetail": "Бу таом ҳозирча тугаган.",
+  "productOutOfStockDetail": "Бу маҳсулот омборда қолмаган.",
+  "productStockLeft": "Қолдиқ: {count} та",
+  "@productStockLeft": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "productInStock": "Омборда: {count} та",
+  "@productInStock": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
   "paymeAwaitingPayment": "Тўлов кутилмоқда",
   "paymePaymentRefundPending": "Буюртма бекор қилинди. Пул қайтарилиши кутилмоқда.",
   "paymePaymentRefunded": "Пул қайтарилди",
-  "paymePayButton": "Пайме орқали тўлаш",
+  "paymePayButton": "Payme орқали тўлаш",
   "paymeCheckPayment": "Тўловни текшириш",
-  "paymeUnavailable": "Пайме орқали тўлов хизмати вақтинча мавжуд эмас",
+  "paymeUnavailable": "Payme орқали тўлов хизмати вақтинча мавжуд эмас",
+  "cartStoreConflict": "Саватда бошқа дўкон маҳсулотлари бор. Аввал саватни тозаланг, кейин қайта қўшинг.",
   "paymePaymentPaid": "Тўлов амалга оширилди",
   "paymePaymentPending": "Тўлов ҳали тасдиқланмади. Бироздан сўнг қайта текширинг",
   "paymePaymentFailed": "Тўлов амалга ошмади. Қайта уриниб кўринг",
@@ -532,7 +726,7 @@
   "productBuy": "Харид қилиш",
   "productAddShort": "Саватга",
   "productGoToCart": "Саватга ўтиш",
-  "productAdded": "Товар саватга қўшилди",
+  "productAdded": "Маҳсулот саватга қўшилди",
   "productImageCount": "{count} та расм",
   "@productImageCount": {
     "placeholders": {
@@ -543,7 +737,9 @@
   },
   "productDescription": "Тавсиф",
   "productRelated": "Ўхшаш маҳсулотлар",
-  "homeForYou": "Сиз учун",
+  "productShare": "Улашиш",
+  "productShareNotFound": "Маҳсулот топилмади ёки сотувдан олинган.",
+  "homeForYou": "Сиз учун таомлар",
   "homeForYouSubtitle": "Қизиқишларингизга қараб танладик",
   "catalogSimilarTo": "«{name}»га ўхшашлар",
   "@catalogSimilarTo": {
@@ -585,8 +781,8 @@
   "checkoutEstimateUnavailable": "Бу манзилга етказиб бериш мавжуд эмас",
   "checkoutDistance": "Масофа",
   "checkoutPaymentMethod": "Тўлов усули",
-  "checkoutPayPayme": "Пайме",
-  "checkoutPayCashCourier": "Курерга нақд",
+  "checkoutPayPayme": "Payme",
+  "checkoutPayCashCourier": "Курьерга нақд",
   "checkoutPayCashStore": "Дўконда нақд",
   "checkoutNote": "Буюртмага изоҳ",
   "checkoutSubmit": "Буюртмани тасдиқлаш",
@@ -605,13 +801,26 @@
   "addressCurrentLocation": "Мен турган жойлашувни аниқлаш",
   "mapZoomIn": "Харитани катталаштириш",
   "mapZoomOut": "Харитани кичиклаштириш",
-  "addressLocationDenied": "Локация рухсати берилмади. Нуқтани харитада қўлда танланг.",
-  "addressLocationRequired": "Харитада локацияни танланг",
+  "addressLocationDenied": "Жойлашув рухсати берилмади. Нуқтани харитада қўлда танланг.",
+  "addressLocationRequired": "Харитада жойлашувни танланг",
   "addressesEmpty": "Ҳозирча манзил қўшилмаган",
   "addressDefaultLabel": "Асосий",
-  "ordersToday": "Бугунги",
+  "orderOverdueTitle": "Буюртма кечикяпти",
+  "orderOverdueHint": "Кечикиш учун узр сўраймиз. Саволингиз бўлса, ёрдамга ёзинг.",
+  "orderCancelReason": "Сабаб: {reason}",
+  "@orderCancelReason": {"placeholders": {"reason": {"type": "String"}}},
+  "cartDeliveryFeePending": "Манзил танлангач ҳисобланади",
+  "storeOpenNow": "Очиқ",
+  "storeOpenUntil": "Очиқ · {time} гача",
+  "@storeOpenUntil": {"placeholders": {"time": {"type": "String"}}},
+  "storeClosedNow": "Ҳозир ёпиқ",
+  "storeClosedOpensAt": "Ёпиқ · {time} да очилади",
+  "@storeClosedOpensAt": {"placeholders": {"time": {"type": "String"}}},
+  "storeClosedOpensTomorrow": "Ёпиқ · эртага {time} да очилади",
+  "@storeClosedOpensTomorrow": {"placeholders": {"time": {"type": "String"}}},
+  "ordersToday": "Фаол ва бугунги",
   "ordersHistory": "Тарих",
-  "ordersTodayEmpty": "Бугун буюртмалар йўқ",
+  "ordersTodayEmpty": "Фаол буюртмалар йўқ",
   "ordersHistoryEmpty": "Буюртмалар тарихи бўш",
   "ordersMoreProducts": "+{count} та маҳсулот",
   "ordersLoadMore": "Яна кўрсатиш",
@@ -619,21 +828,21 @@
   "orderItems": "Маҳсулотлар",
   "orderAddress": "Манзил",
   "orderPickupBranch": "Олиб кетиш филиали",
-  "orderCourier": "Курер",
+  "orderCourier": "Курьер",
   "orderCancel": "Буюртмани бекор қилиш",
   "orderCancelConfirm": "Буюртмани бекор қилмоқчимисиз?",
-  "orderCancelCallCourier": "Курер буюртмангизни олиб йўлга чиқди. Бекор қилиш учун курерга қўнғироқ қилинг.",
-  "orderCancelCallAction": "Курерга қўнғироқ қилиш",
-  "orderCourierPhoneUnavailable": "Курер телефон рақами ҳозирча мавжуд эмас.",
+  "orderCancelCallCourier": "Курьер буюртмангизни олиб йўлга чиқди. Бекор қилиш учун курьерга қўнғироқ қилинг.",
+  "orderCancelCallAction": "Курьерга қўнғироқ қилиш",
+  "orderCourierPhoneUnavailable": "Курьер телефон рақами ҳозирча мавжуд эмас.",
   "unsupportedStoreTitle": "Номаълум дўкон",
-  "unsupportedStoreMessage": "Бу дўкон тури илова томонидан қўлланмайди.",
+  "unsupportedStoreMessage": "Бу дўкон тури иловада қўллаб-қувватланмайди.",
   "unsupportedStoreBack": "Бош саҳифага қайтиш",
   "routeNotFoundTitle": "Саҳифа топилмади",
   "routeNotFoundMessage": "Бу ҳавола эскирган ёки илованинг янги версиясини талаб қилади.",
   "supportCenterTitle": "Ёрдам ва мурожаатлар",
   "supportFormIntro": "Керакли маҳсулотни топмадингизми, таклифингиз ёки саволингиз борми? Матн, расм ёки овоз орқали юборинг.",
-  "supportMissingProductTitle": "Йўқ товарлар учун заказ бериш",
-  "supportMissingProductSubtitle": "Аппда топилмаган маҳсулотни бизга айтинг",
+  "supportMissingProductTitle": "Топилмаган маҳсулотни сўраш",
+  "supportMissingProductSubtitle": "Иловада топилмаган маҳсулотни бизга айтинг",
   "supportMissingProductHint": "Қайси маҳсулот кераклигини батафсил ёзинг",
   "supportSuggestionTitle": "Таклиф юбориш",
   "supportSuggestionHint": "Иловани яхшилаш бўйича таклифингизни ёзинг",
@@ -653,7 +862,7 @@
   "supportImageTooLarge": "Расм ҳажми 8 МБдан ошмаслиги керак.",
   "supportVoiceTooLarge": "Овоз ҳажми 10 МБдан ошмаслиги керак.",
   "supportAtLeastOne": "Матн ёки расм/овоздан камида биттасини юборинг.",
-  "supportSelectStore": "Йўқ товар учун дўконни танланг.",
+  "supportSelectStore": "Маҳсулот қайси дўкондан кераклигини танланг.",
   "supportSend": "Юбориш",
   "supportSending": "Юборилмоқда...",
   "supportSent": "Мурожаатингиз юборилди",
@@ -667,11 +876,11 @@
   "supportContactNeededSubtitle": "Админ сиз билан боғланиши учун исм ва фамилиянгизни киритинг.",
   "supportFirstName": "Исм",
   "supportLastName": "Фамилия",
-  "supportRequestProductAction": "Шу маҳсулотга заказ бериш",
+  "supportRequestProductAction": "Шу маҳсулотни сўраш",
   "supportRemoveAttachment": "Бириктирмани ўчириш",
   "supportImageAttached": "Расм бириктирилди",
   "supportVoiceAttached": "Овоз бириктирилди",
-  "supportOneAttachment": "1 та файл",
+  "supportOneAttachment": "Кўпи билан 1 та",
   "supportChooseStoreQuestion": "Қайси дўкондан?",
   "supportResponseHint": "Оператор мурожаатингизни кўриб чиқади",
   "videoFeedTitle": "Видео лента",
@@ -690,17 +899,17 @@
   "videoProductsLoadError": "Маҳсулотларни юклаб бўлмади.",
   "videoYou": "Сиз",
   "orderWaitingElapsed": "Кутилмоқда: {elapsed}",
-  "orderStatusDelivering": "Курер йўлда",
+  "orderStatusDelivering": "Курьер йўлда",
   "orderStageAwaiting": "Буюртма тасдиқланиши кутилмоқда",
-  "orderStageAwaitingHint": "Курер буюртмангизни кўриб чиқмоқда",
+  "orderStageAwaitingHint": "Курьер буюртмангизни кўриб чиқмоқда",
   "orderStagePreparing": "Буюртмангиз тайёрланмоқда",
-  "orderStagePreparingHint": "Курер дўконга йўл олди",
-  "orderStageOnWay": "Курер сиз томон йўлга чиқди",
+  "orderStagePreparingHint": "Курьер дўконга йўл олди",
+  "orderStageOnWay": "Курьер сиз томон йўлга чиқди",
   "orderStageOnWayHint": "Буюртмангиз манзилингиз томон келмоқда",
   "orderStageDelivered": "Буюртма етказилди",
   "orderStageDeliveredHint": "Харидингиз учун раҳмат!",
   "orderDeliveryWindowTitle": "Етказиб берадиган вақтимиз",
-  "orderDeliveryWindowPending": "Курер тасдиқлагач аниқланади",
+  "orderDeliveryWindowPending": "Курьер тасдиқлагач аниқланади",
   "orderDeliveredAt": "Етказилди · {time}",
   "@orderDeliveredAt": {
     "placeholders": {
@@ -721,15 +930,15 @@
   "orderDeliveryDetails": "Етказиш тафсилотлари",
   "orderRecipientPhone": "Олувчининг рақами",
   "orderPaymentMethodLabel": "Тўлов усули",
-  "orderPaymentCash": "Нақд, курерга",
-  "orderPaymentPayme": "Пайме",
+  "orderPaymentCash": "Нақд, курьерга",
+  "orderPaymentPayme": "Payme",
   "orderDeliveryFree": "Бепул",
   "orderBackToOrder": "Буюртмага қайтиш",
   "orderHelp": "Ёрдам",
   "orderOpenMap": "Харитани катталаштириш",
   "orderStatusAwaiting": "Тасдиқланиши кутилмоқда",
   "orderStatusPreparing": "Тайёрланмоқда",
-  "orderCourierRole": "Курер",
+  "orderCourierRole": "Курьер",
   "orderVehicleFoot": "Пиёда",
   "orderVehicleBicycle": "Велосипед",
   "orderVehicleMotorcycle": "Мотоцикл",
@@ -741,10 +950,10 @@
   "orderCallCourier": "Қўнғироқ қилиш",
   "orderCopyPhone": "Рақамни нусхалаш",
   "orderPhoneCopied": "Телефон рақами нусхаланди",
-  "orderLocationUpdated": "Локация {seconds} сония олдин янгиланди",
-  "orderLocationDelayed": "Локация янгиланиши кечикмоқда",
-  "orderLocationUnavailable": "Курер локацияси вақтинча мавжуд эмас",
-  "orderRouteUnavailable": "Йўл маълумоти олинмади. Курернинг жорий нуқтаси кўрсатилмоқда.",
+  "orderLocationUpdated": "Жойлашув {seconds} сония олдин янгиланди",
+  "orderLocationDelayed": "Жойлашув янгиланиши кечикмоқда",
+  "orderLocationUnavailable": "Курьер жойлашуви вақтинча мавжуд эмас",
+  "orderRouteUnavailable": "Йўл маълумоти олинмади. Курьернинг жорий нуқтаси кўрсатилмоқда.",
   "orderMapEta": "Харита бўйича: {minutes} дақиқа",
   "orderVehicle": "Транспорт",
   "notificationsTitle": "Билдиришномалар",
@@ -758,6 +967,15 @@
   "productReviewAlreadyWritten": "Сиз бу маҳсулотга аллақачон изоҳ ёзгансиз",
   "productReviewCommentHint": "Маҳсулот ҳақидаги фикрингиз",
   "productReviewSubmit": "Юбориш",
+  "productPhotoZoom": "Расмни катталаштириш",
+  "productReviewStarLabel": "{count} юлдуз",
+  "@productReviewStarLabel": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
   "productReviewSuccess": "Баҳо ва изоҳингиз юборилди",
   "orderDeliveryWithinOneDay": "1 кун ичида етказилади",
   "orderDeliveryWithinTwoDays": "2 кун ичида етказилади",
@@ -783,7 +1001,7 @@
   "ugcUserBlocked": "Фойдаланувчи блокланди. Унинг изоҳлари сизга кўринмайди.",
   "ugcBlockedUsers": "Блокланган фойдаланувчилар",
   "ugcBlockedUsersEmpty": "Блокланган фойдаланувчилар йўқ",
-  "ugcBlockConfirmation": "{name} фойдаланувчисини блоклайсизми? Унинг публик изоҳ ва шарҳлари сизга кўринмайди.",
+  "ugcBlockConfirmation": "{name} фойдаланувчисини блоклайсизми? Унинг оммавий изоҳ ва шарҳлари сизга кўринмайди.",
   "@ugcBlockConfirmation": {
     "placeholders": {
       "name": {
@@ -799,12 +1017,12 @@
   "checkoutMapExpand": "Кенгайтириш",
   "checkoutMapLocating": "Жойлашув аниқланмоқда",
   "checkoutMapGpsUnavailable": "Телефон жойлашувини аниқлаб бўлмади. Манзилни қўлда танлашингиз мумкин.",
-  "checkoutGpsDenied": "Локация рухсати берилмади. Етказиш манзилини қўлда танлашингиз мумкин.",
-  "checkoutGpsDeniedForever": "Локация рухсатини телефон созламаларидан ёқинг ёки манзилни қўлда танланг.",
+  "checkoutGpsDenied": "Жойлашув рухсати берилмади. Етказиш манзилини қўлда танлашингиз мумкин.",
+  "checkoutGpsDeniedForever": "Жойлашув рухсатини телефон созламаларидан ёқинг ёки манзилни қўлда танланг.",
   "checkoutGpsDisabled": "GPS ўчиқ. Уни ёқинг ёки манзилни қўлда танланг.",
   "checkoutGpsTimeout": "GPS жавоби кечикди. Қайта уриниб кўринг ёки манзилни қўлда танланг.",
   "checkoutGpsStale": "GPS нуқтаси эскирган. Жойлашувни қайта аниқланг ёки манзилни қўлда танланг.",
-  "checkoutGpsApproximate": "Жойлашув тахминий. Телефонингизда аниқ локацияни ёқинг ёки ГПСъни қайта текширинг.",
+  "checkoutGpsApproximate": "Жойлашув тахминий. Телефонингизда аниқ жойлашувни ёқинг ёки GPS’ни қайта текширинг.",
   "checkoutGpsSettings": "Созламаларни очиш",
   "checkoutMapTilesUnavailable": "Харита расмлари юкланмади. Манзил белгилари ишлайди.",
   "checkoutMapCoverageUnavailable": "Филиални харитада кўрсатиб бўлмади. Сақланган манзилни танлашингиз мумкин.",
@@ -835,5 +1053,65 @@
   "checkoutResumePending": "Олдинги буюртма натижасини текшириш керак. Давом этинг.",
   "catalogSwipeProducts": "Ёнга суринг",
   "storeSwitchTitle": "Дўконни алмаштириш",
-  "storeSwitchKeepsCart": "Ҳар бир дўкондаги саватингиз ва танловларингиз сақланади."
+  "storeSwitchKeepsCart": "Ҳар бир дўкондаги саватингиз ва танловларингиз сақланади.",
+  "addressPinnedOnMap": "Харитада белгиланган жой",
+  "addressDistanceFromStore": "дўкондан {distance}",
+  "@addressDistanceFromStore": {
+    "placeholders": {
+      "distance": {
+        "type": "String"
+      }
+    }
+  },
+  "dishPriceFrom": "{price}дан",
+  "@dishPriceFrom": {
+    "description": "O'lchamli taom kartasi: eng arzon o'lcham narxi",
+    "placeholders": {
+      "price": {
+        "type": "String"
+      }
+    }
+  },
+  "dishSizeCount": "{count, plural, other {{count} ўлчам}}",
+  "@dishSizeCount": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "dishSizeTitle": "Ўлчам",
+  "dishServingGrams": "≈ {grams} г",
+  "@dishServingGrams": {
+    "placeholders": {
+      "grams": {
+        "type": "int"
+      }
+    }
+  },
+  "@ordersMoreProducts": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "distanceKm": "{value} км",
+  "@distanceKm": {
+    "placeholders": {
+      "value": {
+        "type": "String"
+      }
+    }
+  },
+  "distanceMeters": "{value} м",
+  "@distanceMeters": {
+    "placeholders": {
+      "value": {
+        "type": "int"
+      }
+    }
+  },
+  "orderStageStorePreparingHint": "Дўкон буюртмангизни йиғмоқда",
+  "launchStoryCta": "Харидларга"
 }

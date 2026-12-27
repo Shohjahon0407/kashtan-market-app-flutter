@@ -3,46 +3,46 @@ import 'dart:async';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/localization/locale_controller.dart';
+import '../../../core/store_scope/store_type.dart';
 import '../../auth/domain/auth_controller.dart';
 import '../../catalog/data/product_models.dart';
 import 'interaction_tracker.dart';
 
-/// Home "Siz uchun" lentasi holati.
+/// Tavsiya lentasi holati.
 class ForYouFeed {
   const ForYouFeed({
     this.items = const [],
-    this.hasMore = false,
+    this.nextOffset,
     this.isLoadingMore = false,
   });
 
   final List<ProductSummary> items;
-  final bool hasMore;
+  final int? nextOffset;
   final bool isLoadingMore;
 
-  ForYouFeed copyWith({
-    List<ProductSummary>? items,
-    bool? hasMore,
-    bool? isLoadingMore,
-  }) => ForYouFeed(
-    items: items ?? this.items,
-    hasMore: hasMore ?? this.hasMore,
-    isLoadingMore: isLoadingMore ?? this.isLoadingMore,
-  );
+  bool get hasMore => nextOffset != null;
+
+  ForYouFeed _withLoadingMore(bool loading) =>
+      ForYouFeed(items: items, nextOffset: nextOffset, isLoadingMore: loading);
 }
 
-/// Home "Siz uchun" — barcha do'konlardan shaxsiy tavsiyalar, yon tomonga
-/// cheksiz scroll ([loadMore]).
-///
-/// Hech qachon xato holatiga tushmaydi (bo'sh ro'yxat — bo'lim chizilmaydi):
-/// tavsiya qo'shimcha, asosiy ekranni buzmasligi kerak. Foydalanuvchi
-/// [refreshEveryActivity] ta yangi mahsulot ko'rgach jim yangilanadi.
+/// Buyurtmalar ekranidagi barcha do'konlar tavsiyalari.
 final forYouControllerProvider =
     AsyncNotifierProvider<ForYouController, ForYouFeed>(ForYouController.new);
 
+/// Bosh ekranda faqat Ofiyat taomlari. Sahifalash buyurtmalardan mustaqil.
+final homeForYouControllerProvider =
+    AsyncNotifierProvider<ForYouController, ForYouFeed>(
+      () => ForYouController(storeType: StoreType.restaurant),
+    );
+
 class ForYouController extends AsyncNotifier<ForYouFeed> {
+  ForYouController({StoreType? storeType}) : _storeType = storeType;
+
   static const refreshEveryActivity = 3;
   static const pageSize = 20;
 
+  final StoreType? _storeType;
   int _loadedAtActivity = 0;
   int _session = _newSession();
   int _generation = 0;
@@ -62,21 +62,55 @@ class ForYouController extends AsyncNotifier<ForYouFeed> {
       }
     });
     _loadedAtActivity = ref.read(recoActivityProvider);
+    _generation++;
+    _refreshing = false;
     _session = _newSession();
-    return await _firstPage() ?? const ForYouFeed();
+    return await _firstPage(_session) ?? const ForYouFeed();
   }
 
-  Future<ForYouFeed?> _firstPage() async {
+  Future<ForYouFeed?> _firstPage(int session) async {
     try {
-      // Yangi ko'rishlar serverga yetib borsin — keyin so'raymiz.
-      await ref.read(interactionTrackerProvider).flush();
-      final page = await ref
-          .read(recommendationsApiProvider)
-          .forYou(limit: pageSize, session: _session);
-      return ForYouFeed(items: page.items, hasMore: page.hasMore);
+      // Yangi ko'rishlar serverga yetib borsin — keyin so'raymiz. Lekin
+      // ko'pi bilan 1 s: sekin tarmoqda bu POST 8–15 s osilib, «Siz uchun»
+      // qatorini shuncha kechiktirardi. Flush fonda tugaydi.
+      await ref
+          .read(interactionTrackerProvider)
+          .flush()
+          .timeout(const Duration(seconds: 1), onTimeout: () {})
+          .catchError((Object _) {});
+      return await _fetchPage(offset: 0, session: session);
     } on Object {
       return null;
     }
+  }
+
+  Future<ForYouFeed> _fetchPage({
+    required int offset,
+    required int session,
+    List<ProductSummary> existing = const [],
+  }) async {
+    final page = await ref
+        .read(recommendationsApiProvider)
+        .forYou(
+          storeType: _storeType?.wire,
+          limit: pageSize,
+          offset: offset,
+          session: session,
+        );
+    final known = existing.map((item) => item.id).toSet();
+    // Use the server's offset, not the number displayed after filtering.
+    final next = page.nextOffset ?? offset + page.items.length;
+    return ForYouFeed(
+      items: [
+        ...existing,
+        for (final item in page.items)
+          if ((_storeType == null || item.storeType == _storeType) &&
+              item.isAvailableForBrowsing &&
+              known.add(item.id))
+            item,
+      ],
+      nextOffset: page.hasMore && next > offset ? next : null,
+    );
   }
 
   /// Yangi sessiya: so'nggi ko'rishlar hisobga olingan yangi tartib.
@@ -86,44 +120,40 @@ class ForYouController extends AsyncNotifier<ForYouFeed> {
     final generation = ++_generation;
     try {
       _loadedAtActivity = ref.read(recoActivityProvider);
-      _session = _newSession();
-      final feed = await _firstPage();
-      if (!ref.mounted || generation != _generation || feed == null) return;
-      state = AsyncData(feed);
+      final session = _newSession();
+      final feed = await _firstPage(session);
+      if (!ref.mounted || generation != _generation) return;
+      if (feed != null) {
+        _session = session;
+        state = AsyncData(feed);
+      } else if (state.value case final current? when current.isLoadingMore) {
+        state = AsyncData(current._withLoadingMore(false));
+      }
     } finally {
-      _refreshing = false;
+      if (generation == _generation) _refreshing = false;
     }
   }
 
   /// Keyingi bo'lak (rail oxiriga yaqinlashganda).
   Future<void> loadMore() async {
+    if (_refreshing) return;
     final current = state.value;
-    if (current == null || !current.hasMore || current.isLoadingMore) return;
+    final offset = current?.nextOffset;
+    if (current == null || offset == null || current.isLoadingMore) return;
     final generation = _generation;
-    state = AsyncData(current.copyWith(isLoadingMore: true));
+    state = AsyncData(current._withLoadingMore(true));
     try {
-      final page = await ref
-          .read(recommendationsApiProvider)
-          .forYou(
-            limit: pageSize,
-            offset: current.items.length,
-            session: _session,
-          );
-      if (!ref.mounted || generation != _generation) return;
-      final known = current.items.map((item) => item.id).toSet();
-      state = AsyncData(
-        ForYouFeed(
-          items: [
-            ...current.items,
-            ...page.items.where((item) => known.add(item.id)),
-          ],
-          hasMore: page.hasMore,
-        ),
+      final feed = await _fetchPage(
+        offset: offset,
+        session: _session,
+        existing: current.items,
       );
+      if (!ref.mounted || generation != _generation) return;
+      state = AsyncData(feed);
     } on Object {
       if (!ref.mounted || generation != _generation) return;
       // Xato — keyingi scroll'da yana urinadi.
-      state = AsyncData(current.copyWith(isLoadingMore: false));
+      state = AsyncData(current._withLoadingMore(false));
     }
   }
 }

@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:beshkashtan_customer/core/ui/widgets/ornament_loading.dart';
 import 'package:beshkashtan_customer/features/catalog/presentation/widgets/product_image.dart';
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
@@ -29,14 +30,14 @@ void main() {
         ),
       ),
     );
-    expect(find.byIcon(Icons.image_outlined), findsOneWidget);
+    expect(find.byType(OrnamentLoading), findsOneWidget);
     final image = await tester.runAsync(() => createTestImage());
     pending.complete(ImageInfo(image: image!));
     await tester.pump();
     await tester.pump();
     // No 500/1000ms wait: the placeholder must disappear as soon as the
     // decoded image arrives, even when disk loading was asynchronous.
-    expect(find.byIcon(Icons.image_outlined), findsNothing);
+    expect(find.byType(OrnamentLoading), findsNothing);
     expect(tester.widget<RawImage>(find.byType(RawImage)).image, isNotNull);
     expect(tester.takeException(), isNull);
   });
@@ -85,23 +86,23 @@ void main() {
       );
       await show(firstUrl);
       await tester.pump();
-      expect(find.byIcon(Icons.image_outlined), findsNothing);
+      expect(find.byType(OrnamentLoading), findsNothing);
       await show(nextUrl);
       await tester.pump();
-      expect(find.byIcon(Icons.image_outlined), findsNothing);
+      expect(find.byType(OrnamentLoading), findsNothing);
       final oldPhoto = tester.widget<RawImage>(find.byType(RawImage));
       expect(oldPhoto.image?.width, 21);
       final nextImage = await tester.runAsync(() => createTestImage(width: 22));
       next.complete(ImageInfo(image: nextImage!));
       await tester.pump();
       await tester.pump();
-      expect(find.byIcon(Icons.image_outlined), findsNothing);
+      expect(find.byType(OrnamentLoading), findsNothing);
       expect(tester.widget<RawImage>(find.byType(RawImage)).image?.width, 22);
       expect(tester.takeException(), isNull);
     },
   );
 
-  testWidgets('disableFade photos skip fades; other images keep defaults', (
+  testWidgets('ready photos do not keep the ornament overlay during fade-in', (
     tester,
   ) async {
     await tester.pumpWidget(
@@ -142,7 +143,8 @@ void main() {
     expect(images[1].fadeOutDuration, Duration.zero);
     expect(images[1].cacheManager, isNull);
     expect(images.last.fadeInDuration, const Duration(milliseconds: 500));
-    expect(images.last.fadeOutDuration, const Duration(milliseconds: 1000));
+    expect(images.last.fadeOutDuration, Duration.zero);
+    expect(images.last.placeholderFadeInDuration, Duration.zero);
     expect(images.last.useOldImageOnUrlChange, isFalse);
     expect(tester.takeException(), isNull);
   });

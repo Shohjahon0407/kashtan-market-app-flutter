@@ -66,6 +66,7 @@ class NotificationsController extends AsyncNotifier<NotificationsState> {
     ref.watch(accountScopeProvider);
     ref.onDispose(() => _generation++);
     ref.watch(apiLangProvider);
+    ref.watch(uzScriptProvider);
     final api = ref.watch(notificationsApiProvider);
     try {
       final page = await api.fetch();
@@ -214,10 +215,13 @@ final notificationUnreadCountProvider =
 class NotificationUnreadCountController extends AsyncNotifier<int> {
   @override
   Future<int> build() async {
-    if (!ref.watch(authControllerProvider).isAuthenticated) {
+    if (!ref.watch(
+      authControllerProvider.select((auth) => auth.isAuthenticated),
+    )) {
       return 0;
     }
     ref.watch(apiLangProvider);
+    ref.watch(uzScriptProvider);
     // Account-scoped API/cache dependencies may have been invalidated by the
     // login transition. Resolve them after this widget frame's build, so their
     // refresh cannot mark the parent ProviderScope dirty during bell build.
@@ -226,11 +230,39 @@ class NotificationUnreadCountController extends AsyncNotifier<int> {
     return ref.read(notificationsApiProvider).unreadCount();
   }
 
-  Future<void> refresh() async {
+  Future<void>? _inFlight;
+  var _again = false;
+
+  /// Bir vaqtda kelgan chaqiriqlar (resume + socket `connection.ready` +
+  /// push) birlashadi: so'rov ketayotganda kelgan har qancha chaqiriq —
+  /// undan keyin BITTA qo'shimcha GET (shu orada yaratilgan bildirishnoma
+  /// ham hisobga kirsin, son eskirib qolmasin).
+  Future<void> refresh() {
+    final running = _inFlight;
+    if (running != null) {
+      _again = true;
+      return running;
+    }
+    return _inFlight = _drain();
+  }
+
+  Future<void> _drain() async {
     try {
-      state = AsyncData(await ref.read(notificationsApiProvider).unreadCount());
+      do {
+        _again = false;
+        await _refresh();
+      } while (_again && ref.mounted);
+    } finally {
+      _inFlight = null;
+    }
+  }
+
+  Future<void> _refresh() async {
+    try {
+      final count = await ref.read(notificationsApiProvider).unreadCount();
+      if (ref.mounted) state = AsyncData(count);
     } on Object catch (error, stack) {
-      if (!state.hasValue) state = AsyncError(error, stack);
+      if (ref.mounted && !state.hasValue) state = AsyncError(error, stack);
     }
   }
 

@@ -11,8 +11,9 @@ import '../../../core/store_scope/store_type.dart';
 import '../../../core/ui/theme/app_buttons.dart';
 import '../../../core/ui/theme/app_dimens.dart';
 import '../../../core/ui/widgets/marketplace_background.dart';
+import '../../../core/ui/widgets/ornament_loading.dart';
 import '../../../generated/l10n/app_localizations.dart';
-import '../../catalog/presentation/widgets/catalog_loading_skeleton.dart';
+import '../../checkout/domain/free_delivery.dart';
 import '../../store/presentation/widgets/store_state_views.dart';
 import '../data/order_models.dart';
 import '../domain/order_live_controller.dart';
@@ -115,7 +116,7 @@ class _OrderDetailScreenState extends ConsumerState<OrderDetailScreen> {
           onRetry: () => ref.invalidate(orderDetailProvider(widget.orderId)),
         ),
       ),
-      _ => contentPage(const CatalogRowsSkeleton(itemCount: 4)),
+      _ => contentPage(const OrnamentLoading()),
     };
   }
 
@@ -165,12 +166,17 @@ class _OrderDetailScreenState extends ConsumerState<OrderDetailScreen> {
   Future<void> _mutate(Future<OrderData> Function() operation) async {
     if (_mutating) return;
     setState(() => _mutating = true);
+    // Foydalanuvchi sekin POST paytida ekrandan chiqib ketishi mumkin:
+    // ro'yxatlar baribir yangilansin (ekranning `ref`i esa o'lik bo'ladi).
+    final container = ProviderScope.containerOf(context, listen: false);
     try {
       await operation();
-      ref.invalidate(orderDetailProvider(widget.orderId));
-      ref.invalidate(orderTrackingControllerProvider(widget.orderId));
+      container
+        ..invalidate(allowanceProvider)
+        ..invalidate(orderDetailProvider(widget.orderId))
+        ..invalidate(orderTrackingControllerProvider(widget.orderId));
       for (final query in orderQueriesAffectedBy(widget.storeType)) {
-        ref.invalidate(ordersControllerProvider(query));
+        container.invalidate(ordersControllerProvider(query));
       }
     } on ApiFailure catch (failure) {
       if (!mounted) return;

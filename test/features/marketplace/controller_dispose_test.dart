@@ -21,6 +21,7 @@ import 'package:beshkashtan_customer/features/orders/domain/orders_controller.da
 import 'package:beshkashtan_customer/features/payments/data/payment_models.dart';
 import 'package:beshkashtan_customer/features/payments/data/payments_api.dart';
 import 'package:beshkashtan_customer/features/payments/domain/payme_payment_controller.dart';
+import 'package:beshkashtan_customer/features/payments/domain/payment_availability.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mocktail/mocktail.dart';
@@ -309,13 +310,19 @@ void main() {
     final ordersApi = _MockOrdersApi();
     when(() => ordersApi.byCheckoutKey(any())).thenAnswer((_) async => null);
     final creating = Completer<PaymePaymentCreateResult>();
-    when(
-      () => paymentsApi.createPaymePayment('order-1'),
-    ).thenAnswer((_) => creating.future);
+    final requested = Completer<void>();
+    when(() => paymentsApi.createPaymePayment('order-1')).thenAnswer((_) {
+      requested.complete();
+      return creating.future;
+    });
     final container = ProviderContainer(
       overrides: [
         prefsStoreProvider.overrideWithValue(await _prefs()),
         paymentsApiProvider.overrideWithValue(paymentsApi),
+        paymeEnabledProvider.overrideWithValue(true),
+        paymentCapabilitiesProvider.overrideWith(
+          (_) async => {'household': true},
+        ),
         ordersApiProvider.overrideWithValue(ordersApi),
         paymentUrlLauncherProvider.overrideWithValue(
           (_, {LaunchMode mode = LaunchMode.platformDefault}) async => true,
@@ -325,7 +332,10 @@ void main() {
     addTearDown(container.dispose);
     final provider = paymePaymentControllerProvider('order-1');
     final sub = container.listen(provider, (_, _) {});
-    final starting = container.read(provider.notifier).startPayment();
+    final starting = container
+        .read(provider.notifier)
+        .startPayment(StoreType.household);
+    await requested.future;
     sub.close();
     await Future<void>.delayed(Duration.zero);
 

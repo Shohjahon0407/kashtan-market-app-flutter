@@ -83,7 +83,31 @@ class CartApi {
     return token;
   }
 
+  Future<Map<String, int>> overview() async {
+    if (_tokens != null &&
+        !_isAuthenticated() &&
+        (await _tokens.readGuestCartToken())?.isNotEmpty != true) {
+      return {};
+    }
+    final data = await _withGuestSessionRecovery(
+      (headers) => _client.get('${Api.cart}overview/', headers: headers),
+    );
+    final counts = JsonRead.map(JsonRead.map(data)?['line_counts']);
+    if (counts == null) throw const UnknownFailure.malformed('cart overview');
+    return counts.map((key, value) => MapEntry(key, JsonRead.integer(value)));
+  }
+
   Future<CartData> fetch(String storeType) async {
+    // Mehmonda hali savat sessiyasi yo'q — demak savat bo'sh. Ilgari ilovani
+    // shunchaki ochgan har mehmon uchun serverda sessiya yaratilib (POST,
+    // IP bo'yicha soatiga 30 ta limit), 5 ta savat GET qilinardi. Sessiya
+    // birinchi "savatga qo'shish"da yaratiladi.
+    if (_tokens != null && !_isAuthenticated()) {
+      final stored = await _tokens.readGuestCartToken();
+      if (stored == null || stored.isEmpty) {
+        return CartData.empty(storeType);
+      }
+    }
     final data = await _withGuestSessionRecovery(
       (headers) => _client.get(
         Api.cart,

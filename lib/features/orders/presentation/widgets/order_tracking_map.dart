@@ -288,10 +288,11 @@ class _OrderTrackingMapState extends ConsumerState<OrderTrackingMap>
               ? InteractiveFlag.all & ~InteractiveFlag.rotate
               : InteractiveFlag.none,
         ),
-        onMapReady: () {
+        onMapReady: () => afterMapReady(() {
+          if (!mounted) return;
           _mapReady = true;
           _fitIfNeeded();
-        },
+        }),
       ),
       children: [
         NeutralMapTiles(
@@ -563,6 +564,15 @@ class _CourierMarkerState extends State<_CourierMarker>
     vsync: this,
     duration: const Duration(milliseconds: 1600),
   );
+  static const _pulseMax = 72.0;
+  late final Animation<double> _pulseScale = Tween<double>(
+    begin: 40 / _pulseMax,
+    end: 1,
+  ).animate(_pulse);
+  late final Animation<double> _pulseOpacity = Tween<double>(
+    begin: 1,
+    end: 0,
+  ).animate(_pulse);
 
   @override
   void didChangeDependencies() {
@@ -572,14 +582,20 @@ class _CourierMarkerState extends State<_CourierMarker>
         ..stop()
         ..value = 0;
     } else if (!_pulse.isAnimating) {
-      _pulse.repeat();
+      // Bir necha puls — keyin tinch; kuryer joylashuvi yangilanganda
+      // (yo'nalish o'zgarsa) yana pulslaydi. Cheksiz pulsatsiya butun
+      // yetkazish davomida xaritani har kadrda qayta chizardi.
+      _pulse.repeat(count: 4);
     }
   }
 
   @override
   void didUpdateWidget(covariant _CourierMarker oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (oldWidget.stale != widget.stale) didChangeDependencies();
+    if (oldWidget.stale != widget.stale ||
+        oldWidget.heading != widget.heading) {
+      didChangeDependencies();
+    }
   }
 
   @override
@@ -604,19 +620,25 @@ class _CourierMarkerState extends State<_CourierMarker>
         alignment: Alignment.center,
         children: [
           if (!widget.stale)
-            AnimatedBuilder(
-              animation: _pulse,
-              builder: (context, _) {
-                final t = _pulse.value;
-                return Container(
-                  width: 40 + 32 * t,
-                  height: 40 + 32 * t,
-                  decoration: BoxDecoration(
-                    shape: BoxShape.circle,
-                    color: color.withValues(alpha: .25 * (1 - t)),
+            // O'lchami qat'iy, faqat transform/shaffoflik o'zgaradi va o'z
+            // qatlamida chiziladi: har kadrda butun xarita (tile'lar) qayta
+            // chizilmaydi va marker qayta joylashtirilmaydi.
+            RepaintBoundary(
+              child: SizedBox.square(
+                dimension: _pulseMax,
+                child: ScaleTransition(
+                  scale: _pulseScale,
+                  child: FadeTransition(
+                    opacity: _pulseOpacity,
+                    child: DecoratedBox(
+                      decoration: BoxDecoration(
+                        shape: BoxShape.circle,
+                        color: color.withValues(alpha: .25),
+                      ),
+                    ),
                   ),
-                );
-              },
+                ),
+              ),
             ),
           if (heading != null)
             Transform.rotate(

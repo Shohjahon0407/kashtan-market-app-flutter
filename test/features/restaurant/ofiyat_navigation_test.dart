@@ -32,6 +32,7 @@ class _Cart extends CartController {
       cart: CartData.fromJson({
         'store_type': storeType.wire,
         'total_quantity': count,
+        'items': List.generate(count, (i) => {'id': '$i', 'quantity': 2}),
       }),
     ),
   );

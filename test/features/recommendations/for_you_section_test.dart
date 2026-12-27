@@ -64,23 +64,64 @@ void main() {
     return container;
   }
 
-  testWidgets('aralash do\'konlardan kartalar, noma\'lum turi tashlanadi', (
+  testWidgets('meal rail and full menu action fit large text on 320dp', (
     tester,
   ) async {
+    await tester.binding.setSurfaceSize(const Size(320, 700));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    tester.platformDispatcher.textScaleFactorTestValue = 2;
+    addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
     await pump(
       tester,
-      FakeRecommendationsApi(
-        forYouItems: [
-          _product('a', 'household'),
-          _product('b', 'grocery'),
-          _product('c', 'future-store'),
-        ],
-      ),
+      FakeRecommendationsApi(forYouItems: [_product('meal', 'restaurant')]),
     );
-    expect(tester.widget<Text>(find.text('Siz uchun')).style?.fontSize, 20);
-    expect(find.byKey(const ValueKey('home-for-you-a')), findsOneWidget);
-    expect(find.byKey(const ValueKey('home-for-you-b')), findsOneWidget);
-    expect(find.byKey(const ValueKey('home-for-you-c')), findsNothing);
+    expect(
+      find.byKey(const ValueKey('home-for-you-all')).hitTestable(),
+      findsOneWidget,
+    );
+    expect(find.byKey(const ValueKey('home-for-you-meal')), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('aralash javobdan faqat Ofiyat taomlari chiqadi', (tester) async {
+    final api = FakeRecommendationsApi(
+      forYouItems: [
+        _product('a', 'household'),
+        _product('b', 'grocery'),
+        _product('c', 'meat'),
+        _product('d', 'shashlik'),
+        _product('e', 'future-store'),
+        for (final flag in ['is_sold_out', 'in_review', 'is_purchasable'])
+          ProductSummary.fromJson({
+            'id': flag,
+            'name': flag,
+            'price': '15000.00',
+            'store_type': 'restaurant',
+            flag: flag != 'is_purchasable',
+          }),
+        _product('meal', 'restaurant'),
+      ],
+    );
+    await pump(tester, api);
+    expect(
+      tester.widget<Text>(find.text('Siz uchun taomlar')).style?.fontSize,
+      20,
+    );
+    expect(find.byKey(const ValueKey('home-for-you-meal')), findsOneWidget);
+    expect(find.text('Barchasi'), findsOneWidget);
+    for (final id in [
+      'a',
+      'b',
+      'c',
+      'd',
+      'e',
+      'is_sold_out',
+      'in_review',
+      'is_purchasable',
+    ]) {
+      expect(find.byKey(ValueKey('home-for-you-$id')), findsNothing);
+    }
+    expect(api.forYouRequests.single.storeType, 'restaurant');
   });
 
   testWidgets('bo\'sh bo\'lsa bo\'lim chizilmaydi', (tester) async {
@@ -88,9 +129,19 @@ void main() {
     expect(find.byKey(const ValueKey('home-for-you')), findsNothing);
   });
 
+  testWidgets('taom bo‘lmasa boshqa mahsulot bilan almashtirilmaydi', (
+    tester,
+  ) async {
+    await pump(
+      tester,
+      FakeRecommendationsApi(forYouItems: [_product('a', 'grocery')]),
+    );
+    expect(find.byKey(const ValueKey('home-for-you')), findsNothing);
+  });
+
   testWidgets('3 ta yangi ko\'rishdan keyin jim yangilanadi', (tester) async {
     final api = FakeRecommendationsApi(
-      forYouItems: [_product('a', 'household')],
+      forYouItems: [_product('a', 'restaurant')],
     );
     final container = await pump(tester, api);
     expect(api.forYouCalls, 1);
@@ -105,9 +156,12 @@ void main() {
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 50));
     expect(api.forYouCalls, 2);
+    expect(api.forYouRequests.map((r) => r.storeType), [
+      'restaurant',
+      'restaurant',
+    ]);
     // Yangilashdan oldin navbat serverga ketgan.
     expect(api.postedBatches.expand((batch) => batch), hasLength(3));
-    container.read(forYouControllerProvider);
   });
 
   testWidgets('yon tomonga scroll qilinganda keyingi bo\'lak qo\'shiladi', (
@@ -116,12 +170,12 @@ void main() {
     final api = FakeRecommendationsApi()
       ..pagedItems = [
         for (var i = 0; i < 45; i++)
-          _product('p$i', i.isEven ? 'household' : 'grocery'),
+          _product('p$i', i == 1 || i == 24 ? 'grocery' : 'restaurant'),
       ];
     final container = await pump(tester, api);
     expect(
-      container.read(forYouControllerProvider).value?.items,
-      hasLength(20),
+      container.read(homeForYouControllerProvider).value?.items,
+      hasLength(19),
     );
     expect(api.forYouRequests.single.offset, 0);
     final session = api.forYouRequests.single.session;
@@ -135,11 +189,16 @@ void main() {
       await tester.pump(const Duration(milliseconds: 50));
     }
 
-    final feed = container.read(forYouControllerProvider).value!;
-    expect(feed.items, hasLength(45));
-    expect(feed.items.map((p) => p.id).toSet(), hasLength(45));
+    final feed = container.read(homeForYouControllerProvider).value!;
+    expect(feed.items, hasLength(43));
+    expect(feed.items.map((p) => p.id).toSet(), hasLength(43));
+    expect(feed.items.every((p) => p.storeTypeWire == 'restaurant'), isTrue);
     expect(feed.hasMore, isFalse);
     expect(api.forYouRequests.map((r) => r.offset), [0, 20, 40]);
+    expect(
+      api.forYouRequests.every((r) => r.storeType == 'restaurant'),
+      isTrue,
+    );
     // Bitta scroll sessiyasi — server bir xil tartibdan kesadi.
     expect(api.forYouRequests.every((r) => r.session == session), isTrue);
     await tester.dragUntilVisible(

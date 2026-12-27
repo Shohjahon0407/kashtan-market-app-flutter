@@ -13,7 +13,7 @@ import 'package:flutter/material.dart';
 /// Karta va sarlavha widget'lari aynan shu o'lchamlarni ishlatadi.
 @immutable
 class RestaurantMenuLayout {
-  const RestaurantMenuLayout._({
+  RestaurantMenuLayout._({
     required this.cardWidth,
     required this.columnCount,
     required this.imageHeight,
@@ -88,11 +88,8 @@ class RestaurantMenuLayout {
   static const spacing = 12.0;
   static const sectionGap = 8.0;
 
-  /// Tint only the card surface so the Ofiyat ornament still shows through.
-  static const cardFill = Color(0x66FFFFFF);
-
-  /// Extra tint behind the dish text, on top of the translucent card surface.
-  static const captionTint = Color(0x55FFFFFF);
+  static const cardFill = Colors.white;
+  static const captionTint = Colors.white;
 
   /// Rasm eni:bo'yi = 1:1 (kvadrat).
   static const imageAspectRatio = 1.0;
@@ -138,14 +135,14 @@ class RestaurantMenuLayout {
 
   static TextStyle nameStyle(TextTheme theme) =>
       (theme.bodyMedium ?? const TextStyle()).copyWith(
-        fontSize: 18,
+        fontSize: 16,
         fontWeight: FontWeight.w600,
         height: 1.25,
       );
 
   static TextStyle priceStyle(TextTheme theme) =>
       (theme.titleSmall ?? const TextStyle()).copyWith(
-        fontSize: 16,
+        fontSize: 17,
         fontWeight: FontWeight.w800,
         height: 1.2,
       );
@@ -183,6 +180,10 @@ class RestaurantMenuLayout {
   final TextStyle _nameTextStyle;
   final TextScaler _textScaler;
 
+  /// Har nom bir marta o'lchanadi: qidiruvdagi har harf yoki savat
+  /// o'zgarishi barcha nomlar uchun TextPainter qurmasin.
+  final Map<String, int> _nameLinesCache = {};
+
   /// Nom uchun joy: [lines] = 1 yoki 2.
   double nameHeightFor(int lines) => lines > 1 ? nameHeight : nameLineHeight;
 
@@ -206,6 +207,10 @@ class RestaurantMenuLayout {
   /// shu uslub, kenglik va masshtab bilan chiziladi.
   int nameLines(String name) {
     if (name.isEmpty) return 1;
+    return _nameLinesCache[name] ??= _measureNameLines(name);
+  }
+
+  int _measureNameLines(String name) {
     final painter = TextPainter(
       text: TextSpan(text: name, style: _nameTextStyle),
       textDirection: TextDirection.ltr,

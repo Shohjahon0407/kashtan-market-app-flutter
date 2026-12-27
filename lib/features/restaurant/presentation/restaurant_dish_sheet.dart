@@ -11,17 +11,24 @@ import '../../../core/store_scope/store_type.dart';
 import '../../../core/ui/formatters/uzs.dart';
 import '../../../core/ui/theme/app_dimens.dart';
 import '../../../core/ui/widgets/ofiyat_background.dart';
+import '../../../core/ui/widgets/ornament_loading.dart';
 import '../../../generated/l10n/app_localizations.dart';
+import '../../analytics/domain/screen_tracker.dart';
 import '../../cart/domain/cart_controller.dart';
 import '../../catalog/data/product_models.dart';
 import '../../catalog/domain/catalog_controller.dart';
 import '../../catalog/presentation/widgets/product_card.dart';
 import '../../catalog/presentation/widgets/product_image.dart';
 import '../../catalog/presentation/widgets/product_photo_viewer.dart';
+import '../../catalog/presentation/widgets/product_share_button.dart';
+import '../../recommendations/domain/interaction_tracker.dart';
 import '../../store/presentation/widgets/store_state_views.dart';
 import '../domain/dish_selection.dart';
+import '../domain/dish_sizes.dart';
+import '../domain/restaurant_menu_providers.dart';
 import 'widgets/addon_group_picker.dart';
 import 'widgets/restaurant_choice_chip.dart';
+import 'widgets/restaurant_size_picker.dart';
 
 /// Menyudagi taomni pastdan chiquvchi oynada ochadi. Savatga qo'shilsa
 /// oyna yopiladi va menyuda "qo'shildi" xabari chiqadi.
@@ -34,6 +41,9 @@ Future<void> showRestaurantDishSheet(
     isScrollControlled: true,
     useSafeArea: true,
     showDragHandle: true,
+    sheetAnimationStyle: MediaQuery.disableAnimationsOf(context)
+        ? AnimationStyle.noAnimation
+        : null,
     backgroundColor: OfiyatBackground.canvas,
     builder: (sheetContext) => ConstrainedBox(
       constraints: BoxConstraints(
@@ -68,6 +78,7 @@ class RestaurantDishPage extends StatelessWidget {
         onPressed: () => appBack(context),
         icon: const Icon(Icons.arrow_back),
       ),
+      actions: [ProductShareButton(productId: productId)],
     ),
     body: OfiyatBackground(
       child: SafeArea(
@@ -106,17 +117,83 @@ class RestaurantDishBody extends ConsumerStatefulWidget {
 }
 
 class _RestaurantDishBodyState extends ConsumerState<RestaurantDishBody> {
+  // Analitika: taom qancha vaqt ko'rilgani (tovar sahifasidagi kabi).
+  late final InteractionTracker _tracker;
+  final Stopwatch _viewed = Stopwatch();
+
+  @override
+  void initState() {
+    super.initState();
+    _tracker = ref.read(interactionTrackerProvider);
+    _viewed.start();
+    if (!widget.expand) {
+      // Pastdan chiquvchi oyna marshrut emas — ekran sifatida qo'lda yoziladi.
+      ref.read(screenTrackerProvider).showOverlay('dish_detail', {
+        'product_id': widget.productId,
+        'store_type': StoreType.restaurant.wire,
+      });
+    }
+  }
+
+  @override
+  void dispose() {
+    _viewed.stop();
+    final tracker = _tracker;
+    final productId = _productId;
+    final dwell = _viewed.elapsed;
+    // Provider holatini widget daraxti yopilayotganda o'zgartirib bo'lmaydi.
+    scheduleMicrotask(
+      () => tracker.recordView(
+        productId: productId,
+        dwell: dwell,
+        scrollDepth: 0,
+        storeType: StoreType.restaurant,
+        notify: false,
+      ),
+    );
+    super.dispose();
+  }
+
   DishSelection? _selection;
   bool _showValidation = false;
   bool _adding = false;
 
+  /// Tanlangan o'lcham (o'lchamli taomda boshqa mahsulotga o'tiladi).
+  late String _productId = widget.productId;
+  ProductSummary? _sizeInitial;
+  bool _resetAddons = false;
+
+  ProductSummary? get _initial =>
+      _productId == widget.productId ? widget.initial : _sizeInitial;
+
+  /// O'lcham almashadi: soni saqlanadi, qo'shimchalar (har o'lchamniki o'zi)
+  /// tozalanadi. Mahsulot menyu ro'yxatidan olinadi, bo'lmasa vaqtinchalik.
+  void _selectSize(SizeOption size, ProductSummary current) {
+    if (_adding || size.productId == current.id) return;
+    final menu = ref.exists(restaurantDishesProvider)
+        ? ref.read(restaurantDishesProvider).value
+        : null;
+    final next =
+        menu?.where((dish) => dish.id == size.productId).firstOrNull ??
+        current.forSize(size);
+    final quantity = _selection?.quantity ?? 1;
+    setState(() {
+      _resetAddons = _selection?.selectedAddons.isNotEmpty ?? false;
+      _productId = next.id;
+      _sizeInitial = next;
+      _selection = DishSelection.initial(next).withQuantity(quantity);
+      _showValidation = false;
+    });
+  }
+
   DishSelection _sync(ProductSummary product, ProductDetail? detail) {
-    var selection =
-        _selection ??
-        DishSelection.initial(
-          product,
-          addonGroups: detail?.addonGroups ?? const [],
-        );
+    final current = _selection;
+    var selection = current != null && current.product.id == product.id
+        ? current
+        : DishSelection.initial(
+            product,
+            addonGroups: detail?.addonGroups ?? const [],
+          ).withQuantity(current?.quantity ?? 1);
     if (detail != null &&
         !identical(selection.addonGroups, detail.addonGroups)) {
       selection = selection.withDetail(detail.product, detail.addonGroups);
@@ -124,7 +201,11 @@ class _RestaurantDishBodyState extends ConsumerState<RestaurantDishBody> {
     return _selection = selection;
   }
 
-  void _update(DishSelection next) => setState(() => _selection = next);
+  void _update(DishSelection next) => setState(() {
+    if (_adding) return;
+    if (next.selectedAddons.isNotEmpty) _resetAddons = false;
+    _selection = next;
+  });
 
   Future<void> _add(ProductSummary product, DishSelection selection) async {
     if (_adding) return;
@@ -135,8 +216,20 @@ class _RestaurantDishBodyState extends ConsumerState<RestaurantDishBody> {
     final l10n = AppLocalizations.of(context);
     final messenger = ScaffoldMessenger.of(context);
     setState(() => _adding = true);
+    final cart = cartControllerProvider(StoreType.restaurant);
+    // Savat hali kelmagan (sekin tarmoq) yoki xato bergan: avval uni kutamiz,
+    // aks holda tugma aylanib, hech narsa qo'shilmay qolardi.
+    if (ref.read(cart).value == null) {
+      if (ref.read(cart).hasError) await ref.read(cart.notifier).refresh();
+      try {
+        await ref.read(cart.future).timeout(const Duration(seconds: 20));
+      } on Object {
+        // Pastda umumiy xabar ko'rsatiladi.
+      }
+      if (!mounted) return;
+    }
     final added = await ref
-        .read(cartControllerProvider(StoreType.restaurant).notifier)
+        .read(cart.notifier)
         .addProduct(
           product,
           variant: selection.variant,
@@ -155,17 +248,13 @@ class _RestaurantDishBodyState extends ConsumerState<RestaurantDishBody> {
       }
       return;
     }
-    final failure = ref
-        .read(cartControllerProvider(StoreType.restaurant))
-        .value
-        ?.mutationFailure;
-    if (failure == null) return;
+    final failure = ref.read(cart).value?.mutationFailure;
     messenger
       ..hideCurrentSnackBar()
       ..showSnackBar(
         SnackBar(
           behavior: SnackBarBehavior.floating,
-          content: Text(failure.localize(l10n)),
+          content: Text(failure?.localize(l10n) ?? l10n.errorNetwork),
         ),
       );
   }
@@ -173,9 +262,10 @@ class _RestaurantDishBodyState extends ConsumerState<RestaurantDishBody> {
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
-    final detailAsync = ref.watch(productDetailProvider(widget.productId));
+    final detailAsync = ref.watch(productDetailProvider(_productId));
     final detail = detailAsync.value;
-    final product = detail?.product ?? widget.initial;
+    final initial = _initial;
+    final product = detail?.product ?? initial;
 
     if (product == null) {
       final error = detailAsync.error;
@@ -184,10 +274,9 @@ class _RestaurantDishBodyState extends ConsumerState<RestaurantDishBody> {
               message: error is ApiFailure
                   ? error.localize(l10n)
                   : l10n.errorUnknown,
-              onRetry: () =>
-                  ref.invalidate(productDetailProvider(widget.productId)),
+              onRetry: () => ref.invalidate(productDetailProvider(_productId)),
             )
-          : const Center(child: CircularProgressIndicator());
+          : const OrnamentLoading();
       return widget.expand ? state : SizedBox(height: 280, child: state);
     }
     if (product.storeType != null &&
@@ -206,16 +295,22 @@ class _RestaurantDishBodyState extends ConsumerState<RestaurantDishBody> {
         AppSpacing.screenH,
         AppSpacing.lg,
       ),
-      child: _DishContent(
-        product: product,
-        detail: detail,
-        detailAsync: detailAsync,
-        imageUrl: widget.initial?.imageUrl ?? product.imageUrl,
-        selection: selection,
-        showValidation: _showValidation,
-        onSelection: _update,
-        onRetryDetail: () =>
-            ref.invalidate(productDetailProvider(widget.productId)),
+      child: AbsorbPointer(
+        absorbing: _adding,
+        child: _DishContent(
+          product: product,
+          detail: detail,
+          detailAsync: detailAsync,
+          imageUrl:
+              initial?.imageUrl ?? widget.initial?.imageUrl ?? product.imageUrl,
+          selection: selection,
+          showValidation: _showValidation,
+          resetAddons: _resetAddons,
+          onSelection: _update,
+          onSize: (size) => _selectSize(size, product),
+          onRetryDetail: () =>
+              ref.invalidate(productDetailProvider(_productId)),
+        ),
       ),
     );
     return Column(
@@ -244,7 +339,9 @@ class _DishContent extends StatelessWidget {
     required this.imageUrl,
     required this.selection,
     required this.showValidation,
+    required this.resetAddons,
     required this.onSelection,
+    required this.onSize,
     required this.onRetryDetail,
   });
 
@@ -253,8 +350,9 @@ class _DishContent extends StatelessWidget {
   final AsyncValue<ProductDetail> detailAsync;
   final String? imageUrl;
   final DishSelection selection;
-  final bool showValidation;
+  final bool showValidation, resetAddons;
   final ValueChanged<DishSelection> onSelection;
+  final ValueChanged<SizeOption> onSize;
   final VoidCallback onRetryDetail;
 
   List<String> get _photos {
@@ -282,22 +380,64 @@ class _DishContent extends StatelessWidget {
     final price = Uzs.format(selection.unitPrice ?? product.price);
     final description = product.description.trim();
     final variants = selection.activeVariants;
+    final sizes = product.sizeGroup;
+    final title = dishTitle(product);
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        _DishPhotos(
-          photos: photos,
-          fallbackUrl: imageUrl,
-          title: product.name,
-          decodeWidth: decodeWidth,
+        Center(
+          child: Stack(
+            alignment: Alignment.topCenter,
+            children: [
+              ConstrainedBox(
+                constraints: BoxConstraints(
+                  maxHeight: MediaQuery.sizeOf(context).height * .38,
+                ),
+                child: _DishPhotos(
+                  photos: photos,
+                  fallbackUrl: imageUrl,
+                  title: title,
+                  decodeWidth: decodeWidth,
+                ),
+              ),
+              if (ModalRoute.of(context) is ModalBottomSheetRoute)
+                Positioned(
+                  left: 6,
+                  top: 6,
+                  child: IconButton.filledTonal(
+                    tooltip: MaterialLocalizations.of(
+                      context,
+                    ).closeButtonTooltip,
+                    style: IconButton.styleFrom(
+                      backgroundColor: Colors.white,
+                      foregroundColor: colors.onSurface,
+                    ),
+                    onPressed: () => Navigator.of(context).pop(),
+                    icon: const Icon(Icons.close),
+                  ),
+                ),
+            ],
+          ),
         ),
         const SizedBox(height: AppSpacing.lg),
-        Text(
-          product.name,
-          style: theme.textTheme.headlineSmall?.copyWith(
-            fontWeight: FontWeight.w800,
-          ),
+        Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Expanded(
+              child: Text(
+                title,
+                key: const ValueKey('restaurant-dish-title'),
+                style: theme.textTheme.headlineSmall?.copyWith(
+                  fontWeight: FontWeight.w800,
+                ),
+              ),
+            ),
+            // Oynada AppBar yo'q — ulashish taom nomi yonida (rasm ustidagi
+            // burchaklar yopish va kattalashtirish tugmalari bilan band).
+            if (ModalRoute.of(context) is ModalBottomSheetRoute)
+              ProductShareButton(productId: product.id),
+          ],
         ),
         const SizedBox(height: AppSpacing.xs),
         Text.rich(
@@ -319,6 +459,22 @@ class _DishContent extends StatelessWidget {
           ),
           style: theme.textTheme.titleMedium,
         ),
+        if (sizes != null) ...[
+          const SizedBox(height: AppSpacing.lg),
+          RestaurantSizePicker(
+            group: sizes,
+            selectedId: product.id,
+            onSelect: onSize,
+          ),
+          if (resetAddons)
+            Padding(
+              padding: const EdgeInsets.only(top: 8),
+              child: Text(
+                l10n.restaurantSizeReset,
+                style: theme.textTheme.bodyMedium,
+              ),
+            ),
+        ],
         if (description.isNotEmpty) ...[
           const SizedBox(height: AppSpacing.md),
           Text(
@@ -691,16 +847,24 @@ class _ZoomHint extends StatelessWidget {
   final VoidCallback onTap;
 
   @override
-  Widget build(BuildContext context) => Material(
-    key: const ValueKey('restaurant-dish-zoom'),
-    color: Colors.black.withValues(alpha: .45),
-    shape: const CircleBorder(),
-    clipBehavior: Clip.antiAlias,
-    child: InkWell(
-      onTap: onTap,
-      child: const Padding(
-        padding: EdgeInsets.all(7),
-        child: Icon(Icons.zoom_out_map_rounded, size: 20, color: Colors.white),
+  Widget build(BuildContext context) => Semantics(
+    button: true,
+    label: AppLocalizations.of(context).productPhotoZoom,
+    child: Material(
+      key: const ValueKey('restaurant-dish-zoom'),
+      color: Colors.black.withValues(alpha: .45),
+      shape: const CircleBorder(),
+      clipBehavior: Clip.antiAlias,
+      child: InkWell(
+        onTap: onTap,
+        child: const Padding(
+          padding: EdgeInsets.all(7),
+          child: Icon(
+            Icons.zoom_out_map_rounded,
+            size: 20,
+            color: Colors.white,
+          ),
+        ),
       ),
     ),
   );

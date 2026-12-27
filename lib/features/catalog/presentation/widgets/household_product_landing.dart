@@ -11,6 +11,7 @@ import '../../../../core/store_scope/store_type.dart';
 import '../../../../core/ui/formatters/uzs.dart';
 import '../../../../core/ui/theme/app_colors.dart';
 import '../../../../core/ui/widgets/marketplace_background.dart';
+import '../../../../core/ui/widgets/ornament_loading.dart';
 import '../../../../generated/l10n/app_localizations.dart';
 import '../../../favorites/domain/favorites_controller.dart';
 import '../../data/product_models.dart';
@@ -22,6 +23,8 @@ import 'product_image.dart';
 import 'shashlik_feedback.dart';
 import 'shashlik_variant_ribbon.dart';
 
+// Narx boshqa kataloglar bilan bir xil (avval 12 edi); nom 13 da qoladi —
+// tor kartada 2 qator nom bilan qator balandligi me'yordan oshmasin.
 const _nameStyle = TextStyle(
   fontSize: 13,
   height: 1.2,
@@ -29,11 +32,25 @@ const _nameStyle = TextStyle(
   color: AppColors.lightTextPrimary,
 );
 const _priceStyle = TextStyle(
-  fontSize: 12,
+  fontSize: 14,
   height: 1.25,
   fontWeight: FontWeight.w800,
   color: AppColors.primary,
 );
+
+Iterable<ProductCategory> _visibleHouseholdLandingCategories(
+  List<ProductCategory> categories, {
+  String? selectedCategoryId,
+}) sync* {
+  for (final section in buildHouseholdCategorySections(categories)) {
+    for (final item in section.items) {
+      if (selectedCategoryId == null ||
+          item.category.id == selectedCategoryId) {
+        yield item.category;
+      }
+    }
+  }
+}
 
 /// Root-only mini ribbons. Category grids and their navigation stay unchanged.
 class HouseholdProductLandingSliver extends StatelessWidget {
@@ -48,14 +65,10 @@ class HouseholdProductLandingSliver extends StatelessWidget {
   final String? selectedCategoryId;
   @override
   Widget build(BuildContext context) {
-    final items = [
-      for (final section in buildHouseholdCategorySections(categories))
-        ...section.items.where(
-          (item) =>
-              selectedCategoryId == null ||
-              item.category.id == selectedCategoryId,
-        ),
-    ];
+    final items = _visibleHouseholdLandingCategories(
+      categories,
+      selectedCategoryId: selectedCategoryId,
+    ).toList();
     if (items.isEmpty) {
       return SliverFillRemaining(
         hasScrollBody: false,
@@ -68,11 +81,9 @@ class HouseholdProductLandingSliver extends StatelessWidget {
         itemCount: items.length,
         separatorBuilder: (_, _) => const SizedBox(height: 18),
         itemBuilder: (_, index) => _CategoryProducts(
-          key: ValueKey(
-            'household-product-category-${items[index].category.id}',
-          ),
-          category: items[index].category,
-          onOpen: () => onCategoryTap(items[index].category),
+          key: ValueKey('household-product-category-${items[index].id}'),
+          category: items[index],
+          onOpen: () => onCategoryTap(items[index]),
         ),
       ),
     );
@@ -91,7 +102,9 @@ class _CategoryProducts extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final l10n = AppLocalizations.of(context);
     final previews = ref.watch(householdCategoryPreviewsProvider(category.id));
-    final products = previews.value;
+    final products = previews.value
+        ?.where((p) => p.isAvailableForBrowsing)
+        .toList();
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -158,7 +171,22 @@ class _CategoryProducts extends ConsumerWidget {
             ),
           )
         else if (previews.isLoading)
-          const _RowSkeleton()
+          LayoutBuilder(
+            builder: (context, constraints) => SizedBox(
+              // Retain the row's approximate height during the request so
+              // lazy rendering does not pull in extra off-screen rows.
+              height:
+                  math.max(
+                    96,
+                    _cardWidth(context, constraints.maxWidth) / 1.2,
+                  ) +
+                  110,
+              child: OrnamentLoading(
+                key: ValueKey('household-preview-loading-${category.id}'),
+                compact: true,
+              ),
+            ),
+          )
         else if (previews.hasError)
           Padding(
             padding: const EdgeInsets.symmetric(vertical: 12),
@@ -214,13 +242,18 @@ double _height(
     return height;
   }
 
+  // "Qoldiq: N ta" (kam qolganda) / "Tugadi" qatori.
+  final stockLine = ProductStockLeftLine.extent(
+    MediaQuery.textScalerOf(context),
+  );
   var metadata = 0.0;
   for (final p in products) {
     metadata = math.max(
       metadata,
       measure(p.name, _nameStyle, lines: 2) +
           4 +
-          measure(Uzs.format(p.price), _priceStyle),
+          measure(Uzs.format(p.price), _priceStyle, lines: 1) +
+          (ProductStockLeftLine.shows(p) || p.stockLeft == 0 ? stockLine : 0),
     );
   }
   return math.max(96, width / 1.2) + 8 + metadata + 48 + 8;
@@ -327,7 +360,24 @@ class _MiniProductCard extends ConsumerWidget {
             ),
             Padding(
               padding: const EdgeInsets.fromLTRB(8, 4, 8, 0),
-              child: Text(Uzs.format(product.price), style: _priceStyle),
+              // Bitta qator: joy yetmasa kesilmaydi, biroz kichrayadi.
+              child: Align(
+                alignment: AlignmentDirectional.centerStart,
+                child: FittedBox(
+                  fit: BoxFit.scaleDown,
+                  child: Text(
+                    Uzs.format(product.price),
+                    maxLines: 1,
+                    style: _priceStyle,
+                  ),
+                ),
+              ),
+            ),
+            // Mini kartada "mavjud emas" pardasi yo'q — qoldiq 0 bo'lsa
+            // o'chgan "+" sababi shu qatorda "Tugadi" bo'lib ko'rinadi.
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 8),
+              child: ProductStockLeftLine(product: product, showSoldOut: true),
             ),
             const Spacer(),
             Padding(
@@ -363,53 +413,12 @@ Widget _favoriteIcon(bool selected) => Container(
   ),
 );
 
-class _RowSkeleton extends StatelessWidget {
-  const _RowSkeleton();
-  @override
-  Widget build(BuildContext context) => LayoutBuilder(
-    builder: (context, constraints) {
-      final width = _cardWidth(context, constraints.maxWidth);
-      final count = math.max(
-        1,
-        ((constraints.maxWidth + 8) / (width + 8)).floor(),
-      );
-      return SizedBox(
-        height: math.max(96, width / 1.2) + 110,
-        child: Row(
-          children: [
-            for (var i = 0; i < count; i++) ...[
-              if (i > 0) const SizedBox(width: 8),
-              Container(
-                width: width,
-                decoration: BoxDecoration(
-                  color: const Color(0xFFF1F3F4),
-                  borderRadius: BorderRadius.circular(12),
-                ),
-              ),
-            ],
-          ],
-        ),
-      );
-    },
-  );
-}
+class HouseholdCatalogLoadingSliver extends StatelessWidget {
+  const HouseholdCatalogLoadingSliver({super.key});
 
-class HouseholdProductLandingSkeleton extends StatelessWidget {
-  const HouseholdProductLandingSkeleton({super.key});
   @override
-  Widget build(BuildContext context) => SliverPadding(
-    padding: const EdgeInsets.all(12),
-    sliver: SliverList.separated(
-      itemCount: 3,
-      separatorBuilder: (_, _) => const SizedBox(height: 24),
-      itemBuilder: (_, _) => Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Container(height: 24, width: 180, color: const Color(0xFFF1F3F4)),
-          const SizedBox(height: 16),
-          const _RowSkeleton(),
-        ],
-      ),
-    ),
+  Widget build(BuildContext context) => const SliverFillRemaining(
+    hasScrollBody: false,
+    child: OrnamentLoading(key: ValueKey('household-catalog-loading')),
   );
 }

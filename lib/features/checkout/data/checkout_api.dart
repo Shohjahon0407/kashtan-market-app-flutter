@@ -76,6 +76,8 @@ class CheckoutApi {
   }) async {
     final data = await _client.post(
       Api.deliveryEstimate,
+      // Faqat narxni hisoblaydi — uzilishda qayta yuborish xavfsiz.
+      retrySafe: true,
       body: {
         'store_type': storeType,
         'latitude': latitude,

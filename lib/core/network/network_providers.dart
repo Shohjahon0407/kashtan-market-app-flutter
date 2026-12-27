@@ -107,7 +107,7 @@ final apiClientProvider = Provider<ApiClient>((ref) {
 
 /// Chiquvchi matn uchun joriy yozuv (interceptorlar o'qiydi).
 final uzScriptProvider = Provider<UzScript>(
-  (ref) => ref.watch(localeControllerProvider).script,
+  (ref) => ref.exists(localeControllerProvider) ? ref.watch(localeControllerProvider).script : UzScript.none,
 );
 
 /// Disk keshi kalitlari uchun til+yozuv qo'shimchasi.

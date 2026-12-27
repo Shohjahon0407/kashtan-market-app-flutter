@@ -12,6 +12,7 @@ import '../../../cart/domain/cart_controller.dart';
 import '../../../catalog/data/product_models.dart';
 import '../../../catalog/domain/catalog_controller.dart';
 import '../../../catalog/presentation/widgets/product_image.dart';
+import '../../domain/dish_sizes.dart';
 
 /// Savatdagi bitta taom: rasm, nom, tanlovlar (variant · qo'shimcha · izoh),
 /// narx va soni.
@@ -79,7 +80,7 @@ class RestaurantCartLine extends ConsumerWidget {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
-                  item.product.name,
+                  dishLineName(item.product),
                   maxLines: 2,
                   overflow: TextOverflow.ellipsis,
                   style: theme.textTheme.titleMedium?.copyWith(

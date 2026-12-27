@@ -1,6 +1,7 @@
 import 'dart:ui' as ui;
 
 import 'package:beshkashtan_customer/core/ui/widgets/ofiyat_background.dart';
+import 'package:beshkashtan_customer/core/ui/widgets/ornament_canvas.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -11,7 +12,7 @@ void main() {
   ) async {
     final paintedPixels = await tester.runAsync(() async {
       final info = await vg.loadPicture(
-        const SvgAssetLoader(OfiyatBackground.ornamentAsset),
+        const SvgAssetLoader(OrnamentCanvas.assetPath),
         null,
       );
       final image = await info.picture.toImage(480, 480);
@@ -33,7 +34,7 @@ void main() {
     const Size(720, 320),
   ]) {
     testWidgets(
-      'ornament stays at the lower right on a white canvas at $size',
+      'home ornament stays at the lower right on a white canvas at $size',
       (tester) async {
         tester.view.physicalSize = size;
         tester.view.devicePixelRatio = 1;
@@ -50,7 +51,7 @@ void main() {
               child: child!,
             ),
             home: Scaffold(
-              body: OfiyatBackground(
+              body: OrnamentCanvas(
                 child: ListView(
                   controller: controller,
                   padding: EdgeInsets.zero,
@@ -74,7 +75,7 @@ void main() {
         );
         await tester.pumpAndSettle();
 
-        final background = find.byType(OfiyatBackground);
+        final background = find.byType(OrnamentCanvas);
         final ornament = find.byType(SvgPicture);
         final viewport = tester.getRect(background);
         final placement = tester.getRect(ornament);
@@ -114,4 +115,34 @@ void main() {
       },
     );
   }
+
+  testWidgets(
+    'Ofiyat screens: white canvas without ornament, cards keep style',
+    (tester) async {
+      await tester.pumpWidget(
+        const MaterialApp(
+          home: Scaffold(
+            body: OfiyatBackground(
+              child: Center(child: Card(child: Text('Osh'))),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.byType(SvgPicture), findsNothing);
+      expect(find.byType(OrnamentCanvas), findsNothing);
+      final canvas = tester.widget<ColoredBox>(
+        find
+            .descendant(
+              of: find.byType(OfiyatBackground),
+              matching: find.byType(ColoredBox),
+            )
+            .first,
+      );
+      expect(canvas.color, Colors.white);
+      final cardTheme = CardTheme.of(tester.element(find.text('Osh')));
+      expect(cardTheme.elevation, OfiyatBackground.cardElevation);
+      expect(cardTheme.shadowColor, OfiyatBackground.cardShadow);
+    },
+  );
 }

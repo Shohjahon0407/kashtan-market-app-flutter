@@ -8,7 +8,9 @@ import '../../../core/routing/back_navigation.dart';
 import '../../../core/routing/routes.dart';
 import '../../../core/ui/theme/app_buttons.dart';
 import '../../../core/ui/theme/app_dimens.dart';
+import '../../../core/ui/widgets/ornament_loading.dart';
 import '../../../generated/l10n/app_localizations.dart';
+import '../../home/presentation/home_palette.dart';
 import '../../store/presentation/widgets/store_state_views.dart';
 import '../data/checkout_models.dart';
 import '../domain/addresses_controller.dart';
@@ -24,14 +26,26 @@ class AddressesScreen extends ConsumerWidget {
     final addresses = ref.watch(addressesControllerProvider);
 
     return Scaffold(
+      backgroundColor: HomePalette.muted,
       appBar: AppBar(
         leading: const AppBackButton(),
         title: Text(l10n.profileAddresses),
       ),
-      floatingActionButton: FloatingActionButton.extended(
-        onPressed: () => context.push(Routes.addressNew),
-        icon: const Icon(Icons.add_location_alt_outlined),
-        label: Text(l10n.checkoutAddAddress),
+      bottomNavigationBar: SafeArea(
+        top: false,
+        minimum: const EdgeInsets.fromLTRB(16, 8, 16, 12),
+        child: FilledButton.icon(
+          onPressed: () => context.push(Routes.addressNew),
+          icon: const Icon(Icons.add_location_alt_outlined),
+          label: Text(l10n.checkoutAddAddress, textAlign: TextAlign.center),
+          style: FilledButton.styleFrom(
+            backgroundColor: HomePalette.accent,
+            minimumSize: const Size(0, 54),
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(16),
+            ),
+          ),
+        ),
       ),
       body: switch (addresses) {
         AsyncData(:final value) when value.isEmpty => StoreEmptyView(
@@ -47,7 +61,7 @@ class AddressesScreen extends ConsumerWidget {
               AppSpacing.screenH,
               AppSpacing.md,
               AppSpacing.screenH,
-              104,
+              20,
             ),
             itemCount: value.length,
             separatorBuilder: (_, _) => const SizedBox(height: AppSpacing.sm),
@@ -68,7 +82,7 @@ class AddressesScreen extends ConsumerWidget {
           onRetry: () =>
               ref.read(addressesControllerProvider.notifier).refresh(),
         ),
-        _ => const Center(child: CircularProgressIndicator()),
+        _ => const OrnamentLoading(),
       },
     );
   }
@@ -149,11 +163,9 @@ class _AddressCard extends StatelessWidget {
     final colors = theme.colorScheme;
 
     return Material(
-      color: address.isDefault
-          ? colors.primaryContainer.withValues(alpha: 0.38)
-          : colors.surface,
+      color: address.isDefault ? HomePalette.sage : colors.surface,
       shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(AppRadius.md),
+        borderRadius: BorderRadius.circular(18),
         side: BorderSide(
           color: address.isDefault ? colors.primary : colors.outlineVariant,
         ),
@@ -170,31 +182,34 @@ class _AddressCard extends StatelessWidget {
           ),
           child: Row(
             children: [
-              Icon(
-                address.isDefault
-                    ? Icons.location_on
-                    : Icons.location_on_outlined,
-                color: address.isDefault ? colors.primary : colors.outline,
+              CircleAvatar(
+                backgroundColor: address.isDefault
+                    ? HomePalette.accent
+                    : HomePalette.sage,
+                foregroundColor: address.isDefault
+                    ? Colors.white
+                    : HomePalette.deepGreen,
+                child: Icon(address.addressIcon, size: 22),
               ),
               const SizedBox(width: AppSpacing.md),
               Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Row(
+                    Wrap(
+                      spacing: 8,
+                      runSpacing: 4,
+                      crossAxisAlignment: WrapCrossAlignment.center,
                       children: [
-                        Flexible(
-                          child: Text(
-                            address.displayTitle(l10n),
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: theme.textTheme.titleSmall?.copyWith(
-                              fontWeight: FontWeight.w700,
-                            ),
+                        Text(
+                          address.displayTitle(l10n),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: theme.textTheme.titleSmall?.copyWith(
+                            fontWeight: FontWeight.w700,
                           ),
                         ),
                         if (address.isDefault) ...[
-                          const SizedBox(width: AppSpacing.sm),
                           Text(
                             l10n.addressDefaultLabel,
                             style: theme.textTheme.labelSmall?.copyWith(
@@ -206,11 +221,11 @@ class _AddressCard extends StatelessWidget {
                       ],
                     ),
                     const SizedBox(height: AppSpacing.xs),
-                    Text(
-                      address.formattedAddress,
+                    AddressLineText(
+                      address,
                       maxLines: 2,
                       overflow: TextOverflow.ellipsis,
-                      style: theme.textTheme.bodySmall?.copyWith(
+                      style: theme.textTheme.bodyMedium?.copyWith(
                         color: colors.onSurfaceVariant,
                       ),
                     ),

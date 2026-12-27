@@ -45,6 +45,7 @@ class DeviceLocationService {
     Future<LocationPermission> Function()? requestPermission,
     Future<bool> Function()? serviceEnabled,
     Future<Position> Function()? currentPosition,
+    Future<Position?> Function()? lastKnownPosition,
     Future<LocationAccuracyStatus> Function()? locationAccuracy,
     Future<void> Function()? requestFullAccuracy,
     bool? android,
@@ -56,24 +57,42 @@ class DeviceLocationService {
        _checkPermission = checkPermission ?? Geolocator.checkPermission,
        _requestPermission = requestPermission ?? Geolocator.requestPermission,
        _serviceEnabled = serviceEnabled ?? Geolocator.isLocationServiceEnabled,
-       _currentPosition =
-           currentPosition ??
-           (() => Geolocator.getCurrentPosition(
-             locationSettings: const LocationSettings(
-               accuracy: LocationAccuracy.high,
-               timeLimit: Duration(seconds: 15),
-             ),
-           ));
+       // `currentPosition` almashtirilgan (test) bo'lsa — oxirgi ma'lum joy
+       // ham faqat aniq berilganda ishlatiladi.
+       _lastKnownPosition =
+           lastKnownPosition ??
+           (currentPosition == null
+               ? Geolocator.getLastKnownPosition
+               : () async => null),
+       _injectedCurrentPosition = currentPosition;
 
   final Future<LocationPermission> Function() _checkPermission;
   final Future<LocationPermission> Function() _requestPermission;
   final Future<bool> Function() _serviceEnabled;
-  final Future<Position> Function() _currentPosition;
+  final Future<Position> Function()? _injectedCurrentPosition;
+
+  /// Native `timeLimit` "Joylashuvni yoqish" oynasi ochiq turgan vaqtni HAM
+  /// hisoblaydi — shuning uchun u har safar kutish chegarasiga teng beriladi
+  /// (ilgari doim 15 s edi va 45 s'lik kutish hech qachon ishlamasdi).
+  Future<Position> _currentPosition(Duration limit) =>
+      _injectedCurrentPosition?.call() ??
+      Geolocator.getCurrentPosition(
+        locationSettings: LocationSettings(
+          accuracy: LocationAccuracy.high,
+          timeLimit: limit,
+        ),
+      );
+  final Future<Position?> Function() _lastKnownPosition;
   final Future<LocationAccuracyStatus> Function() _locationAccuracy;
   final Future<void> Function()? _requestFullAccuracy;
   final bool _android;
   final DateTime Function() _now;
   DateTime? _preciseAskedAt;
+
+  /// Oxirgi [_prepare] da joylashuv xizmati o'chiq edi (Android): GPS
+  /// so'rovi tizimning "Joylashuvni yoqish" oynasini ochadi — foydalanuvchi
+  /// o'qib bosishiga vaqt kerak.
+  bool _serviceWasOff = false;
   Future<void>? _access;
   Future<Position>? _request;
 
@@ -95,7 +114,9 @@ class DeviceLocationService {
       throw const DeviceLocationException(DeviceLocationFailure.denied);
     }
     if (requestPermission) await _askPrecise();
+    _serviceWasOff = false;
     if (!await _serviceEnabled()) {
+      _serviceWasOff = true;
       // Android: joylashuv o'chiq bo'lsa ham davom etamiz — joylashuvni
       // so'rash tizimning "Joylashuvni yoqish" oynasini o'zi chiqaradi
       // (Google Play xizmatlari). Rad etilsa `serviceDisabled` bo'ladi.
@@ -110,12 +131,12 @@ class DeviceLocationService {
 
   /// Faqat "Taxminiy joylashuv" ruxsati berilgan bo'lsa — aniq joylashuvni
   /// so'raydi (Android: tizimning "Aniq joylashuvga o'tish" oynasi; iOS:
-  /// vaqtinchalik to'liq aniqlik). Ketma-ket ikki marta so'ramaslik uchun
-  /// 30 soniyada bir martadan ko'p emas. Xato bo'lsa — taxminiy bilan davom.
+  /// vaqtinchalik to'liq aniqlik). Rad etilsa har safar qayta
+  /// bezovta qilmaslik uchun 10 daqiqada bir martadan ko'p emas. Xato
+  /// bo'lsa — taxminiy bilan davom.
   Future<void> _askPrecise() async {
     final askedAt = _preciseAskedAt;
-    if (askedAt != null &&
-        _now().difference(askedAt) < const Duration(seconds: 30)) {
+    if (askedAt != null && _now().difference(askedAt) < preciseAskInterval) {
       return;
     }
     try {
@@ -136,17 +157,63 @@ class DeviceLocationService {
     }
   }
 
+  static const preciseAskInterval = Duration(minutes: 10);
+
+  /// GPS javobini kutish. Joylashuv o'chiq bo'lsa (Android) shu vaqt ichida
+  /// "Joylashuvni yoqish" oynasi ham ko'rsatiladi — ko'proq kutiladi.
+  static const fixTimeout = Duration(seconds: 15);
+  static const fixTimeoutWithEnableDialog = Duration(seconds: 45);
+
+  Future<Position>? _explicit;
   Future<Position> resolve() =>
+      _explicit ??= _prepareAndResolve().whenComplete(() => _explicit = null);
+  Future<Position> _prepareAndResolve() async {
+    await prepare();
+    return resolvePrepared();
+  }
+
+  /// After checkAccess or prepare. Never escalate permissions here.
+  Future<Position> resolvePrepared() =>
       _request ??= _resolve().whenComplete(() => _request = null);
 
   Future<Position> _resolve() async {
-    await prepare();
+    // Telefon hozirgina aniq joylashuvni bilgan bo'lsa (xarita/navigator
+    // ishlatilgan) — GPS'ni kutmasdan darhol shuni beramiz. Bino ichida
+    // yangi fix 15 soniyagacha cho'zilardi.
+    if (!_serviceWasOff) {
+      final recent = await _recentLastKnown();
+      if (recent != null) return recent;
+    }
+    final limit = _serviceWasOff ? fixTimeoutWithEnableDialog : fixTimeout;
     try {
-      final fix = await _currentPosition().timeout(const Duration(seconds: 15));
+      final fix = await _currentPosition(
+        limit,
+      ).timeout(limit + const Duration(seconds: 2));
       validateFreshLocation(fix);
       return fix;
     } on TimeoutException {
       throw const DeviceLocationException(DeviceLocationFailure.timeout);
+    }
+  }
+
+  /// Oxirgi ma'lum joylashuv: 20 soniyadan yangi va 50 m dan aniq bo'lsa.
+  Future<Position?> _recentLastKnown() async {
+    try {
+      final last = await _lastKnownPosition().timeout(
+        const Duration(seconds: 2),
+      );
+      if (last == null ||
+          !last.accuracy.isFinite ||
+          last.accuracy <= 0 ||
+          last.accuracy > 50) {
+        return null;
+      }
+      final age = _now().difference(last.timestamp);
+      if (age.isNegative || age > const Duration(seconds: 20)) return null;
+      validateFreshLocation(last, now: _now());
+      return last;
+    } on Object {
+      return null;
     }
   }
 }

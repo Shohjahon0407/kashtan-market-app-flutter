@@ -3,10 +3,16 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../../core/store_scope/store_type.dart';
 import '../../../../core/ui/formatters/uzs.dart';
 import '../../../../core/ui/lifecycle/visible_clock.dart';
 import '../../../../core/ui/theme/app_dimens.dart';
+import '../../../../core/ui/theme/meat_theme.dart';
+import '../../../../core/ui/theme/ofiyat_theme.dart';
+import '../../../../core/ui/theme/shashlik_theme.dart';
 import '../../../../generated/l10n/app_localizations.dart';
+import '../../../auth/domain/uzbek_phone.dart';
+import '../../../checkout/presentation/address_display.dart';
 import '../../../payments/presentation/payme_payment_section.dart';
 import '../../data/order_models.dart';
 import 'courier_card.dart';
@@ -44,7 +50,20 @@ class OrderTrackingPanel extends ConsumerWidget {
     final l10n = AppLocalizations.of(context);
     final theme = Theme.of(context);
     final stage = order.customerStage;
-    final hint = OrderStageStepper.stageHint(l10n, stage);
+    final meat = order.storeTypeWire == StoreType.meat.wire;
+    final mangal = order.storeTypeWire == StoreType.shashlik.wire;
+    final highlighted =
+        meat || mangal || order.storeTypeWire == StoreType.restaurant.wire;
+    final awaiting =
+        order.paymentMethod == 'payme' &&
+        const {'unpaid', 'pending'}.contains(order.paymentStatus) &&
+        order.status == 'pending';
+    final hint = OrderStageStepper.stageHint(
+      l10n,
+      stage,
+      courierAssigned: order.isDelivery && order.courierName.isNotEmpty,
+    );
+    final overdue = order.isOverdue;
     final showCourier =
         order.isDelivery &&
         order.courierName.isNotEmpty &&
@@ -73,29 +92,87 @@ class OrderTrackingPanel extends ConsumerWidget {
               ),
             ),
           ),
-        if (order.paymentMethod == 'payme' &&
-            const {'unpaid', 'pending'}.contains(order.paymentStatus) &&
-            order.status == 'pending')
+        if (highlighted &&
+            (awaiting || (order.isDelivery && stage.stepIndex != null)))
+          Container(
+            padding: const EdgeInsets.all(16),
+            margin: const EdgeInsets.only(bottom: 12),
+            decoration: BoxDecoration(
+              color: awaiting
+                  ? const Color(0xFFFFF3CC)
+                  : meat
+                  ? MeatTheme.soft
+                  : mangal
+                  ? ShashlikTheme.soft
+                  : OfiyatTheme.soft,
+              borderRadius: BorderRadius.circular(20),
+            ),
+            child: Row(
+              children: [
+                Icon(
+                  awaiting
+                      ? Icons.payment_rounded
+                      : stage == CustomerOrderStage.delivered
+                      ? Icons.check_circle_outline
+                      : meat
+                      ? Icons.shopping_bag_outlined
+                      : mangal
+                      ? Icons.outdoor_grill_rounded
+                      : Icons.restaurant_rounded,
+                  color: stage == CustomerOrderStage.delivered
+                      ? const Color(0xFF087A50)
+                      : meat
+                      ? MeatTheme.pressed
+                      : mangal
+                      ? ShashlikTheme.pressed
+                      : OfiyatTheme.pressed,
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Text(
+                    awaiting
+                        ? l10n.paymeAwaitingPayment
+                        : OrderStageStepper.stageTitle(l10n, stage),
+                    key: awaiting ? null : const ValueKey('order-stage-title'),
+                    style: theme.textTheme.titleMedium?.copyWith(
+                      fontWeight: FontWeight.w800,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        if (awaiting && !highlighted)
           Text(
             l10n.paymeAwaitingPayment,
             textAlign: TextAlign.center,
             style: theme.textTheme.titleMedium,
           )
-        else if (order.isDelivery) ...[
+        else if (!awaiting && order.isDelivery) ...[
           DeliveryWindowHeader(order: order),
           if (stage.stepIndex != null) ...[
             const SizedBox(height: AppSpacing.xl),
-            OrderStageStepper(stage: stage),
-            const SizedBox(height: AppSpacing.lg),
-            Text(
-              OrderStageStepper.stageTitle(l10n, stage),
-              key: const ValueKey('order-stage-title'),
-              textAlign: TextAlign.center,
-              style: theme.textTheme.titleMedium?.copyWith(
-                fontWeight: FontWeight.w800,
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 16),
+              decoration: BoxDecoration(
+                color: const Color(0xfff4f8f6),
+                borderRadius: BorderRadius.circular(18),
               ),
+              child: OrderStageStepper(stage: stage),
             ),
-            if (hint != null && stage != CustomerOrderStage.delivered) ...[
+            const SizedBox(height: AppSpacing.lg),
+            if (!highlighted)
+              Text(
+                OrderStageStepper.stageTitle(l10n, stage),
+                key: const ValueKey('order-stage-title'),
+                textAlign: TextAlign.center,
+                style: theme.textTheme.titleMedium?.copyWith(
+                  fontWeight: FontWeight.w800,
+                ),
+              ),
+            if (hint != null &&
+                stage != CustomerOrderStage.delivered &&
+                !overdue) ...[
               const SizedBox(height: AppSpacing.xs),
               Text(
                 hint,
@@ -105,24 +182,42 @@ class OrderTrackingPanel extends ConsumerWidget {
                 ),
               ),
             ],
-            if (stage == CustomerOrderStage.searching) ...[
+            if (stage == CustomerOrderStage.searching && !overdue) ...[
               const SizedBox(height: AppSpacing.sm),
               _WaitingElapsed(createdAt: order.createdDateTime),
             ],
           ],
-        ] else
+        ] else if (!awaiting)
           Center(child: OrderStatusBadge(stage: stage)),
+        if (stage == CustomerOrderStage.cancelled &&
+            order.cancelReason.isNotEmpty) ...[
+          const SizedBox(height: AppSpacing.md),
+          Text(
+            l10n.orderCancelReason(order.cancelReason),
+            key: const ValueKey('order-cancel-reason'),
+            textAlign: TextAlign.center,
+            style: theme.textTheme.bodyMedium,
+          ),
+        ],
         if (showCourier) ...[
           const SizedBox(height: AppSpacing.xl),
           CourierCard(order: order),
         ],
         const SizedBox(height: AppSpacing.xl),
-        const Divider(height: 1),
-        const SizedBox(height: AppSpacing.sm),
-        _SummaryEntry(order: order, onTap: onOpenSummary),
+        Material(
+          color: const Color(0xffe1f7ef),
+          borderRadius: BorderRadius.circular(18),
+          clipBehavior: Clip.antiAlias,
+          child: _SummaryEntry(order: order, onTap: onOpenSummary),
+        ),
         if (order.paymentMethod == 'payme') ...[
           const SizedBox(height: AppSpacing.lg),
-          PaymePaymentSection(order: order, autoStart: autoPay),
+          PaymePaymentSection(
+            // Ro'yxat tuzilishi o'zgarsa ham holat (va faza) saqlansin.
+            key: ValueKey('payme-${order.id}'),
+            order: order,
+            autoStart: autoPay,
+          ),
         ],
         const SizedBox(height: AppSpacing.xl),
         Text(
@@ -136,13 +231,15 @@ class OrderTrackingPanel extends ConsumerWidget {
           _DetailRow(
             icon: Icons.home_rounded,
             label: l10n.orderAddress,
-            value: order.address!.formattedAddress,
+            value: order.address!.placeLabel(ref, l10n),
           ),
         if (order.customerPhone.isNotEmpty)
           _DetailRow(
             icon: Icons.call_rounded,
             label: l10n.orderRecipientPhone,
-            value: order.customerPhone,
+            value: UzbekPhone.isNormalized(order.customerPhone)
+                ? UzbekPhone.formatFull(order.customerPhone)
+                : order.customerPhone,
           ),
         if (order.pickupBranch != null && !order.isDelivery)
           _DetailRow(
@@ -198,19 +295,19 @@ class _SummaryEntry extends StatelessWidget {
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
     final theme = Theme.of(context);
-    final count = order.items.fold<int>(0, (sum, item) => sum + item.quantity);
+    final count = order.items.length;
     return ListTile(
       key: const ValueKey('order-summary-entry'),
       onTap: onTap,
-      contentPadding: EdgeInsets.zero,
+      contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
       leading: Container(
         width: 44,
         height: 44,
         decoration: BoxDecoration(
-          color: theme.colorScheme.surfaceContainerHighest,
+          color: Colors.white,
           borderRadius: BorderRadius.circular(AppRadius.md),
         ),
-        child: const Icon(Icons.receipt_long_rounded),
+        child: const Icon(Icons.receipt_long_rounded, color: Color(0xff006346)),
       ),
       title: Text(
         l10n.orderSummaryTitle,
@@ -219,7 +316,7 @@ class _SummaryEntry extends StatelessWidget {
         ),
       ),
       subtitle: Text(
-        '${l10n.orderSummaryProducts(count)} · ${Uzs.format(order.total)}',
+        '${l10n.orderSummaryProducts(count)} · ${Uzs.formatWithFraction(order.total)}',
       ),
       trailing: const Icon(Icons.chevron_right_rounded),
     );

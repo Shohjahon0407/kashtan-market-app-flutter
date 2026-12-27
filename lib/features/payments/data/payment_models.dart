@@ -1,25 +1,46 @@
 import '../../../core/network/api_failure.dart';
 import '../../../core/network/json_read.dart';
+import '../../../core/store_scope/store_type.dart';
 import '../../checkout/data/checkout_models.dart';
 
 class PaymentCapabilities {
   const PaymentCapabilities({
     this.stores = const {},
     this.productionReady = false,
+    this.productionReadyByStore,
   });
 
   factory PaymentCapabilities.fromJson(Map<String, dynamic> json) {
     final values = JsonRead.map(json['payme']) ?? const <String, dynamic>{};
+    final ready = JsonRead.map(json['payme_production_ready_by_store']);
     return PaymentCapabilities(
       stores: {
         for (final entry in values.entries) entry.key: entry.value == true,
       },
       productionReady: json['payme_production_ready'] == true,
+      productionReadyByStore:
+          json.containsKey('payme_production_ready_by_store')
+          ? {
+              for (final entry in (ready ?? {}).entries)
+                entry.key: entry.value == true,
+            }
+          : null,
     );
   }
 
   final Map<String, bool> stores;
   final bool productionReady;
+  final Map<String, bool>? productionReadyByStore;
+
+  bool allowsPayme(StoreType store, {required bool allowSandbox}) {
+    if (stores[store.wire] != true) return false;
+    if (allowSandbox) return true;
+    final ready = productionReadyByStore;
+    // Older backends reported production readiness only for Xozmak.
+    return ready == null
+        ? store == StoreType.household && productionReady
+        : ready[store.wire] == true;
+  }
 }
 
 /// To'lov provayderi. Hozircha faqat Payme; kelajakda `click` qo'shiladi.

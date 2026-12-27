@@ -3,7 +3,7 @@ import 'package:beshkashtan_customer/generated/l10n/app_localizations.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-/// Oluvchi: profildan boshlanadi, noto'g'ri raqam saqlanmaydi, "O'zimga"
+/// Oluvchi: profildan boshlanadi, noto'g'ri raqam saqlanmaydi, "O‘zimga"
 /// profilga qaytaradi.
 void main() {
   Future<({String name, String phone})?> open(
@@ -72,7 +72,7 @@ void main() {
       await tester.enterText(phone, '12');
       await tester.tap(find.byKey(const ValueKey('recipient-save')));
       await tester.pumpAndSettle();
-      expect(find.text("Telefon raqamini to'g'ri kiriting"), findsOneWidget);
+      expect(find.text('Telefon raqamini to‘g‘ri kiriting'), findsOneWidget);
       await tester.tap(find.byKey(const ValueKey('recipient-reset')));
     });
     expect(result, (name: 'Shohjahon', phone: '+998886187407'));

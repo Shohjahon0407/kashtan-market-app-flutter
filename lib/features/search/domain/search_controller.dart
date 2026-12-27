@@ -9,6 +9,8 @@ import '../../../core/network/api_failure.dart';
 import '../../../core/network/connectivity_controller.dart';
 import '../../../core/network/network_providers.dart';
 import '../../../core/network/paginated.dart';
+import '../../../core/store_scope/store_type.dart';
+import '../../catalog/data/catalog_api.dart';
 import '../../catalog/data/product_models.dart';
 import '../../recommendations/domain/interaction_tracker.dart';
 
@@ -76,6 +78,19 @@ class SearchState {
 /// o'giradi.
 class ProductSearchController extends Notifier<SearchState> {
   CancelToken? _inFlight;
+  final _visited = <String>{};
+  String? store;
+  CatalogOptions options = defaultCatalogOptions;
+
+  Future<void> filter(
+    String query, {
+    required String? store,
+    required CatalogOptions selection,
+  }) {
+    this.store = store;
+    options = selection;
+    return search(query);
+  }
 
   @override
   SearchState build() {
@@ -83,10 +98,19 @@ class ProductSearchController extends Notifier<SearchState> {
       if (state.query.isNotEmpty && !state.isLoading) await search(state.query);
     });
     ref.onDispose(() => _inFlight?.cancel());
-    ref.listen<String>(apiLangProvider, (previous, next) {
-      if (previous != null && previous != next && state.query.isNotEmpty) {
+    ref.listen(uzScriptProvider, (previous, next) {
+      if (previous != next && state.query.isNotEmpty) {
         unawaited(search(state.query));
       }
+    });
+    ref.listen<String>(apiLangProvider, (previous, next) {
+      if (previous == null || previous == next) return;
+      // Katalogdagi kabi: til almashganda yopilayotgan ekran controller'i
+      // sinxron chaqiruvda yiqilmasin.
+      scheduleMicrotask(() {
+        if (!ref.mounted || state.query.isEmpty) return;
+        unawaited(search(state.query));
+      });
     });
     return const SearchState();
   }
@@ -94,6 +118,7 @@ class ProductSearchController extends Notifier<SearchState> {
   Future<void> search(String query) async {
     final trimmed = query.trim();
     _inFlight?.cancel();
+    _visited.clear();
 
     if (trimmed.isEmpty) {
       state = const SearchState();
@@ -106,6 +131,7 @@ class ProductSearchController extends Notifier<SearchState> {
       query: trimmed,
       isLoading: true,
       isLoadingMore: false,
+      nextUrl: () => null,
       paginationFailure: () => null,
       failure: () => null,
     );
@@ -115,7 +141,12 @@ class ProductSearchController extends Notifier<SearchState> {
           .read(apiClientProvider)
           .get(
             Api.productSearch,
-            query: {'q': trimmed, 'page_size': 20},
+            query: {
+              'q': trimmed,
+              'page_size': 20,
+              'store_type': ?store,
+              ...options.queryParams,
+            },
             cancelToken: token,
           );
       final page = PageDecoder.cursor<ProductSummary>(
@@ -130,9 +161,19 @@ class ProductSearchController extends Notifier<SearchState> {
         isLoading: false,
         searched: true,
       );
-      ref.read(interactionTrackerProvider).recordSearch(trimmed);
+      ref
+          .read(interactionTrackerProvider)
+          .recordSearch(
+            trimmed,
+            storeType: StoreType.fromWire(store ?? ''),
+            // Keyingi sahifa bor bo'lsa aniq son noma'lum — yuborilmaydi.
+            resultCount: page.nextUrl == null ? page.items.length : null,
+          );
     } on CancelledFailure {
       // Yangi so'rov eskisini bekor qildi — hech narsa qilmaymiz.
+      if (ref.mounted && _inFlight == token && !token.isCancelled) {
+        state = SearchState(query: trimmed, searched: true);
+      }
     } on ApiFailure catch (failure) {
       if (!ref.mounted || _inFlight != token || token.isCancelled) return;
       state = state.copyWith(
@@ -145,7 +186,13 @@ class ProductSearchController extends Notifier<SearchState> {
 
   Future<void> loadMore() async {
     final next = state.nextUrl;
-    if (next == null || state.isLoadingMore || state.isLoading) return;
+    if (next == null ||
+        next.isEmpty ||
+        state.failure != null ||
+        state.isLoadingMore ||
+        state.isLoading) {
+      return;
+    }
 
     // Yangi qidiruv yoki dispose sahifalashni ham bekor qiladi — ekran
     // yopilgach javob kelib `state` ga tegmaydi.
@@ -161,11 +208,12 @@ class ProductSearchController extends Notifier<SearchState> {
         data,
         ProductSummary.fromJson,
       );
+      _visited.add(next);
       state = state.copyWith(
         items: {
           for (final item in [...state.items, ...page.items]) item.id: item,
         }.values.toList(),
-        nextUrl: () => page.nextUrl,
+        nextUrl: () => _visited.contains(page.nextUrl) ? null : page.nextUrl,
         isLoadingMore: false,
       );
     } on CancelledFailure {

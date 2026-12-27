@@ -172,34 +172,30 @@ void main() {
       find.byKey(ValueKey('shashlik-selector-product-$id'));
   Finder preset(int n) => find.byKey(ValueKey('shashlik-preset-$n'));
 
-  testWidgets(
-    'dona presets are 10/20/50/100/150/200 with initial quantity one',
-    (tester) async {
-      await _open(tester, _Cart());
-      for (final n in [10, 20, 50, 100, 150, 200]) {
-        expect(preset(n), findsOneWidget);
-      }
-      expect(find.byType(ListWheelScrollView), findsNothing);
-      expect(find.byType(AlertDialog), findsNothing);
-      expect(
-        tester
-            .widget<TextField>(
-              find.byKey(const ValueKey('shashlik-quantity-input')),
-            )
-            .controller!
-            .text,
-        '1',
-      );
-      await tester.tap(preset(150));
-      await tester.pumpAndSettle();
-      expect(
-        find.textContaining('150 dona · 3\u00a0150\u00a0000'),
-        findsOneWidget,
-      );
-      await tester.tap(find.byIcon(Icons.close));
-      await tester.pumpAndSettle();
-    },
-  );
+  testWidgets('dona presets are 5/10/20/50 with initial quantity one', (
+    tester,
+  ) async {
+    await _open(tester, _Cart());
+    for (final n in [5, 10, 20, 50]) {
+      expect(preset(n), findsOneWidget);
+    }
+    expect(find.byType(ListWheelScrollView), findsNothing);
+    expect(find.byType(AlertDialog), findsNothing);
+    expect(
+      tester
+          .widget<TextField>(
+            find.byKey(const ValueKey('shashlik-quantity-input')),
+          )
+          .controller!
+          .text,
+      '1',
+    );
+    await tester.tap(preset(5));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('5 dona · 105\u00a0000'), findsOneWidget);
+    await tester.tap(find.byIcon(Icons.close));
+    await tester.pumpAndSettle();
+  });
 
   testWidgets('kg presets and drafts stay separate from pieces', (
     tester,
@@ -215,7 +211,7 @@ void main() {
     expect(preset(100), findsNothing);
     await tester.tap(preset(2));
     await tester.pumpAndSettle();
-    expect(find.textContaining('2 kilogram · 440\u00a0000'), findsOneWidget);
+    expect(find.textContaining('2 kg · 440\u00a0000'), findsOneWidget);
     await tester.tap(option('stick'));
     await tester.pumpAndSettle();
     expect(find.textContaining('37 dona · 777\u00a0000'), findsOneWidget);
@@ -260,11 +256,25 @@ void main() {
     (tester) async {
       final cart = _Cart();
       await _open(tester, cart);
-      for (final invalid in ['', '0', '-1', '1.5', '9999999', '15 kg']) {
+      // Server bitta qatorga ko'pi bilan 999 qabul qiladi.
+      for (final invalid in [
+        '',
+        '0',
+        '-1',
+        '1.5',
+        '1000',
+        '999999',
+        '9999999',
+        '15 kg',
+      ]) {
         await enterQuantity(tester, invalid);
         expect(
-          find.byKey(const ValueKey('shashlik-quantity-error')),
-          findsOneWidget,
+          tester
+              .widget<Text>(
+                find.byKey(const ValueKey('shashlik-quantity-error')),
+              )
+              .data,
+          '1 dan 999 gacha butun son kiriting',
         );
         expect(tester.widget<FilledButton>(submit).onPressed, isNull);
         expect(find.textContaining('Miqdor · —'), findsOneWidget);
@@ -276,7 +286,11 @@ void main() {
         find.byKey(const ValueKey('shashlik-quantity-error')),
         findsNothing,
       );
-      await enterQuantity(tester, '999999');
+      await enterQuantity(tester, '999');
+      expect(
+        find.byKey(const ValueKey('shashlik-quantity-error')),
+        findsNothing,
+      );
       expect(tester.widget<IconButton>(plus).onPressed, isNull);
       await tester.tap(minus);
       await tester.pumpAndSettle();
@@ -287,7 +301,7 @@ void main() {
             )
             .controller!
             .text,
-        '999998',
+        '998',
       );
       await tester.tap(find.byIcon(Icons.close));
       await tester.pumpAndSettle();

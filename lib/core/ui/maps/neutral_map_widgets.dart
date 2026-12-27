@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_map/flutter_map.dart';
 import 'package:flutter_svg/flutter_svg.dart';
@@ -59,6 +61,7 @@ class NeutralMapTiles extends StatelessWidget {
         Uri.tryParse(urlTemplate)?.host == 'api.mapbox.com' &&
         urlTemplate.contains('/tiles/512/');
     final tiles = TileLayer(
+      tileProvider: _sharedTileProvider,
       urlTemplate: urlTemplate,
       userAgentPackageName: userAgentPackageName,
       tileDimension: largeTiles ? 512 : 256,
@@ -72,6 +75,37 @@ class NeutralMapTiles extends StatelessWidget {
         : tiles;
   }
 }
+
+/// Barcha xaritalar uchun BITTA tile provider (bitta HTTP client).
+///
+/// `TileLayer` provider berilmasa har qurilishda yangi `NetworkTileProvider`
+/// va yangi HTTP client ochadi, eskisi yopilmaydi. Xarita surilganda yoki
+/// kuryer joylashuvi yangilanganda bu har safar yangi TCP/TLS ulanish degani
+/// edi — sekin internetda tile'lar kech yuklanardi. Umumiy client ulanishlarni
+/// qayta ishlatadi.
+///
+/// Ko'rinmay qolgan so'rovlar BEKOR QILINMAYDI: flutter_map bekor qilingan
+/// tile'ni shaffof rasm bilan yakunlaydi, xarita shu orada qayta qurilsa yoki
+/// o'sha joyni yana so'rasa, Flutter rasm keshi yangi tile'ga ham shu shaffof
+/// natijani beradi. Natijada kuzatuv xaritasi surilgunicha kulrang turardi.
+final TileProvider _sharedTileProvider = _AppTileProvider();
+
+class _AppTileProvider extends NetworkTileProvider {
+  _AppTileProvider() : super(abortObsoleteRequests: false);
+
+  /// Umumiy — bitta xarita yopilganda client yopilmasin.
+  @override
+  Future<void> dispose() async {}
+}
+
+/// `onMapReady` ichidagi birinchi `fitCamera`/`move` SHU orqali chaqirilsin.
+///
+/// flutter_map `onMapReady`dan keyin, o'sha kadrning o'zida ESKI kamera bilan
+/// "o'lcham o'zgardi" hodisasini yuboradi. Kamera undan oldin moslansa, yangi
+/// masshtab plitkalari shu hodisada o'chirilib, keyingi hodisagacha (surish
+/// yoki 10 soniyalik yangilanish) qayta so'ralmaydi — xarita kulrang turadi.
+/// Microtask kadr callback'laridan keyin ishlaydi, ya'ni tartib to'g'ri bo'ladi.
+void afterMapReady(VoidCallback action) => scheduleMicrotask(action);
 
 /// Keep the provider logo visible; long credits open from the adjacent info
 /// control instead of covering the mini-map. OSM-only maps retain a text link.

@@ -1,102 +1,46 @@
+import 'dart:typed_data';
+
 import 'package:flutter/material.dart';
+import 'package:flutter_svg/flutter_svg.dart';
 import 'package:go_router/go_router.dart';
-import 'package:shimmer/shimmer.dart';
 
 import '../../../../core/routing/routes.dart';
 import '../../../../core/store_scope/store_type.dart';
 import '../../../../core/ui/theme/app_dimens.dart';
 import '../../../../generated/l10n/app_localizations.dart';
+import '../../../restaurant/domain/restaurant_browse.dart';
 import '../../data/home_models.dart';
+import '../home_palette.dart';
+import 'home_store_surface.dart';
+import 'ofiyat_dish_rotation.dart';
 import 'store_grid.dart';
 
-/// Home and the Stores tab share the same store directory.
+/// Bosh ekran va do'konlar ro'yxati bir xil katalogdan foydalanadi.
 class StoresSection extends StatelessWidget {
   const StoresSection({
     super.key,
     required this.items,
-    required this.onMissingProductTap,
-    this.homeLayout = false,
-    this.showHeading = true,
+    this.prioritizeOfiyat = false,
   });
 
   final List<StoreHubItem> items;
-  final VoidCallback onMissingProductTap;
-  final bool homeLayout;
-  final bool showHeading;
+  final bool prioritizeOfiyat;
 
   @override
   Widget build(BuildContext context) {
-    final l10n = AppLocalizations.of(context);
-    final theme = Theme.of(context);
-    final orderedItems = [...items]..sort(_compareHomeStores);
     void openStore(StoreHubItem item) =>
         context.push(Routes.storeCatalog(item.storeTypeWire));
 
-    if (homeLayout) {
-      return Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          if (showHeading) ...[
-            Semantics(
-              header: true,
-              child: Text(
-                l10n.homeStoresTitle,
-                style: theme.textTheme.titleLarge?.copyWith(
-                  fontSize: 20,
-                  fontWeight: FontWeight.w800,
-                ),
-              ),
-            ),
-            const SizedBox(height: AppSpacing.md),
-          ],
-          if (orderedItems.isNotEmpty) ...[
-            StoreGrid(items: orderedItems, homeLayout: true, onTap: openStore),
-            const SizedBox(height: AppSpacing.md),
-          ],
-          _HomeMissingProductButton(onTap: onMissingProductTap),
-        ],
-      );
+    final visibleItems = items.where((item) => item.isEnabled).toList();
+    if (visibleItems.isEmpty) {
+      return Center(child: Text(AppLocalizations.of(context).homeNoStores));
     }
-    final totalCardCount = orderedItems.length + 1;
-    final count = totalCardCount.toString().padLeft(2, '0');
+    visibleItems.sort(_compareHomeStores);
+    if (prioritizeOfiyat) {
+      return _PrioritizedHomeStores(items: visibleItems, onStoreTap: openStore);
+    }
 
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        Row(
-          children: [
-            Expanded(
-              child: Text(
-                l10n.homeStoresTitle.toUpperCase(),
-                style: theme.textTheme.titleSmall?.copyWith(
-                  fontSize: 14,
-                  fontWeight: FontWeight.w900,
-                  letterSpacing: 1,
-                ),
-              ),
-            ),
-            Text(
-              '$count / $count',
-              style: theme.textTheme.labelSmall?.copyWith(
-                color: theme.colorScheme.onSurfaceVariant,
-                fontSize: 9,
-                fontWeight: FontWeight.w800,
-                letterSpacing: 1,
-              ),
-            ),
-          ],
-        ),
-        const SizedBox(height: AppSpacing.sm),
-        StoreGrid(
-          items: orderedItems,
-          trailingCard: MissingProductGridCard(
-            number: totalCardCount,
-            onTap: onMissingProductTap,
-          ),
-          onTap: openStore,
-        ),
-      ],
-    );
+    return StoreGrid(items: visibleItems, homeLayout: true, onTap: openStore);
   }
 
   static int _compareHomeStores(StoreHubItem left, StoreHubItem right) {
@@ -117,190 +61,385 @@ class StoresSection extends StatelessWidget {
   };
 }
 
-class _HomeMissingProductButton extends StatelessWidget {
-  const _HomeMissingProductButton({required this.onTap});
+class _PrioritizedHomeStores extends StatelessWidget {
+  const _PrioritizedHomeStores({required this.items, required this.onStoreTap});
 
-  final VoidCallback onTap;
+  final List<StoreHubItem> items;
+  final ValueChanged<StoreHubItem> onStoreTap;
 
   @override
   Widget build(BuildContext context) {
-    final l10n = AppLocalizations.of(context);
-    final theme = Theme.of(context);
-    final colors = theme.colorScheme;
-    return Semantics(
-      button: true,
-      child: Material(
-        key: const ValueKey('home-missing-product-card'),
-        color: colors.surface,
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(AppRadius.sm),
-          side: BorderSide(color: colors.outlineVariant),
-        ),
-        clipBehavior: Clip.antiAlias,
-        child: InkWell(
-          onTap: onTap,
-          focusColor: colors.primary.withValues(alpha: 0.12),
-          child: Padding(
-            padding: const EdgeInsets.all(AppSpacing.md),
-            child: Row(
-              children: [
-                Icon(Icons.inventory_2_outlined, color: colors.primary),
-                const SizedBox(width: AppSpacing.md),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
+    final ofiyat = items
+        .where((i) => i.storeType == StoreType.restaurant)
+        .firstOrNull;
+    final household = items
+        .where((i) => i.storeType == StoreType.household)
+        .firstOrNull;
+    final marinade = items
+        .where((i) => i.storeType == StoreType.shashlik)
+        .firstOrNull;
+
+    Widget card(StoreHubItem item, {bool tile = false}) => HomeStoreCard(
+      key: ValueKey('home-store-${item.storeTypeWire}'),
+      item: item,
+      directory: true,
+      tile: tile,
+      onTap: () => onStoreTap(item),
+    );
+
+    return HomePhotoRotationSequence(
+      child: LayoutBuilder(
+        builder: (context, constraints) {
+          final pair =
+              household != null &&
+              marinade != null &&
+              constraints.maxWidth >= 284 &&
+              MediaQuery.textScalerOf(context).scale(16) <= 19;
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            spacing: 10,
+            children: [
+              if (ofiyat != null) ...[
+                _OfiyatHero(onOpenMenu: () => onStoreTap(ofiyat)),
+                _MealShortcuts(width: constraints.maxWidth),
+              ],
+              if (pair)
+                IntrinsicHeight(
+                  child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    spacing: 10,
                     children: [
-                      Text(
-                        l10n.homeMissingProductAction,
-                        style: theme.textTheme.titleSmall?.copyWith(
-                          fontSize: 16,
-                          fontWeight: FontWeight.w700,
-                        ),
-                      ),
-                      const SizedBox(height: AppSpacing.xs),
-                      Text(
-                        l10n.supportMissingProductSubtitle,
-                        style: theme.textTheme.bodySmall?.copyWith(
-                          fontSize: 13,
-                          color: colors.onSurfaceVariant,
-                        ),
-                      ),
+                      Expanded(child: card(household, tile: true)),
+                      Expanded(child: card(marinade, tile: true)),
                     ],
                   ),
                 ),
-                const SizedBox(width: AppSpacing.sm),
-                Icon(Icons.chevron_right, color: colors.primary),
-              ],
-            ),
-          ),
-        ),
+              for (final item in items)
+                if (item.storeType != StoreType.restaurant &&
+                    !(pair && (item == household || item == marinade)))
+                  card(item),
+            ],
+          );
+        },
       ),
     );
   }
 }
 
-class MissingProductGridCard extends StatelessWidget {
-  const MissingProductGridCard({
-    super.key,
-    required this.number,
-    required this.onTap,
-  });
+/// Use stable menu paths, not CRM identifiers or a second menu request.
+class _MealShortcuts extends StatelessWidget {
+  const _MealShortcuts({required this.width});
 
-  final int number;
-  final VoidCallback onTap;
+  final double width;
 
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
-    final theme = Theme.of(context);
-    final colors = theme.colorScheme;
-    return Material(
-      key: const ValueKey('home-missing-product-card'),
-      color: colors.surface,
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(AppRadius.xs),
-        side: BorderSide(color: colors.outlineVariant),
-      ),
-      clipBehavior: Clip.antiAlias,
-      child: InkWell(
-        onTap: onTap,
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Expanded(
-              flex: 6,
-              child: Stack(
-                fit: StackFit.expand,
-                children: [
-                  Image.asset(
-                    'assets/stores/missing_product.webp',
-                    key: const ValueKey('home-missing-product-image'),
-                    fit: BoxFit.cover,
-                    alignment: Alignment.center,
-                    errorBuilder: (_, _, _) => ColoredBox(
-                      color: colors.primaryContainer,
-                      child: Icon(
-                        Icons.add_shopping_cart_rounded,
-                        color: colors.primary,
-                        size: 34,
-                      ),
-                    ),
-                  ),
-                  Positioned(
-                    left: 0,
-                    top: 0,
-                    child: DecoratedBox(
-                      decoration: BoxDecoration(color: colors.primary),
-                      child: Padding(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 7,
-                          vertical: 4,
-                        ),
-                        child: Text(
-                          number.toString().padLeft(2, '0'),
-                          style: theme.textTheme.labelSmall?.copyWith(
-                            color: colors.onPrimary,
-                            fontSize: 9,
-                            fontWeight: FontWeight.w900,
-                            letterSpacing: 0.7,
-                          ),
-                        ),
-                      ),
-                    ),
-                  ),
-                ],
+    final shortcuts = [
+      (RestaurantCategory.osh, l10n.restaurantCategoryOsh, 'choyxona-osh'),
+      (RestaurantCategory.soup, l10n.restaurantCategorySoup, 'qaynatma-shorva'),
+      (RestaurantCategory.grill, l10n.homePreparedGrill, 'qiyma-shashlik'),
+    ];
+    final narrow = width < 322;
+    final large =
+        width < 284 || MediaQuery.textScalerOf(context).scale(13) > 14;
+    Widget shortcut(RestaurantCategory category, String label, String photo) {
+      final button = Semantics(
+        button: true,
+        child: Material(
+          color: const Color(0xFFF1F6FB),
+          borderRadius: BorderRadius.circular(16),
+          clipBehavior: Clip.antiAlias,
+          child: InkWell(
+            key: ValueKey('home-meal-${category.path}'),
+            onTap: () => context.push(
+              Routes.storeCategoryProducts(
+                StoreType.restaurant.wire,
+                category.path,
               ),
             ),
-            Expanded(
-              flex: 4,
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(minHeight: 52),
               child: Padding(
-                padding: const EdgeInsets.fromLTRB(8, 7, 7, 6),
+                padding: EdgeInsets.symmetric(
+                  horizontal: narrow ? 1 : 4,
+                  vertical: 5,
+                ),
                 child: Row(
-                  crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisAlignment: MainAxisAlignment.center,
                   children: [
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            l10n.supportMissingProductTitle.toUpperCase(),
-                            maxLines: 2,
-                            overflow: TextOverflow.ellipsis,
-                            style: theme.textTheme.labelSmall?.copyWith(
-                              fontSize: 10.5,
-                              height: 1.08,
-                              fontWeight: FontWeight.w900,
+                    SizedBox.square(
+                      dimension: narrow ? 24 : 31,
+                      child: FutureBuilder<Uint8List>(
+                        future: DefaultAssetBundle.of(context)
+                            .loadStructuredBinaryData(
+                              'assets/stores/ofiyat-home-$photo.svg',
+                              Uint8List.sublistView,
                             ),
-                          ),
-                          const SizedBox(height: 3),
-                          Text(
-                            l10n.supportMissingProductSubtitle,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: theme.textTheme.labelSmall?.copyWith(
-                              color: colors.onSurfaceVariant,
-                              fontSize: 9,
-                              fontWeight: FontWeight.w500,
-                            ),
-                          ),
-                        ],
+                        builder: (_, snapshot) {
+                          const fallback = Icon(
+                            Icons.restaurant_rounded,
+                            size: 19,
+                          );
+                          final bytes = snapshot.data;
+                          if (bytes == null) return fallback;
+                          return SvgPicture.memory(
+                            bytes,
+                            excludeFromSemantics: true,
+                            errorBuilder: (_, _, _) => fallback,
+                          );
+                        },
                       ),
                     ),
                     const SizedBox(width: 4),
-                    Icon(
-                      Icons.arrow_forward_rounded,
-                      size: 16,
-                      color: colors.primary,
+                    Flexible(
+                      child: Text(
+                        label,
+                        style: Theme.of(context).textTheme.labelMedium
+                            ?.copyWith(
+                              fontSize: narrow ? 12 : 12.5,
+                              fontWeight: FontWeight.w700,
+                              height: 1.15,
+                              letterSpacing: -.25,
+                              color: const Color(0xFF073871),
+                            ),
+                      ),
                     ),
                   ],
                 ),
               ),
             ),
-          ],
+          ),
         ),
+      );
+      return large
+          ? button
+          : Expanded(
+              flex: category == RestaurantCategory.osh ? 9 : 11,
+              child: button,
+            );
+    }
+
+    return Flex(
+      key: const ValueKey('home-meal-shortcuts'),
+      direction: large ? Axis.vertical : Axis.horizontal,
+      spacing: 6,
+      crossAxisAlignment: large
+          ? CrossAxisAlignment.stretch
+          : CrossAxisAlignment.center,
+      children: [
+        for (final (category, label, photo) in shortcuts)
+          shortcut(category, label, photo),
+      ],
+    );
+  }
+}
+
+class _OfiyatHero extends StatelessWidget {
+  const _OfiyatHero({required this.onOpenMenu});
+
+  final VoidCallback onOpenMenu;
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context);
+    final text = Theme.of(context).textTheme;
+    return HomeStoreSurface(
+      key: const ValueKey('home-ofiyat-hero'),
+      color: const Color(0xFF073871),
+      onTap: onOpenMenu,
+      background: Image.asset(
+        key: const ValueKey('home-ofiyat-atlas'),
+        'assets/stores/ofiyat-home-atlas-v2.webp',
+        fit: BoxFit.cover,
+        alignment: Alignment.topLeft,
+        errorBuilder: (_, _, _) => const SizedBox.shrink(),
+      ),
+      child: LayoutBuilder(
+        builder: (context, constraints) {
+          final width = constraints.maxWidth;
+          final stacked =
+              width < 278 || MediaQuery.textScalerOf(context).scale(16) >= 22;
+          final copy = Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                children: [
+                  const _OfiyatWordmark(),
+                  const SizedBox(width: 9),
+                  Expanded(
+                    child: Text(
+                      l10n.homeOfiyatTitle,
+                      style: text.titleSmall?.copyWith(
+                        color: Colors.white,
+                        fontWeight: FontWeight.w600,
+                        fontSize: width < 320 ? 12.5 : 14,
+                        height: 1.2,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 10),
+              Text(
+                l10n.homePreparedMeals,
+                style: text.headlineSmall?.copyWith(
+                  fontWeight: FontWeight.w800,
+                  fontSize: (width * .065).clamp(20.0, 28.0),
+                  letterSpacing: -.6,
+                  height: 1.12,
+                  color: Colors.white,
+                ),
+              ),
+            ],
+          );
+          final action = Container(
+            key: const ValueKey('home-ofiyat-order'),
+            constraints: const BoxConstraints(minHeight: AppSizes.touchTarget),
+            padding: EdgeInsets.symmetric(
+              horizontal: width < 320 ? 7 : 12,
+              vertical: 7,
+            ),
+            decoration: BoxDecoration(
+              color: HomePalette.accent,
+              borderRadius: BorderRadius.circular(32),
+              border: Border.all(color: Colors.white, width: 1.4),
+            ),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                Flexible(
+                  child: Text(
+                    l10n.homeOfiyatOrderAction,
+                    textAlign: TextAlign.center,
+                    style: text.labelLarge?.copyWith(
+                      color: Colors.white,
+                      fontWeight: FontWeight.w700,
+                      fontSize: width < 320 ? 13 : 14,
+                      height: 1.2,
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 2),
+                const Icon(
+                  Icons.chevron_right_rounded,
+                  color: Colors.white,
+                  size: 19,
+                ),
+              ],
+            ),
+          );
+          final photo = SizedBox.square(
+            key: const ValueKey('home-ofiyat-photo'),
+            dimension: (width * (stacked ? .53 : .415)).clamp(108.0, 194.0),
+            child: const OfiyatDishRotation(),
+          );
+          return DecoratedBox(
+            decoration: BoxDecoration(
+              gradient: LinearGradient(
+                colors: const [
+                  Color(0xFF062D68),
+                  Color(0xDF073871),
+                  Color(0x10073871),
+                ],
+                stops: [0, stacked ? .64 : .4, 1],
+              ),
+            ),
+            child: Padding(
+              padding: EdgeInsets.fromLTRB(width < 320 ? 12 : 16, 10, 8, 10),
+              child: stacked
+                  ? Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        copy,
+                        const SizedBox(height: 10),
+                        Center(child: photo),
+                        const SizedBox(height: 10),
+                        Center(child: action),
+                      ],
+                    )
+                  : Row(
+                      children: [
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              copy,
+                              const SizedBox(height: 14),
+                              action,
+                            ],
+                          ),
+                        ),
+                        photo,
+                      ],
+                    ),
+            ),
+          );
+        },
       ),
     );
   }
+}
+
+class _OfiyatWordmark extends StatelessWidget {
+  const _OfiyatWordmark();
+
+  @override
+  Widget build(BuildContext context) => ExcludeSemantics(
+    child: Container(
+      key: const ValueKey('home-ofiyat-wordmark'),
+      width: 41,
+      height: 41,
+      alignment: Alignment.center,
+      padding: const EdgeInsets.symmetric(horizontal: 4),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(12),
+        boxShadow: const [
+          BoxShadow(
+            color: Color(0x66052751),
+            blurRadius: 6,
+            offset: Offset(0, 3),
+          ),
+        ],
+      ),
+      child: const Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          FittedBox(
+            fit: BoxFit.scaleDown,
+            child: Text(
+              'Ofiyat',
+              textScaler: TextScaler.noScaling,
+              style: TextStyle(
+                color: HomePalette.deepGreen,
+                fontFamily: 'serif',
+                fontSize: 15,
+                fontWeight: FontWeight.w900,
+                height: 1.15,
+              ),
+            ),
+          ),
+          FittedBox(
+            fit: BoxFit.scaleDown,
+            child: Text(
+              'Milliy Taomlari',
+              textScaler: TextScaler.noScaling,
+              style: TextStyle(
+                color: HomePalette.deepGreen,
+                fontFamily: 'serif',
+                fontSize: 6,
+                fontWeight: FontWeight.w800,
+                fontStyle: FontStyle.italic,
+                height: 1.15,
+              ),
+            ),
+          ),
+        ],
+      ),
+    ),
+  );
 }
 
 class HomeErrorView extends StatelessWidget {
@@ -308,12 +447,10 @@ class HomeErrorView extends StatelessWidget {
     super.key,
     required this.message,
     required this.onRetry,
-    this.homeLayout = false,
   });
 
   final String message;
   final VoidCallback onRetry;
-  final bool homeLayout;
 
   @override
   Widget build(BuildContext context) {
@@ -323,9 +460,7 @@ class HomeErrorView extends StatelessWidget {
       padding: const EdgeInsets.all(AppSpacing.xl),
       decoration: BoxDecoration(
         border: Border.all(color: colors.outlineVariant),
-        borderRadius: BorderRadius.circular(
-          homeLayout ? AppRadius.md : AppRadius.xs,
-        ),
+        borderRadius: BorderRadius.circular(AppRadius.md),
       ),
       child: Column(
         children: [
@@ -337,130 +472,4 @@ class HomeErrorView extends StatelessWidget {
       ),
     );
   }
-}
-
-class StoresSkeleton extends StatelessWidget {
-  const StoresSkeleton({super.key, this.homeLayout = false});
-
-  final bool homeLayout;
-
-  @override
-  Widget build(BuildContext context) {
-    final colors = Theme.of(context).colorScheme;
-    final base = colors.surfaceContainerHighest;
-    if (homeLayout) {
-      final scaler = MediaQuery.textScalerOf(context);
-      return ExcludeSemantics(
-        child: Shimmer.fromColors(
-          baseColor: base,
-          highlightColor: colors.surface,
-          enabled: !MediaQuery.disableAnimationsOf(context),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Align(
-                alignment: AlignmentDirectional.centerStart,
-                child: _box(base, height: scaler.scale(20), width: 96),
-              ),
-              const SizedBox(height: AppSpacing.md),
-              HomeStoreCardRows(
-                count: 5,
-                itemBuilder: (context, index) => DecoratedBox(
-                  key: ValueKey('home-store-placeholder-$index'),
-                  decoration: BoxDecoration(
-                    borderRadius: BorderRadius.circular(AppRadius.md),
-                    border: Border.all(color: base),
-                  ),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      AspectRatio(
-                        aspectRatio: HomeStoreCardRows.imageAspectRatio,
-                        child: DecoratedBox(
-                          decoration: BoxDecoration(
-                            color: base,
-                            borderRadius: const BorderRadius.vertical(
-                              top: Radius.circular(AppRadius.md),
-                            ),
-                          ),
-                        ),
-                      ),
-                      Padding(
-                        padding: const EdgeInsets.all(AppSpacing.md),
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            _box(base, height: scaler.scale(16), width: 96),
-                            const SizedBox(height: AppSpacing.xs),
-                            _box(base, height: scaler.scale(13), width: 72),
-                          ],
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-              const SizedBox(height: AppSpacing.md),
-              _box(
-                base,
-                height: scaler.scale(16) + scaler.scale(13) + 36,
-                radius: AppRadius.sm,
-              ),
-            ],
-          ),
-        ),
-      );
-    }
-    return Shimmer.fromColors(
-      baseColor: base,
-      highlightColor: colors.surface,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Row(
-            children: [
-              _box(base, height: 12, width: 84),
-              const Spacer(),
-              _box(base, height: 10, width: 42),
-            ],
-          ),
-          const SizedBox(height: AppSpacing.sm),
-          for (var row = 0; row < 3; row++) ...[
-            Row(
-              children: [
-                Expanded(child: _card(base)),
-                const SizedBox(width: AppSpacing.lg),
-                Expanded(child: _card(base)),
-              ],
-            ),
-            if (row < 2) const SizedBox(height: AppSpacing.lg),
-          ],
-        ],
-      ),
-    );
-  }
-
-  static Widget _box(
-    Color color, {
-    required double height,
-    double? width,
-    double radius = AppRadius.xs,
-  }) => Container(
-    height: height,
-    width: width,
-    decoration: BoxDecoration(
-      color: color,
-      borderRadius: BorderRadius.circular(radius),
-    ),
-  );
-
-  static Widget _card(Color color) => AspectRatio(
-    aspectRatio: 0.90,
-    child: Container(
-      decoration: BoxDecoration(
-        color: color,
-        borderRadius: BorderRadius.circular(AppRadius.xs),
-      ),
-    ),
-  );
 }

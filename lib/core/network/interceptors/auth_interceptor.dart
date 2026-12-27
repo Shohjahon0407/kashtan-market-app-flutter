@@ -5,6 +5,7 @@ import 'package:dio/dio.dart';
 import '../../config/api_endpoints.dart';
 import '../../storage/secure_token_store.dart';
 import '../api_failure.dart';
+import '../jwt_expiry.dart';
 
 /// Refresh so'rovini bajaradigan funksiya. Yangi access token yoki `null`.
 typedef RefreshAccessToken = Future<String?> Function(String refreshToken);
@@ -57,6 +58,12 @@ class AuthInterceptor extends QueuedInterceptor {
 
   Completer<String?>? _refreshInFlight;
 
+  /// Oxirgi refresh tarmoq sababli o'xshamagan payt. QueuedInterceptor
+  /// so'rovlarni birma-bir o'tkazadi: busiz sekin internetda navbatdagi HAR
+  /// so'rov o'z refresh'ini kutib (8–23 s), ekranlar daqiqalab aylanardi.
+  DateTime? _transientRefreshFailureAt;
+  static const _refreshCooldown = Duration(seconds: 15);
+
   /// So'rov bir marta qayta yuborilganini belgilaydi.
   static const String _retriedKey = 'auth.retried';
 
@@ -80,12 +87,44 @@ class AuthInterceptor extends QueuedInterceptor {
         );
         return;
       }
-      if (access != null && access.isNotEmpty) {
-        options.headers['Authorization'] = 'Bearer $access';
+      final token = await _freshAccess(access);
+      if (!_isCurrent(options)) {
+        handler.reject(
+          DioException(requestOptions: options, type: DioExceptionType.cancel),
+        );
+        return;
+      }
+      if (token != null && token.isNotEmpty) {
+        options.headers['Authorization'] = 'Bearer $token';
       }
     }
     handler.next(options);
   }
+
+  /// Access token muddati tugagan (yoki 30 s ichida tugaydi) bo'lsa — so'rov
+  /// YUBORILISHIDAN OLDIN bitta refresh.
+  ///
+  /// Aks holda ilova bir soatdan keyin ochilganda bosh sahifa, savatlar,
+  /// buyurtmalar... hammasi 401 olib, navbat bilan birma-bir qayta
+  /// yuborilardi (sekin internetda bir necha soniya bo'sh ekran). Token
+  /// o'qib bo'lmasa yoki refresh xato bersa — eski token bilan ketadi va
+  /// odatdagi 401 yo'li ([onError]) ishlaydi.
+  Future<String?> _freshAccess(String? access) async {
+    if (access == null || access.isEmpty) return access;
+    final expiry = jwtExpiry(access);
+    if (expiry == null ||
+        expiry.isAfter(DateTime.now().toUtc().add(_refreshAhead))) {
+      return access;
+    }
+    try {
+      final refreshed = await _refreshSingleFlight();
+      return refreshed == null || refreshed.isEmpty ? access : refreshed;
+    } on Object {
+      return access;
+    }
+  }
+
+  static const _refreshAhead = Duration(seconds: 30);
 
   @override
   Future<void> onError(
@@ -245,6 +284,13 @@ class AuthInterceptor extends QueuedInterceptor {
   Future<String?> _refreshSingleFlight() {
     final inFlight = _refreshInFlight;
     if (inFlight != null) return inFlight.future;
+    final failedAt = _transientRefreshFailureAt;
+    if (failedAt != null &&
+        DateTime.now().difference(failedAt) < _refreshCooldown) {
+      return Future.error(
+        const TokenRefreshTransientException(NetworkFailure()),
+      );
+    }
 
     final completer = Completer<String?>();
     _refreshInFlight = completer;
@@ -253,10 +299,16 @@ class AuthInterceptor extends QueuedInterceptor {
       _doRefresh().then(
         (value) {
           _refreshInFlight = null;
+          _transientRefreshFailureAt = null;
           completer.complete(value);
         },
         onError: (Object error, StackTrace stack) {
           _refreshInFlight = null;
+          if (error is TokenRefreshTransientException ||
+              error is NetworkFailure ||
+              error is ServerFailure) {
+            _transientRefreshFailureAt = DateTime.now();
+          }
           completer.completeError(error, stack);
         },
       ),

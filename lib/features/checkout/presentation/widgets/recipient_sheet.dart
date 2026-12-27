@@ -29,6 +29,7 @@ class _RecipientSheetState extends State<RecipientSheet> {
     text: UzbekPhone.formatLocal(UzbekPhone.localDigits(widget.initialPhone)),
   );
   String? _phoneError;
+  String? _nameError;
 
   @override
   void dispose() {
@@ -38,13 +39,17 @@ class _RecipientSheetState extends State<RecipientSheet> {
   }
 
   void _save() {
+    final l10n = AppLocalizations.of(context);
     final normalized = UzbekPhone.normalize(_phone.text);
-    if (normalized == null) {
-      setState(
-        () => _phoneError = AppLocalizations.of(
-          context,
-        ).checkoutRecipientPhoneInvalid,
-      );
+    // Bo'sh ism ham qabul qilinardi — kuryer kimni so'rashini bilmaydi.
+    final nameMissing = _name.text.trim().isEmpty;
+    if (normalized == null || nameMissing) {
+      setState(() {
+        _nameError = nameMissing ? l10n.checkoutRecipientNameRequired : null;
+        _phoneError = normalized == null
+            ? l10n.checkoutRecipientPhoneInvalid
+            : null;
+      });
       return;
     }
     Navigator.pop(context, (name: _name.text.trim(), phone: normalized));
@@ -53,7 +58,9 @@ class _RecipientSheetState extends State<RecipientSheet> {
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
-    return Padding(
+    // Kichik ekranda klaviatura ochilganda tugmalar uning ostida qolmasin:
+    // tarkib suriladi.
+    return SingleChildScrollView(
       padding: EdgeInsets.fromLTRB(
         20,
         0,
@@ -76,7 +83,17 @@ class _RecipientSheetState extends State<RecipientSheet> {
             controller: _name,
             maxLength: 120,
             textCapitalization: TextCapitalization.words,
-            decoration: InputDecoration(labelText: l10n.checkoutRecipientName),
+            textInputAction: TextInputAction.next,
+            autofillHints: const [AutofillHints.name],
+            onChanged: (_) {
+              if (_nameError != null) setState(() => _nameError = null);
+            },
+            decoration: InputDecoration(
+              labelText: l10n.checkoutRecipientName,
+              errorText: _nameError,
+              // "0/120" hisoblagichi keraksiz shovqin edi.
+              counterText: '',
+            ),
           ),
           const SizedBox(height: 8),
           PhoneField(

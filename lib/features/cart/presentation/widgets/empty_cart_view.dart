@@ -1,99 +1,52 @@
 import 'package:flutter/material.dart';
 
+import '../../../../core/ui/theme/app_dimens.dart';
 import '../../../../generated/l10n/app_localizations.dart';
 
+/// Bo'sh savat: boshqa bo'sh holatlar (StoreEmptyView) bilan bir xil sodda
+/// uslub — kichik belgi, bitta sarlavha, izoh va tugma. Do'kon nomi AppBar'da.
 class EmptyCartView extends StatelessWidget {
-  const EmptyCartView({this.storeLabel, this.onBrowse, super.key});
+  const EmptyCartView({this.onBrowse, super.key});
 
-  final String? storeLabel;
   final VoidCallback? onBrowse;
 
   @override
   Widget build(BuildContext context) {
-    final colors = Theme.of(context).colorScheme;
+    final theme = Theme.of(context);
     final l10n = AppLocalizations.of(context);
     return Padding(
       key: const ValueKey('empty-cart-view'),
-      padding: const EdgeInsets.symmetric(vertical: 24, horizontal: 8),
+      padding: const EdgeInsets.symmetric(
+        vertical: AppSpacing.xxl,
+        horizontal: AppSpacing.sm,
+      ),
       child: Column(
         children: [
-          // Native vector shapes remain crisp offline and add no image payload.
           ExcludeSemantics(
-            child: SizedBox(
-              width: 200,
-              height: 166,
-              child: Stack(
-                alignment: Alignment.center,
-                children: [
-                  Container(
-                    width: 152,
-                    height: 152,
-                    decoration: BoxDecoration(
-                      shape: BoxShape.circle,
-                      color: colors.primary.withValues(alpha: .07),
-                    ),
-                  ),
-                  Transform.rotate(
-                    angle: -.08,
-                    child: Icon(
-                      Icons.shopping_basket_outlined,
-                      size: 108,
-                      color: colors.primary,
-                    ),
-                  ),
-                  Positioned(
-                    right: 14,
-                    top: 24,
-                    child: Icon(
-                      Icons.auto_awesome,
-                      size: 22,
-                      color: colors.primary.withValues(alpha: .55),
-                    ),
-                  ),
-                  Positioned(
-                    left: 17,
-                    bottom: 32,
-                    child: Container(
-                      width: 12,
-                      height: 12,
-                      decoration: BoxDecoration(
-                        color: colors.primary.withValues(alpha: .2),
-                        shape: BoxShape.circle,
-                      ),
-                    ),
-                  ),
-                ],
-              ),
+            child: Icon(
+              Icons.shopping_basket_outlined,
+              size: 54,
+              color: theme.colorScheme.outlineVariant,
             ),
           ),
-          if (storeLabel != null) ...[
-            const SizedBox(height: 10),
-            Text(
-              storeLabel!,
-              textAlign: TextAlign.center,
-              style: Theme.of(
-                context,
-              ).textTheme.labelMedium?.copyWith(color: colors.primary),
-            ),
-          ],
-          const SizedBox(height: 12),
+          const SizedBox(height: AppSpacing.lg),
           Text(
             l10n.cartEmptyNow,
             textAlign: TextAlign.center,
-            style: Theme.of(
-              context,
-            ).textTheme.headlineSmall?.copyWith(fontWeight: FontWeight.w800),
+            style: theme.textTheme.titleMedium?.copyWith(
+              fontWeight: FontWeight.w700,
+            ),
           ),
-          const SizedBox(height: 8),
+          const SizedBox(height: AppSpacing.sm),
           Text(
             l10n.cartEmptyHint,
             textAlign: TextAlign.center,
-            style: Theme.of(
-              context,
-            ).textTheme.bodyMedium?.copyWith(color: colors.onSurfaceVariant),
+            style: theme.textTheme.bodyMedium?.copyWith(
+              color: theme.colorScheme.onSurfaceVariant,
+            ),
           ),
           if (onBrowse != null) ...[
-            const SizedBox(height: 20),
+            const SizedBox(height: AppSpacing.lg),
             OutlinedButton.icon(
               onPressed: onBrowse,
               icon: const Icon(Icons.storefront_outlined, size: 20),

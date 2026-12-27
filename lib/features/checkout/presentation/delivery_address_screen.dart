@@ -11,7 +11,9 @@ import '../../../core/routing/back_navigation.dart';
 import '../../../core/routing/routes.dart';
 import '../../../core/store_scope/store_type.dart';
 import '../../../core/ui/formatters/uzs.dart';
+import '../../../core/ui/lifecycle/background_resume.dart';
 import '../../../core/ui/widgets/marketplace_background.dart';
+import '../../../core/ui/widgets/ornament_loading.dart';
 import '../../../generated/l10n/app_localizations.dart';
 import '../../cart/domain/cart_controller.dart';
 import '../../store/presentation/widgets/store_state_views.dart';
@@ -46,7 +48,8 @@ class DeliveryAddressScreen extends ConsumerStatefulWidget {
 
 class _DeliveryAddressScreenState extends ConsumerState<DeliveryAddressScreen>
     with WidgetsBindingObserver {
-  static const _green = Color(0xFF00795D);
+  static const _green = Color(0xFF007A59);
+  final _backgroundResume = BackgroundResume();
   final _scroll = ScrollController();
   final _ownGps = ValueNotifier<LatLng?>(null);
   final _ownLocation = ValueNotifier(const DeliveryAddressLocationState());
@@ -69,7 +72,7 @@ class _DeliveryAddressScreenState extends ConsumerState<DeliveryAddressScreen>
     if (widget.arguments == null) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (mounted) {
-          unawaited(_locate());
+          unawaited(_locate(requestAccess: false));
         }
       });
     }
@@ -87,7 +90,9 @@ class _DeliveryAddressScreenState extends ConsumerState<DeliveryAddressScreen>
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
-    if (state == AppLifecycleState.resumed &&
+    // Ruxsat/GPS oynasi yopilganda emas — faqat ilova fonda bo'lib qaytganda
+    // (masalan sozlamalardan) qamrov, narx va manzillar qayta olinadi.
+    if (_backgroundResume.shouldRefresh(state) &&
         mounted &&
         ModalRoute.of(context)?.isCurrent == true) {
       ref.invalidate(deliveryCoverageProvider(widget.storeType.wire));
@@ -197,7 +202,9 @@ class _DeliveryAddressScreenState extends ConsumerState<DeliveryAddressScreen>
       if (!mounted) return;
       final point = await ref
           .read(addressLocationResolverProvider)()
-          .timeout(const Duration(seconds: 15));
+          // Xizmatning o'z chegaralari bor (15 s, "yoqish" oynasi bilan 45 s);
+          // bu faqat osilib qolishdan himoya.
+          .timeout(const Duration(seconds: 60));
       validateFreshLocation(point);
       if (!mounted) return;
       if (!point.accuracy.isFinite ||
@@ -460,7 +467,7 @@ class _DeliveryAddressScreenState extends ConsumerState<DeliveryAddressScreen>
                         ),
                         const SizedBox(height: 12),
                         if (addresses.isLoading && list.isEmpty)
-                          const Center(child: CircularProgressIndicator())
+                          const OrnamentLoading()
                         else if (addresses.hasError)
                           StoreErrorView(
                             message: addresses.error is ApiFailure
@@ -633,7 +640,7 @@ class _DeliveryAddressScreenState extends ConsumerState<DeliveryAddressScreen>
                 ? () => unawaited(_openLocationSettings())
                 : () => unawaited(_locate()),
             icon: Icon(settings ? Icons.settings_outlined : Icons.my_location),
-            label: Text(settings ? l10n.checkoutGpsSettings : l10n.commonRetry),
+            label: Text(settings ? l10n.checkoutGpsSettings : l10n.mapLocateMe),
           ),
       ],
     );
@@ -673,12 +680,14 @@ class _DeliveryAddressScreenState extends ConsumerState<DeliveryAddressScreen>
                     Container(
                       padding: const EdgeInsets.all(9),
                       decoration: BoxDecoration(
-                        color: const Color(0xFFF1F3F5),
+                        color: selected
+                            ? const Color(0xff007a59)
+                            : const Color(0xffe1f7ef),
                         borderRadius: BorderRadius.circular(12),
                       ),
                       child: Icon(
-                        Icons.location_on_outlined,
-                        color: selected ? _green : const Color(0xFF6A7890),
+                        address.addressIcon,
+                        color: selected ? Colors.white : _green,
                         size: 22,
                       ),
                     ),
@@ -721,7 +730,7 @@ class _DeliveryAddressScreenState extends ConsumerState<DeliveryAddressScreen>
                           ),
                           const SizedBox(height: 5),
                           Text(
-                            address.formattedAddress,
+                            address.placeLabel(ref, l10n),
                             style: Theme.of(context).textTheme.bodySmall,
                           ),
                           if (!hasDeliveryCoordinates(address))
@@ -871,19 +880,18 @@ class _DeliveryAddressScreenState extends ConsumerState<DeliveryAddressScreen>
                       ] else if (estimate?.available == true &&
                           estimate?.deliveryPrice != null) ...[
                         Text(
-                          '${l10n.cartDeliveryFee}: ${Uzs.format(estimate!.deliveryPrice)}',
+                          '${l10n.cartDeliveryFee}: ${Uzs.formatWithFraction(estimate!.deliveryPrice)}',
                           style: const TextStyle(fontWeight: FontWeight.w800),
                         ),
-                        if (estimate.distanceKm != null)
+                        if (distanceLabel(l10n, estimate.distanceKm)
+                            case final distance?)
                           Text(
-                            '${l10n.checkoutDistance}: ${estimate.distanceKm} km',
+                            '${l10n.checkoutDistance}: $distance',
                             style: Theme.of(context).textTheme.bodySmall,
                           ),
-                      ] else
-                        Text(
-                          l10n.deliveryAddressSavedHint,
-                          style: Theme.of(context).textTheme.bodySmall,
-                        ),
+                      ],
+                      // Aks holda izoh yo'q: "Buyurtma uchun saqlangan
+                      // manzilni tanlang" sarlavha ostida allaqachon bor.
                     ],
                   ),
                 ),

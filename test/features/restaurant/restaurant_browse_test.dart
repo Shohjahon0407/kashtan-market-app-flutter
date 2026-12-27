@@ -6,6 +6,48 @@ import '../../helpers/restaurant_fixtures.dart';
 
 void main() {
   test(
+    'Pairings depend on main, skip occupied sizes and unavailable sides',
+    () {
+      final soup = restaurantDish(
+        'soup',
+        'Lagmon',
+        category: restaurantCategory('soups', 'Shorva'),
+      );
+      final rice = restaurantDish(
+        'rice',
+        'Palov',
+        category: restaurantCategory('rice', 'Oshlar'),
+      );
+      final bread = restaurantDish(
+        'bread',
+        'Non',
+        category: restaurantCategory('non', 'Non'),
+      );
+      final salads = restaurantCategory('salads', 'Salatlar');
+      final sides = sizeGroupDishes('salad', 'Achchiq-chuchuk', [
+        sizeMember(restaurantDish('small', 'Achchiq', category: salads), '0.5'),
+        sizeMember(restaurantDish('large', 'Achchiq', category: salads), '1'),
+      ]);
+      final sold = restaurantDish(
+        'drink',
+        'Choy',
+        category: restaurantCategory('drinks', 'Choy'),
+        soldOut: true,
+      );
+      final menu = RestaurantBrowse.fromMenu(
+        buildRestaurantMenu(
+          storeName: 'Ofiyat',
+          categories: const [],
+          dishes: [rice, soup, bread, sold, ...sides],
+        ),
+      );
+      expect(menu.pairings([rice]).map((dish) => dish.id), ['small', 'bread']);
+      expect(menu.pairings([soup]), [bread]);
+      expect(menu.pairings([rice, sides.last, bread]), isEmpty);
+      expect(menu.pairings([bread]), isEmpty);
+    },
+  );
+  test(
     'Ofiyat groups each product once and keeps CRM links including children',
     () {
       final soup = restaurantCategory('first', '1-TAOMLAR');

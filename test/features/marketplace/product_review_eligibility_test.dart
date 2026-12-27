@@ -82,9 +82,11 @@ void main() {
   ) async {
     await pumpSection(tester, canReview: false);
 
+    // Izoh yo'q va yozib bo'lmaydi — bo'lim umuman chizilmaydi.
+    expect(find.text('Baho va izohlar'), findsNothing);
     expect(
       find.text('Bu mahsulot yetkazilgandan keyin izoh yozishingiz mumkin'),
-      findsOneWidget,
+      findsNothing,
     );
     expect(find.text('Baho va izoh yozish'), findsNothing);
     expect(find.byType(TextField), findsNothing);

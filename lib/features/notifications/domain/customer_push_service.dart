@@ -121,6 +121,12 @@ class CustomerPushService {
   static const _deviceIdKey = 'push.customer.device_id';
   static const _backendDeviceIdKey = 'push.customer.backend_device_id';
   static const _lastTokenKey = 'push.customer.last_token';
+  static const _registeredSignatureKey = 'push.customer.registered_signature';
+  static const _registeredAtKey = 'push.customer.registered_at';
+
+  /// Shu muddat ichida token/til/versiya o'zgarmagan bo'lsa qurilma qayta
+  /// ro'yxatdan o'tkazilmaydi (ilgari har resume'da POST ketardi).
+  static const _registrationFreshFor = Duration(hours: 12);
   static const _pendingBackendDeviceIdKey =
       'push.customer.pending_backend_device_id';
   static const _pendingFirebaseDeleteKey =
@@ -228,6 +234,18 @@ class CustomerPushService {
     } on Object {
       // App version is optional in the backend contract.
     }
+    final signature = '$token|$deviceId|$appVersion|${locale().code}';
+    final backendId = prefs.getString(_backendDeviceIdKey);
+    final registeredAt = DateTime.tryParse(
+      prefs.getString(_registeredAtKey) ?? '',
+    );
+    if (backendId != null &&
+        backendId.isNotEmpty &&
+        prefs.getString(_registeredSignatureKey) == signature &&
+        registeredAt != null &&
+        DateTime.now().difference(registeredAt) < _registrationFreshFor) {
+      return;
+    }
     try {
       final device = await api.registerDevice(
         token: token,
@@ -238,6 +256,11 @@ class CustomerPushService {
       );
       if (device.id.isNotEmpty) {
         await prefs.setString(_backendDeviceIdKey, device.id);
+        await prefs.setString(_registeredSignatureKey, signature);
+        await prefs.setString(
+          _registeredAtKey,
+          DateTime.now().toIso8601String(),
+        );
         final pendingIds = _pendingBackendIds()..remove(device.id);
         await _savePendingBackendIds(pendingIds);
       }
@@ -311,6 +334,8 @@ class CustomerPushService {
     // authenticated startup/resume bu tombstonelarni qayta yuboradi.
     await _savePendingBackendIds(failedBackendIds);
     await prefs.remove(_backendDeviceIdKey);
+    await prefs.remove(_registeredSignatureKey);
+    await prefs.remove(_registeredAtKey);
 
     final firebaseDeletionRequired =
         _enabled ||

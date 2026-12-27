@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:beshkashtan_customer/core/localization/locale_controller.dart';
 import 'package:beshkashtan_customer/core/network/api_failure.dart';
 import 'package:beshkashtan_customer/core/network/network_providers.dart';
@@ -70,6 +72,66 @@ Future<(ProviderContainer, _MockAuthApi)> _setup(TokenStore tokens) async {
 }
 
 void main() {
+  test('editing the phone discards a late OTP response', () async {
+    final (container, api) = await _setup(InMemoryTokenStore());
+    final response = Completer<SendOtpResult>();
+    when(() => api.sendOtp(any())).thenAnswer((_) => response.future);
+    final auth = container.read(authControllerProvider.notifier);
+    final sending = auth.sendCode('901234567');
+    auth.editPhone();
+    response.complete(const SendOtpResult(smsAppHash: false));
+    await sending;
+    expect(
+      container.read(authControllerProvider).status,
+      AuthStatus.unauthenticated,
+    );
+  });
+
+  test('failed Telegram token write unblocks cold start', () async {
+    final (container, api) = await _setup(_BrokenTokenStore(writesFail: true));
+    final me = Completer<AuthUser>();
+    when(api.me).thenAnswer((_) => me.future);
+    when(
+      () => api.completeTelegramLogin(loginState: 'state', code: 'code'),
+    ).thenAnswer(
+      (_) async => const VerifyOtpResult(
+        access: 'a',
+        refresh: 'r',
+        user: _user,
+        isNewUser: false,
+      ),
+    );
+    final auth = container.read(authControllerProvider.notifier);
+    final restoring = auth.restoreSession();
+    await Future<void>.delayed(Duration.zero);
+    await expectLater(
+      auth.completeTelegramLogin(loginState: 'state', code: 'code'),
+      throwsA(isA<UnknownFailure>()),
+    );
+    me.complete(_user);
+    await restoring;
+    expect(
+      container.read(authControllerProvider).status,
+      AuthStatus.unauthenticated,
+    );
+  });
+
+  test(
+    'logout clears the cached profile even when token deletion fails',
+    () async {
+      final (container, api) = await _setup(_FailingClearStore());
+      when(api.me).thenAnswer((_) async => _user);
+      when(() => api.logout(any())).thenAnswer((_) async {});
+      final auth = container.read(authControllerProvider.notifier);
+      await auth.restoreSession();
+      final prefs = container.read(prefsStoreProvider);
+      expect(prefs.getString('auth.user_json'), isNotNull);
+      await auth.logout();
+      expect(prefs.getString('auth.user_json'), isNull);
+      expect(container.read(authControllerProvider).isAuthenticated, isFalse);
+    },
+  );
+
   test(
     'unreadable token storage opens the app as a guest, not a stuck splash',
     () async {
@@ -132,4 +194,9 @@ void main() {
       );
     },
   );
+}
+
+class _FailingClearStore extends _BrokenTokenStore {
+  @override
+  Future<void> clear() async => throw _error;
 }

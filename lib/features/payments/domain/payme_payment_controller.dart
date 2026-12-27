@@ -3,6 +3,7 @@ import 'package:url_launcher/url_launcher.dart' as url_launcher;
 
 import '../../../core/network/api_failure.dart';
 import '../../../core/storage/account_scope.dart';
+import '../../../core/store_scope/store_type.dart';
 import '../../orders/data/order_models.dart';
 import '../../orders/domain/orders_controller.dart';
 import '../data/payment_models.dart';
@@ -64,25 +65,22 @@ class PaymePaymentController extends Notifier<PaymePaymentState> {
   }
 
   /// Backend'dan payment_url oladi va tashqi brauzerda ochadi.
-  Future<void> startPayment() async {
+  Future<void> startPayment(StoreType store) async {
     if (!ref.read(paymeEnabledProvider) || state.busy) return;
     final epoch = _epoch;
     state = const PaymePaymentState(phase: PaymePhase.creating);
     try {
       final allowSandbox = ref.read(paymeAllowsSandboxProvider);
-      if (!allowSandbox) {
-        // Re-read capabilities on each explicit attempt: a backend rollout or
-        // kill-switch change must not require another customer app release.
-        ref.invalidate(paymentCapabilitiesProvider);
-        final capabilities = await ref.read(paymentCapabilitiesProvider.future);
-        if (!_current(epoch)) return;
-        if (capabilities['household'] != true) {
-          state = const PaymePaymentState(
-            failure: UnknownFailure(),
-            serviceUnavailable: true,
-          );
-          return;
-        }
+      // Backend may revoke either store independently since checkout opened.
+      ref.invalidate(paymentCapabilitiesProvider);
+      final capabilities = await ref.read(paymentCapabilitiesProvider.future);
+      if (!_current(epoch)) return;
+      if (capabilities[store.wire] != true) {
+        state = const PaymePaymentState(
+          failure: UnknownFailure(),
+          serviceUnavailable: true,
+        );
+        return;
       }
       final result = await ref
           .read(paymentsApiProvider)

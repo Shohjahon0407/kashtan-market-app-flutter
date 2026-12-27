@@ -189,83 +189,61 @@ void main() {
     expect(api.calls.single, (storeType: null, period: 'today'));
   });
 
-  testWidgets(
-    'buyurtmalar ostida tavsiya kartalari, scroll bilan davom etadi',
-    (tester) async {
-      tester.view.physicalSize = const Size(390, 1600);
-      tester.view.devicePixelRatio = 1;
-      addTearDown(tester.view.reset);
-      SharedPreferences.setMockInitialValues({});
-      final prefs = await PrefsStore.load();
-      final homeApi = _MockHomeApi();
-      final cartApi = _MockCartApi();
-      when(() => homeApi.fetch()).thenAnswer((_) async => _home);
-      when(() => cartApi.fetch(any())).thenAnswer(
-        (invocation) async =>
-            CartData.empty(invocation.positionalArguments.first as String),
-      );
-      final reco = FakeRecommendationsApi()
-        ..pagedItems = [
-          for (var i = 0; i < 30; i++)
-            ProductSummary.fromJson({
-              'id': 'r$i',
-              'name': 'Tavsiya $i',
-              'price': '15000.00',
-              'store_type': i.isEven ? 'grocery' : 'meat',
-              'is_purchasable': true,
-              'variants': <Object>[],
-            }),
-        ];
-      await tester.pumpWidget(
-        ProviderScope(
-          overrides: [
-            prefsStoreProvider.overrideWithValue(prefs),
-            ordersApiProvider.overrideWithValue(_RecordingOrdersApi()),
-            homeApiProvider.overrideWithValue(homeApi),
-            cartApiProvider.overrideWithValue(cartApi),
-            recommendationsApiProvider.overrideWithValue(reco),
-          ],
-          child: const MaterialApp(
-            locale: Locale('uz'),
-            localizationsDelegates: AppLocalizations.localizationsDelegates,
-            supportedLocales: AppLocalizations.supportedLocales,
-            home: OrdersScreen(),
-          ),
+  testWidgets('buyurtmalar ostida tavsiya kartalari chiqmaydi', (tester) async {
+    tester.view.physicalSize = const Size(390, 1600);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    SharedPreferences.setMockInitialValues({});
+    final prefs = await PrefsStore.load();
+    final homeApi = _MockHomeApi();
+    final cartApi = _MockCartApi();
+    when(() => homeApi.fetch()).thenAnswer((_) async => _home);
+    when(() => cartApi.fetch(any())).thenAnswer(
+      (invocation) async =>
+          CartData.empty(invocation.positionalArguments.first as String),
+    );
+    final reco = FakeRecommendationsApi()
+      ..pagedItems = [
+        for (var i = 0; i < 30; i++)
+          ProductSummary.fromJson({
+            'id': 'r$i',
+            'name': 'Tavsiya $i',
+            'price': '15000.00',
+            'store_type': i.isEven ? 'grocery' : 'meat',
+            'is_purchasable': true,
+            'variants': <Object>[],
+          }),
+      ];
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          prefsStoreProvider.overrideWithValue(prefs),
+          ordersApiProvider.overrideWithValue(_RecordingOrdersApi()),
+          homeApiProvider.overrideWithValue(homeApi),
+          cartApiProvider.overrideWithValue(cartApi),
+          recommendationsApiProvider.overrideWithValue(reco),
+        ],
+        child: const MaterialApp(
+          locale: Locale('uz'),
+          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          supportedLocales: AppLocalizations.supportedLocales,
+          home: OrdersScreen(),
         ),
-      );
-      await tester.pump();
-      await tester.pump(const Duration(milliseconds: 100));
+      ),
+    );
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 100));
 
-      // Avval buyurtmalar, keyin "Sizga yoqishi mumkin".
-      final orderTop = tester.getTopLeft(
-        find.byKey(const ValueKey('order-store-label-g-1')),
-      );
-      final header = find.byKey(const ValueKey('orders-recommended-header'));
-      expect(header, findsOneWidget);
-      expect(find.text('Sizga yoqishi mumkin'), findsOneWidget);
-      expect(tester.getTopLeft(header).dy, greaterThan(orderTop.dy));
-      expect(
-        find.byKey(const ValueKey('orders-recommended-r0')),
-        findsOneWidget,
-      );
-
-      for (var i = 0; i < 12; i++) {
-        await tester.drag(find.byType(CustomScrollView), const Offset(0, -600));
-        await tester.pump();
-        await tester.pump(const Duration(milliseconds: 50));
-      }
-      expect(reco.forYouRequests.map((r) => r.offset), [0, 20]);
-      await tester.dragUntilVisible(
-        find.byKey(const ValueKey('orders-recommended-r29')),
-        find.byType(CustomScrollView),
-        const Offset(0, -300),
-      );
-      expect(
-        find.byKey(const ValueKey('orders-recommended-r29')),
-        findsOneWidget,
-      );
-    },
-  );
+    // Minimalizm: buyurtmalar ostida tavsiyalar yo'q (tavsiya faqat bosh
+    // sahifadagi «Siz uchun» va mahsulot sahifasidagi «O'xshash»da).
+    expect(find.byKey(const ValueKey('order-store-label-g-1')), findsOneWidget);
+    expect(
+      find.byKey(const ValueKey('orders-recommended-header')),
+      findsNothing,
+    );
+    expect(find.text('Sizga yoqishi mumkin'), findsNothing);
+    expect(reco.forYouRequests, isEmpty);
+  });
 }
 
 class _RecordingOrdersApi extends Fake implements OrdersApi {
@@ -318,5 +296,5 @@ OrderData _order({
       'addons': <Map<String, dynamic>>[],
     },
   ],
-  'created_at': '2026-09-19T10:00:00Z',
+  'created_at': DateTime.now().toUtc().toIso8601String(),
 });

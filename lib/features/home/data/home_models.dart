@@ -1,8 +1,10 @@
 import 'dart:ui' show Color;
 
+import '../../../core/localization/uz_typography.dart';
 import '../../../core/store_scope/store_type.dart';
 import '../../../core/ui/theme/app_dimens.dart';
 import '../../../core/utils/hex_color.dart';
+import 'working_hours.dart';
 
 /// `GET /home/` javobining bu bosqichda ishlatiladigan qismi.
 ///
@@ -109,17 +111,20 @@ class StoreHubItem {
     required this.accentColor,
     required this.sortOrder,
     this.isEnabled = true,
+    this.workingHours = WorkingHours.empty,
   });
 
   factory StoreHubItem.fromJson(Map<String, dynamic> json) {
     final style = json['style'];
     final s = style is Map<String, dynamic> ? style : const <String, dynamic>{};
     final wire = (json['store_type'] as String?) ?? '';
+    final storeType = StoreType.fromWire(wire);
     return StoreHubItem(
-      storeType: StoreType.fromWire(wire),
+      storeType: storeType,
       storeTypeWire: wire,
-      label: (json['label'] as String?) ?? '',
-      subtitle: (json['subtitle'] as String?) ?? '',
+      // Admin matni ilova uslubiga keltiriladi: "Go'sht" → "Go‘sht".
+      label: uzTypographicApostrophes((json['label'] as String?) ?? ''),
+      subtitle: uzTypographicApostrophes((json['subtitle'] as String?) ?? ''),
       // FAQAT `image` — admin ataylab qo'ygan karta rasmi.
       //
       // `background_image` ATAYLAB olinmaydi: u karta FONI uchun mo'ljallangan
@@ -129,7 +134,12 @@ class StoreHubItem {
       imageUrl: _firstUrl([json['image'] as String?]),
       accentColor: HexColor.tryParse(s['accent_color'] as String?),
       sortOrder: (json['sort_order'] as num?)?.toInt() ?? 0,
-      isEnabled: json['is_enabled'] != false,
+      // Old servers and cached responses always marked grocery enabled.
+      // Showing it again requires an explicit opt-in from the new backend.
+      isEnabled: storeType == StoreType.grocery
+          ? json['is_enabled'] == true && json['discovery_enabled'] == true
+          : json['is_enabled'] != false,
+      workingHours: WorkingHours.fromJson(json['working_hours']),
     );
   }
 
@@ -145,6 +155,9 @@ class StoreHubItem {
   /// Admin rangi — yo'q/buzuq bo'lsa UI store_type bo'yicha fallback oladi.
   final Color? accentColor;
   final int sortOrder;
+
+  /// Bo'sh — admin kiritmagan, ilovada ko'rsatilmaydi.
+  final WorkingHours workingHours;
 
   static String? _firstUrl(List<String?> candidates) {
     for (final c in candidates) {

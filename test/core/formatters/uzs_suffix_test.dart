@@ -6,7 +6,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
-/// Valyuta qo'shimchasi tilga mos: rus/kirill foydalanuvchi lotin "so'm"
+/// Valyuta qo'shimchasi tilga mos: rus/kirill foydalanuvchi lotin 'so‘m'
 /// ko'rmasligi kerak.
 void main() {
   test('quantity totals use exact minor units and preserve unknown prices', () {
@@ -22,7 +22,7 @@ void main() {
   tearDown(() => Uzs.suffix = Uzs.suffixFor(AppLocale.uz));
 
   test('har til uchun o\'z qo\'shimchasi', () {
-    expect(Uzs.suffixFor(AppLocale.uz), "so'm");
+    expect(Uzs.suffixFor(AppLocale.uz), 'so‘m');
     expect(Uzs.suffixFor(AppLocale.uzCyrl), 'сўм');
     expect(Uzs.suffixFor(AppLocale.ru), 'сум');
   });
@@ -31,7 +31,7 @@ void main() {
     Uzs.suffix = Uzs.suffixFor(AppLocale.ru);
     expect(Uzs.format('15000.00'), '15 000 сум');
     Uzs.suffix = Uzs.suffixFor(AppLocale.uz);
-    expect(Uzs.format('15000.00'), "15 000 so'm");
+    expect(Uzs.format('15000.00'), '15 000 so‘m');
   });
 
   test(
@@ -44,7 +44,7 @@ void main() {
       );
       addTearDown(container.dispose);
       container.read(localeControllerProvider);
-      expect(Uzs.suffix, "so'm");
+      expect(Uzs.suffix, 'so‘m');
 
       await container.read(localeControllerProvider.notifier).set(AppLocale.ru);
       expect(Uzs.suffix, 'сум');

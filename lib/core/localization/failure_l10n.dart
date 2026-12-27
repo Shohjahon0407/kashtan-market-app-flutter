@@ -1,5 +1,7 @@
 import '../../generated/l10n/app_localizations.dart';
 import '../network/api_failure.dart';
+import '../network/json_read.dart';
+import '../ui/formatters/weight.dart';
 
 /// [ApiFailure] → foydalanuvchiga ko'rsatiladigan matn.
 ///
@@ -31,6 +33,13 @@ extension ApiFailureL10n on ApiFailure {
       AuthErrorCode.otpExpired => l10n.authErrorOtpExpired,
       AuthErrorCode.otpAttemptsExhausted => l10n.authErrorOtpAttempts,
       AuthErrorCode.smsFailed => l10n.authErrorSmsFailed,
+      AuthErrorCode.telegramUnavailable => l10n.authErrorTelegramUnavailable,
+      AuthErrorCode.telegramLoginExpired => l10n.authErrorTelegramLoginExpired,
+      AuthErrorCode.telegramLoginFailed => l10n.authErrorTelegramLoginFailed,
+      AuthErrorCode.telegramPhoneRequired =>
+        l10n.authErrorTelegramPhoneRequired,
+      AuthErrorCode.telegramPhoneNotUz => l10n.authErrorTelegramPhoneNotUz,
+      AuthErrorCode.accountBlocked => l10n.authErrorAccountBlocked,
       AuthErrorCode.invalidRefresh => l10n.errorSessionExpired,
       AuthErrorCode.notCourier => _fallback(l10n),
       AuthErrorCode.unknown => _fallback(l10n),
@@ -53,6 +62,7 @@ extension ApiFailureL10n on ApiFailure {
       'variant_unavailable' ||
       'variant_required' => l10n.cartVariantUnavailable,
       'addons_unavailable' => l10n.cartAddonsUnavailable,
+      'delivery_price_changed' => l10n.promoChanged,
       'cart_changed' => l10n.checkoutCartChanged,
       'cart_empty' => l10n.checkoutAddProducts,
       'invalid_address' ||
@@ -62,13 +72,54 @@ extension ApiFailureL10n on ApiFailure {
       'delivery_unavailable' ||
       'delivery_branch_unavailable' => l10n.cartDeliveryNotAvailable,
       'delivery_tariff_unavailable' => l10n.checkoutTariffUnavailable,
-      'stock_unavailable' => l10n.cartStockUnavailable,
+      'stock_unavailable' => _stockUnavailable(l10n, fields),
+      'weight_limit_exceeded' => _weightLimit(l10n, fields),
+      'quantity_limit' => _quantityLimit(l10n, fields),
+      'product_in_review' => l10n.productInReviewDetail,
       'order_cannot_cancel' => l10n.orderCancellationUnavailable,
       'payme_unavailable' => l10n.paymeUnavailable,
+      // Bitta turdagi savatda faqat bitta do‘kon mahsuloti bo‘ladi.
+      'cart_store_conflict' => l10n.cartStoreConflict,
       'pickup_requires_cashier' ||
       'pickup_branch_unavailable' => l10n.checkoutPickupUnavailable,
       _ => l10n.errorValidation,
     };
+  }
+
+  /// `available_quantity` — mijoz jami olishi mumkin bo'lgan qoldiq.
+  String _stockUnavailable(
+    AppLocalizations l10n,
+    Map<String, List<String>> fields,
+  ) {
+    final available = JsonRead.nullableFloorInt(
+      _first(fields, 'available_quantity'),
+    );
+    if (available == null) return l10n.cartStockUnavailable;
+    return available > 0
+        ? l10n.cartStockAvailableOnly(available)
+        : l10n.productOutOfStockDetail;
+  }
+
+  String _weightLimit(AppLocalizations l10n, Map<String, List<String>> fields) {
+    final kg = JsonRead.nullableDouble(_first(fields, 'max_weight_kg'));
+    return kg != null && kg.isFinite && kg > 0
+        ? l10n.cartWeightLimit(formatWeightKg(kg))
+        : l10n.errorValidation;
+  }
+
+  String _quantityLimit(
+    AppLocalizations l10n,
+    Map<String, List<String>> fields,
+  ) {
+    final max = JsonRead.nullableFloorInt(_first(fields, 'max_quantity'));
+    return max != null && max > 0
+        ? l10n.cartQuantityLimit(max)
+        : l10n.errorValidation;
+  }
+
+  static String? _first(Map<String, List<String>> fields, String key) {
+    final values = fields[key];
+    return values == null || values.isEmpty ? null : values.first;
   }
 
   String _fallback(AppLocalizations l10n) => l10n.errorUnknown;

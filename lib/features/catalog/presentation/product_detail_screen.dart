@@ -6,27 +6,34 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/localization/failure_l10n.dart';
 import '../../../core/network/api_failure.dart';
+import '../../../core/routing/auth_gate.dart';
+import '../../../core/routing/back_navigation.dart';
 import '../../../core/routing/store_navigation.dart';
 import '../../../core/store_scope/store_type.dart';
 import '../../../core/ui/formatters/uzs.dart';
 import '../../../core/ui/theme/app_dimens.dart';
 import '../../../core/ui/widgets/marketplace_background.dart';
+import '../../../core/ui/widgets/ornament_loading.dart';
 import '../../../core/ui/widgets/smooth_press.dart';
+import '../../../core/utils/async_value_x.dart';
 import '../../../generated/l10n/app_localizations.dart';
 import '../../cart/data/cart_models.dart';
 import '../../cart/domain/cart_controller.dart';
+import '../../cart/presentation/widgets/meat_weight.dart';
 import '../../checkout/presentation/widgets/store_minimum_panel.dart';
+import '../../favorites/domain/favorites_controller.dart';
 import '../../recommendations/domain/interaction_tracker.dart';
 import '../../store/presentation/widgets/store_state_views.dart';
 import '../data/product_models.dart';
 import '../domain/catalog_controller.dart';
 import '../domain/product_report_controller.dart';
-import 'widgets/catalog_loading_skeleton.dart';
 import 'widgets/meat_product_image.dart';
+import 'widgets/product_card.dart'
+    show ProductCard, ProductStockLeftLine, retryCartLoad;
 import 'widgets/product_detail_image_zoom.dart';
 import 'widgets/product_image.dart';
-import 'widgets/product_rail.dart';
 import 'widgets/product_reviews_section.dart';
+import 'widgets/product_share_button.dart';
 import 'widgets/shashlik_catalog.dart';
 import 'widgets/shashlik_feedback.dart';
 
@@ -133,40 +140,53 @@ class _ProductDetailScreenState extends ConsumerState<ProductDetailScreen>
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
-    final detail = ref.watch(productDetailProvider(widget.productId));
+    // Fonda yangilanish (tarmoq qaytganda, keshdan keyin yangi javob)
+    // ko'rinib turgan mahsulotni spinner bilan almashtirmaydi.
+    final detail = ref
+        .watch(productDetailProvider(widget.productId))
+        .keepingShownValue;
+    final meat = widget.storeType == StoreType.meat;
+    final data = detail.value?.product;
     // Snackbar pastdagi "savatga qo'shish" panelini to'smasligi uchun —
     // o'z Scaffold'i bo'yicha joylashadi (katalog ekranidagi kabi).
     return ScaffoldMessenger(
       child: Scaffold(
         key: _detailScaffoldKey,
-        backgroundColor: MarketplaceSurface.canvas,
+        backgroundColor: meat ? Colors.white : MarketplaceSurface.canvas,
         appBar: AppBar(
-          backgroundColor: MarketplaceSurface.canvas,
+          backgroundColor: meat ? Colors.white : MarketplaceSurface.canvas,
           surfaceTintColor: Colors.transparent,
-          title: Text(
-            widget.storeType == StoreType.meat
-                ? l10n.storeMeat
-                : l10n.catalogTitle,
-          ),
+          // Aniq tugma: ulashilgan havola yoki qidiruvdan ochilganda sahifa
+          // o'z navigatorida yagona bo'ladi va avtomatik «orqaga» chiqmaydi.
+          leading: const AppBackButton(),
+          actions: [
+            ProductShareButton(productId: widget.productId),
+            if (meat && data != null && data.storeType == StoreType.meat)
+              _MeatFavorite(product: data),
+          ],
         ),
-        body: (switch (detail) {
-          AsyncData(:final value)
-              when value.product.storeType != null &&
-                  value.product.storeType != widget.storeType =>
-            StoreEmptyView(
-              icon: Icons.warning_amber_rounded,
-              title: l10n.unsupportedStoreMessage,
+        body:
+            (switch (detail) {
+              AsyncData(:final value)
+                  when value.product.storeType != null &&
+                      value.product.storeType != widget.storeType =>
+                StoreEmptyView(
+                  icon: Icons.warning_amber_rounded,
+                  title: l10n.unsupportedStoreMessage,
+                ),
+              AsyncData(:final value) => _buildDetail(context, value),
+              AsyncError(:final error) => StoreErrorView(
+                message: error is ApiFailure
+                    ? error.localize(l10n)
+                    : l10n.errorUnknown,
+                onRetry: () =>
+                    ref.invalidate(productDetailProvider(widget.productId)),
+              ),
+              _ => const OrnamentLoading(),
+            }).withMarketplaceBackground(
+              storeType: widget.storeType,
+              canvasColor: meat ? Colors.white : MarketplaceSurface.canvas,
             ),
-          AsyncData(:final value) => _buildDetail(context, value),
-          AsyncError(:final error) => StoreErrorView(
-            message: error is ApiFailure
-                ? error.localize(l10n)
-                : l10n.errorUnknown,
-            onRetry: () =>
-                ref.invalidate(productDetailProvider(widget.productId)),
-          ),
-          _ => const ProductDetailLoadingSkeleton(),
-        }).withMarketplaceBackground(storeType: widget.storeType),
         bottomNavigationBar:
             detail.value == null ||
                 (detail.value!.product.storeType != null &&
@@ -208,31 +228,93 @@ class _ProductDetailScreenState extends ConsumerState<ProductDetailScreen>
     AppLocalizations l10n,
     ThemeData theme,
   ) {
-    return ListView(
-      padding: const EdgeInsets.only(bottom: AppSpacing.xxl),
-      children: [
-        Padding(
-          padding: widget.storeType == StoreType.meat
-              ? const EdgeInsets.fromLTRB(16, 4, 16, 0)
-              : EdgeInsets.zero,
-          child: ClipRRect(
-            borderRadius: BorderRadius.circular(
-              widget.storeType == StoreType.meat ? 20 : 0,
-            ),
-            child: SizedBox(
-              height:
-                  math.min(MediaQuery.sizeOf(context).width, 420) *
-                  (widget.storeType == StoreType.meat ? .75 : 1),
-              child: widget.storeType == StoreType.meat && gallery.isEmpty
-                  ? MeatProductImage(product: product)
-                  : _ProductGallery(
-                      imageUrls: gallery,
-                      fallbackImageUrl: product.imageUrl,
-                    ),
+    final reports = ref.watch(productReportControllerProvider);
+    final seen = {product.id};
+    final related = detail.relatedProducts
+        .where(
+          (item) =>
+              item.id.isNotEmpty &&
+              item.isAvailableForBrowsing &&
+              !reports.isReported(item.id) &&
+              (item.storeType == null || item.storeType == widget.storeType) &&
+              seen.add(item.id),
+        )
+        .toList();
+    return CustomScrollView(
+      key: PageStorageKey('detail-scroll-${product.id}'),
+      slivers: [
+        SliverToBoxAdapter(
+          child: Padding(
+            padding: widget.storeType == StoreType.meat
+                ? const EdgeInsets.fromLTRB(16, 4, 16, 0)
+                : EdgeInsets.zero,
+            child: ClipRRect(
+              borderRadius: BorderRadius.circular(
+                widget.storeType == StoreType.meat ? 20 : 0,
+              ),
+              child: SizedBox(
+                height:
+                    math.min(MediaQuery.sizeOf(context).width, 420) *
+                    (widget.storeType == StoreType.meat ? .75 : 1),
+                child: widget.storeType == StoreType.meat && gallery.isEmpty
+                    ? MeatProductImage(product: product)
+                    : _ProductGallery(
+                        imageUrls: gallery,
+                        fallbackImageUrl: product.imageUrl,
+                      ),
+              ),
             ),
           ),
         ),
-        _buildDetailContent(context, detail, product, l10n, theme),
+        SliverToBoxAdapter(
+          child: _buildDetailContent(context, detail, product, l10n, theme),
+        ),
+        if (related.isNotEmpty) ...[
+          SliverToBoxAdapter(
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(
+                AppSpacing.screenH,
+                AppSpacing.md,
+                AppSpacing.screenH,
+                AppSpacing.md,
+              ),
+              child: Semantics(
+                header: true,
+                child: Text(
+                  l10n.productRelated,
+                  style: theme.textTheme.titleLarge?.copyWith(
+                    fontWeight: FontWeight.w800,
+                  ),
+                ),
+              ),
+            ),
+          ),
+          SliverPadding(
+            padding: const EdgeInsets.symmetric(horizontal: AppSpacing.screenH),
+            sliver: SliverGrid(
+              key: const ValueKey('product-related-grid'),
+              gridDelegate: ProductCard.browsingGridDelegate(
+                context,
+                spacing: AppSpacing.sm,
+                marketplace: widget.storeType == StoreType.household,
+                hasStockLine: related.any(ProductStockLeftLine.shows),
+              ),
+              delegate: SliverChildBuilderDelegate((context, index) {
+                final item = related[index];
+                return ProductCard(
+                  key: ValueKey('related-product-${item.id}'),
+                  product: item,
+                  storeType: widget.storeType,
+                  browsingLayout: true,
+                  marketplace: widget.storeType == StoreType.household,
+                  showReport: false,
+                  track: ProductTrack(source: 'similar', position: index),
+                );
+              }, childCount: related.length),
+            ),
+          ),
+        ],
+        const SliverToBoxAdapter(child: SizedBox(height: AppSpacing.xxl)),
       ],
     );
   }
@@ -244,6 +326,8 @@ class _ProductDetailScreenState extends ConsumerState<ProductDetailScreen>
     AppLocalizations l10n,
     ThemeData theme,
   ) {
+    final variant = _selectedVariant(product);
+    final unit = MeatUnit.of(product, variant).label(l10n, product, variant);
     return Padding(
       padding: const EdgeInsets.all(AppSpacing.screenH),
       child: Column(
@@ -261,9 +345,25 @@ class _ProductDetailScreenState extends ConsumerState<ProductDetailScreen>
               ),
             ),
             const SizedBox(height: 12),
+            // Katalog kartasidagidek "160 000 so'm / dona" — birlik narx
+            // bilan bir qatorda (alohida qatorda yolg'iz "dona" chiqmasin).
             Center(
-              child: Text(
-                Uzs.format(_selectedPrice(product)),
+              child: Text.rich(
+                TextSpan(
+                  children: [
+                    TextSpan(
+                      text: Uzs.formatWithFraction(_selectedPrice(product)),
+                    ),
+                    if (unit.isNotEmpty)
+                      TextSpan(
+                        text: ' / $unit',
+                        style: theme.textTheme.titleMedium?.copyWith(
+                          color: theme.colorScheme.onSurfaceVariant,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                  ],
+                ),
                 textAlign: TextAlign.center,
                 style: TextStyle(
                   fontSize: 30,
@@ -272,7 +372,6 @@ class _ProductDetailScreenState extends ConsumerState<ProductDetailScreen>
                 ),
               ),
             ),
-            if (product.unit.isNotEmpty) Center(child: Text(product.unit)),
           ] else ...[
             Text(
               product.name,
@@ -294,14 +393,18 @@ class _ProductDetailScreenState extends ConsumerState<ProductDetailScreen>
             // Flexible, bir qatorda ellipsis bilan.
             Row(
               children: [
+                // Narx hech qachon "…" bilan kesilmaydi — sig'masa kichrayadi.
                 Flexible(
-                  child: Text(
-                    Uzs.format(_selectedPrice(product)),
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: theme.textTheme.titleLarge?.copyWith(
-                      color: theme.colorScheme.primary,
-                      fontWeight: FontWeight.w800,
+                  child: FittedBox(
+                    fit: BoxFit.scaleDown,
+                    alignment: AlignmentDirectional.centerStart,
+                    child: Text(
+                      Uzs.format(_selectedPrice(product)),
+                      maxLines: 1,
+                      style: theme.textTheme.headlineSmall?.copyWith(
+                        color: theme.colorScheme.primary,
+                        fontWeight: FontWeight.w800,
+                      ),
                     ),
                   ),
                 ),
@@ -314,13 +417,26 @@ class _ProductDetailScreenState extends ConsumerState<ProductDetailScreen>
                       overflow: TextOverflow.ellipsis,
                       style: theme.textTheme.bodyMedium?.copyWith(
                         decoration: TextDecoration.lineThrough,
-                        color: theme.colorScheme.outline,
+                        color: theme.colorScheme.onSurfaceVariant,
                       ),
                     ),
                   ),
                 ],
               ],
             ),
+            // Faqat qoldiq hisoblanadigan do'konda (Xozmak) va kam qolganda;
+            // 0 bo'lsa pastdagi "omborda qolmagan" kartasi chiqadi.
+            if (ProductStockLeftLine.isLowStock(product.stockLeft)) ...[
+              const SizedBox(height: AppSpacing.xs),
+              Text(
+                l10n.productInStock(product.stockLeft!),
+                key: const ValueKey('product-detail-stock'),
+                style: theme.textTheme.bodyMedium?.copyWith(
+                  color: theme.colorScheme.onSurfaceVariant,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+            ],
           ],
           if (_inReview(detail)) ...[
             const SizedBox(height: AppSpacing.md),
@@ -347,7 +463,8 @@ class _ProductDetailScreenState extends ConsumerState<ProductDetailScreen>
                 ),
               ),
             ),
-          ] else if (!product.isPurchasable || _isUnsatisfiable(detail)) ...[
+          ] else if (!product.isAvailableForBrowsing ||
+              _isUnsatisfiable(detail)) ...[
             const SizedBox(height: AppSpacing.md),
             Card(
               key: const ValueKey('product-detail-unavailable'),
@@ -363,7 +480,9 @@ class _ProductDetailScreenState extends ConsumerState<ProductDetailScreen>
                     const SizedBox(width: AppSpacing.sm),
                     Expanded(
                       child: Text(
-                        !product.isPurchasable && product.isSoldOut
+                        product.stockLeft == 0
+                            ? l10n.productOutOfStockDetail
+                            : product.isSoldOut
                             ? l10n.productSoldOutDetail
                             : l10n.productUnavailable,
                         style: TextStyle(
@@ -380,18 +499,21 @@ class _ProductDetailScreenState extends ConsumerState<ProductDetailScreen>
             const SizedBox(height: AppSpacing.xxl),
             Text(
               l10n.productDescription,
-              style: theme.textTheme.titleMedium?.copyWith(
+              style: theme.textTheme.titleLarge?.copyWith(
                 fontWeight: FontWeight.w800,
               ),
             ),
             const SizedBox(height: AppSpacing.sm),
-            Text(product.description),
+            Text(
+              product.description,
+              style: theme.textTheme.bodyLarge?.copyWith(height: 1.45),
+            ),
           ],
           if (product.variants.any((variant) => variant.isActive)) ...[
             const SizedBox(height: AppSpacing.xxl),
             Text(
               l10n.productVariant,
-              style: theme.textTheme.titleMedium?.copyWith(
+              style: theme.textTheme.titleLarge?.copyWith(
                 fontWeight: FontWeight.w800,
               ),
             ),
@@ -425,24 +547,6 @@ class _ProductDetailScreenState extends ConsumerState<ProductDetailScreen>
             ),
           ],
           ProductReviewsSection(detail: detail),
-          if (detail.relatedProducts.isNotEmpty) ...[
-            const SizedBox(height: AppSpacing.xxl),
-            // Gorizontal scroll: nomi/kategoriyasi/birga ko'rilgani
-            // bo'yicha o'xshashlar (backend `related_products`).
-            ProductRail(
-              key: const ValueKey('product-related-rail'),
-              title: l10n.productRelated,
-              titleStyle: theme.textTheme.titleLarge?.copyWith(
-                fontWeight: FontWeight.w800,
-              ),
-              products: detail.relatedProducts,
-              storeType: widget.storeType,
-              keyPrefix: 'related-product',
-              visibleCards: 2.4,
-              cardHeight: 250,
-              storageKey: PageStorageKey('related-${detail.product.id}'),
-            ),
-          ],
         ],
       ),
     );
@@ -451,28 +555,55 @@ class _ProductDetailScreenState extends ConsumerState<ProductDetailScreen>
   Widget _buildBottomBar(BuildContext context, ProductDetail detail) {
     _initialize(detail);
     final l10n = AppLocalizations.of(context);
-    final cartAsync = ref.watch(cartControllerProvider(widget.storeType));
-    final cartState = cartAsync.value;
     final configuration = _configuration(detail);
-    final line = _findLine(
-      configuration,
-      cartState?.cart.items ?? const <CartItem>[],
+    final variant = _selectedVariant(detail.product);
+    // Faqat panelga kerakli qism: savatdagi boshqa o'zgarishlar (boshqa
+    // mahsulot, band kalitlar) butun sahifani — galereya, sharhlar,
+    // o'xshashlar — qayta qurmasin.
+    final cart = ref.watch(
+      cartControllerProvider(widget.storeType).select((async) {
+        final value = async.value;
+        final line = _findLine(
+          configuration,
+          value?.cart.items ?? const <CartItem>[],
+        );
+        return (
+          line: line,
+          hasValue: value != null,
+          loading: async.isLoading,
+          hasError: async.hasError,
+          pending: value?.hasPendingMutation ?? false,
+          unconfirmed: value?.unconfirmedKeys.isNotEmpty ?? true,
+          // 999 / ombor qoldig'i / og'irlik chegarasida "+" o'chadi.
+          canAdd:
+              value?.cart.canIncrease(
+                detail.product,
+                variant: variant,
+                line: line,
+              ) ??
+              true,
+        );
+      }),
     );
+    final line = cart.line;
     // Har bir tugma o'z kalitini kuzatadi — bitta amal butun ekranni
     // bloklamaydi.
-    final waitingForCart = cartAsync.isLoading && cartState == null;
+    final waitingForCart = cart.loading && !cart.hasValue;
+    final cartFailed = cart.hasError && !cart.hasValue;
     final controller = ref.read(
       cartControllerProvider(widget.storeType).notifier,
     );
     if (widget.storeType == StoreType.meat &&
         !detail.requiresConfiguration &&
         !detail.product.requiresConfiguration) {
+      final sold = detail.product.isSoldOut || detail.product.stockLeft == 0;
       final busy =
+          sold ||
           _quantitySheetOpen ||
           waitingForCart ||
-          cartAsync.hasError ||
-          (cartState?.hasPendingMutation ?? false) ||
-          (cartState?.unconfirmedKeys.isNotEmpty ?? true);
+          cart.hasError ||
+          cart.pending ||
+          cart.unconfirmed;
       Future<void> edit() async {
         if (_quantitySheetOpen) return;
         setState(() => _quantitySheetOpen = true);
@@ -502,12 +633,17 @@ class _ProductDetailScreenState extends ConsumerState<ProductDetailScreen>
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                if (line != null)
+                // Savatda bo'lsa: miqdor va jami summa. Bo'lmasa narx
+                // sahifaning o'zida katta ko'rinib turibdi — takrorlanmaydi.
+                if (line != null) ...[
                   Wrap(
                     alignment: WrapAlignment.spaceBetween,
                     crossAxisAlignment: WrapCrossAlignment.center,
                     children: [
-                      Text('${line.quantity} ${detail.product.unit}'),
+                      Text(
+                        '${line.quantity} ${MeatUnit.of(detail.product, line.variant).label(l10n, detail.product, line.variant)}',
+                        style: Theme.of(context).textTheme.titleSmall,
+                      ),
                       TextButton(
                         key: const ValueKey('meat-edit-quantity'),
                         onPressed: busy ? null : edit,
@@ -515,17 +651,16 @@ class _ProductDetailScreenState extends ConsumerState<ProductDetailScreen>
                       ),
                     ],
                   ),
-                Text(
-                  Uzs.formatWithFraction(
-                    line?.subtotal ?? detail.product.price,
+                  Text(
+                    Uzs.formatWithFraction(line.subtotal),
+                    style: TextStyle(
+                      fontSize: 20,
+                      fontWeight: FontWeight.w800,
+                      color: Theme.of(context).colorScheme.primary,
+                    ),
                   ),
-                  style: TextStyle(
-                    fontSize: 20,
-                    fontWeight: FontWeight.w800,
-                    color: Theme.of(context).colorScheme.primary,
-                  ),
-                ),
-                const SizedBox(height: 8),
+                  const SizedBox(height: 8),
+                ],
                 FilledButton(
                   key: const ValueKey('meat-detail-action'),
                   onPressed: line != null
@@ -540,7 +675,13 @@ class _ProductDetailScreenState extends ConsumerState<ProductDetailScreen>
                   child: Text(
                     line != null
                         ? l10n.productGoToCart
-                        : l10n.shashlikChooseQuantity,
+                        : sold
+                        ? l10n.productSoldOut
+                        : !detail.product.isPurchasable || _inReview(detail)
+                        ? l10n.productUnavailable
+                        : MeatUnit.of(detail.product).weight
+                        ? l10n.meatChooseWeight
+                        : l10n.meatChooseCount,
                   ),
                 ),
               ],
@@ -549,6 +690,12 @@ class _ProductDetailScreenState extends ConsumerState<ProductDetailScreen>
         ),
       );
     }
+    final canAddNew =
+        detail.product.isAvailableForBrowsing &&
+        !_inReview(detail) &&
+        !_isUnsatisfiable(detail) &&
+        !waitingForCart &&
+        cart.canAdd;
     return SafeArea(
       top: false,
       child: Material(
@@ -563,21 +710,13 @@ class _ProductDetailScreenState extends ConsumerState<ProductDetailScreen>
           ),
           child: line == null
               ? SmoothPress(
-                  enabled:
-                      !_inReview(detail) &&
-                      detail.product.isPurchasable &&
-                      !_isUnsatisfiable(detail) &&
-                      !waitingForCart &&
-                      !cartAsync.hasError,
+                  enabled: canAddNew,
                   child: FilledButton(
                     key: const ValueKey('product-detail-add-to-cart'),
-                    onPressed:
-                        _inReview(detail) ||
-                            !detail.product.isPurchasable ||
-                            _isUnsatisfiable(detail) ||
-                            waitingForCart ||
-                            cartAsync.hasError
+                    onPressed: !canAddNew
                         ? null
+                        : cartFailed
+                        ? () => retryCartLoad(context, ref, widget.storeType)
                         : () => _addToCart(detail),
                     child: Text(l10n.productAddShort),
                   ),
@@ -590,8 +729,11 @@ class _ProductDetailScreenState extends ConsumerState<ProductDetailScreen>
                         quantity: line.quantity,
                         onDecrement: () =>
                             _runCartMutation(() => controller.decrement(line)),
-                        onIncrement: () =>
-                            _runCartMutation(() => controller.increment(line)),
+                        onIncrement: cart.canAdd
+                            ? () => _runCartMutation(
+                                () => controller.increment(line),
+                              )
+                            : null,
                       ),
                     ),
                     const SizedBox(width: AppSpacing.md),
@@ -791,7 +933,7 @@ class _AddonGroupView extends StatelessWidget {
                 group.name,
                 style: Theme.of(
                   context,
-                ).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w800),
+                ).textTheme.titleLarge?.copyWith(fontWeight: FontWeight.w800),
               ),
             ),
             if (minimum > 0)
@@ -1024,7 +1166,9 @@ class _QuantityControl extends StatelessWidget {
       mainAxisAlignment: MainAxisAlignment.spaceBetween,
       children: [
         SmoothPress(
+          enabled: onDecrement != null,
           child: IconButton(
+            tooltip: AppLocalizations.of(context).cartDecreaseQuantity,
             constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
             onPressed: onDecrement,
             icon: const Icon(Icons.remove),
@@ -1032,7 +1176,10 @@ class _QuantityControl extends StatelessWidget {
         ),
         Text('$quantity', style: Theme.of(context).textTheme.titleMedium),
         SmoothPress(
+          enabled: onIncrement != null,
           child: IconButton(
+            key: const ValueKey('product-detail-increment'),
+            tooltip: AppLocalizations.of(context).cartIncreaseQuantity,
             constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
             onPressed: onIncrement,
             icon: const Icon(Icons.add),
@@ -1041,4 +1188,40 @@ class _QuantityControl extends StatelessWidget {
       ],
     ),
   );
+}
+
+class _MeatFavorite extends ConsumerWidget {
+  const _MeatFavorite({required this.product});
+  final ProductSummary product;
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final saved = ref.watch(
+      favoritesControllerProvider.select(
+        (s) => s.value?.contains(product.id) ?? false,
+      ),
+    );
+    final busy = ref.watch(
+      favoritesControllerProvider.select(
+        (s) => s.value?.busyProductIds.isNotEmpty ?? false,
+      ),
+    );
+    return IconButton(
+      key: const ValueKey('meat-favorite'),
+      tooltip: AppLocalizations.of(context).favoritesTitle,
+      icon: Icon(
+        saved ? Icons.favorite : Icons.favorite_border,
+        color: Theme.of(context).colorScheme.primary,
+      ),
+      onPressed: busy
+          ? null
+          : () async {
+              if (await requireAuthentication(context, ref) &&
+                  context.mounted) {
+                await ref
+                    .read(favoritesControllerProvider.notifier)
+                    .toggle(product);
+              }
+            },
+    );
+  }
 }

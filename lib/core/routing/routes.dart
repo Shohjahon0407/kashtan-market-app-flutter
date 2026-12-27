@@ -12,8 +12,11 @@ abstract final class Routes {
 
   /// Home shell tablari (Asosiy = [home]) — qarang [HomeTab].
   static const String videos = '/videos';
-  static const String stores = '/stores';
+  static const String allFavorites = '$profile/favorites';
   static const String allOrders = '/orders';
+
+  /// Do'kon almashtirgichdan ochiladigan alohida ro'yxat; navbar tabi emas.
+  static const String stores = '/stores';
   static const String search = '/search';
   static const String cart = '/cart';
   static const String profile = '/profile';
@@ -83,6 +86,19 @@ abstract final class Routes {
     return query == null || query.isEmpty
         ? path
         : '$path?${Uri(queryParameters: {'q': query}).query}';
+  }
+
+  /// Vitrina bo'limining to'liq ro'yxati (`landing.sections[].see_all`).
+  static String storeCollectionProducts(
+    String storeType,
+    String collectionId, {
+    String? title,
+  }) {
+    final path =
+        '${storeCatalog(storeType)}/collection/${Uri.encodeComponent(collectionId)}';
+    return title == null || title.isEmpty
+        ? path
+        : '$path?${Uri(queryParameters: {'title': title}).query}';
   }
 
   static String storeFavorites(String storeType) =>
@@ -163,11 +179,12 @@ abstract final class Routes {
 
 /// Bosh sahifa pastki navbar tablari. Tartib `StatefulShellRoute`
 /// branch'lari tartibi bilan bir xil (index = branch).
-enum HomeTab { home, videos, stores, orders }
+enum HomeTab { home, videos, cart, orders, profile }
 
 String homeTabLocation(HomeTab tab) => switch (tab) {
   HomeTab.home => Routes.home,
   HomeTab.videos => Routes.videos,
-  HomeTab.stores => Routes.stores,
+  HomeTab.cart => Routes.cart,
+  HomeTab.profile => Routes.profile,
   HomeTab.orders => Routes.allOrders,
 };

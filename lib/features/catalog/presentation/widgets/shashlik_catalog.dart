@@ -10,19 +10,21 @@ import '../../../../core/routing/routes.dart';
 import '../../../../core/routing/store_navigation.dart';
 import '../../../../core/store_scope/store_type.dart';
 import '../../../../core/ui/formatters/uzs.dart';
+import '../../../../core/ui/formatters/weight.dart';
 import '../../../../core/ui/theme/app_colors.dart';
-import '../../../../core/ui/theme/app_dimens.dart';
-import '../../../../core/ui/widgets/marketplace_background.dart';
+import '../../../../core/ui/theme/meat_theme.dart';
+import '../../../../core/ui/theme/shashlik_theme.dart';
 import '../../../../generated/l10n/app_localizations.dart';
 import '../../../cart/data/cart_models.dart';
 import '../../../cart/domain/cart_controller.dart';
+import '../../../cart/presentation/widgets/meat_weight.dart';
 import '../../data/catalog_product_images.dart';
 import '../../data/product_models.dart';
 import 'meat_product_image.dart';
 import 'product_card.dart';
 import 'product_image.dart';
+import 'shashlik_feedback.dart';
 import 'shashlik_quantity_picker.dart';
-import 'shashlik_variant_ribbon.dart';
 
 enum ShashlikSection { kebabs, charcoal, other }
 
@@ -54,15 +56,9 @@ class ShashlikFamily {
   final List<ProductSummary> products;
 
   ShashlikMeasure measureOf(ProductSummary product) {
-    final normalized = normalizeShashlikProductName(product.name);
-    if (normalized.contains('kilo') || product.unitCode == 'kg') {
-      return ShashlikMeasure.kilogram;
-    }
-    if (key == ShashlikFamilyKey.liver) {
-      final index = products.indexWhere((item) => item.id == product.id);
-      return index > 0 ? ShashlikMeasure.kilogram : ShashlikMeasure.piece;
-    }
-    return ShashlikMeasure.piece;
+    return shashlikUnit(product) == 'kg'
+        ? ShashlikMeasure.kilogram
+        : ShashlikMeasure.piece;
   }
 
   ProductSummary? productForMeasure(ShashlikMeasure measure) {
@@ -185,10 +181,12 @@ String normalizeShashlikProductName(String value) =>
         .trim();
 
 ShashlikFamilyKey? _familyForName(String name) {
-  if (name.contains('mol jazz')) return ShashlikFamilyKey.beefJazz;
-  if (name.contains('qoy jazz')) return ShashlikFamilyKey.lambJazz;
-  if (name.contains('qanot')) return ShashlikFamilyKey.chicken;
-  if (name == 'jigar') return ShashlikFamilyKey.liver;
+  if (name.contains('mol jaz')) return ShashlikFamilyKey.beefJazz;
+  if (name.contains('qoy jaz')) return ShashlikFamilyKey.lambJazz;
+  if (name.contains('qanot') || name.startsWith('tovuq')) {
+    return ShashlikFamilyKey.chicken;
+  }
+  if (name.contains('jigar')) return ShashlikFamilyKey.liver;
   if (name.contains('qiyma')) return ShashlikFamilyKey.mince;
   return null;
 }
@@ -199,9 +197,13 @@ List<ProductSummary> _sortFamilyProducts(
 ) {
   final sorted = [...products];
   sorted.sort((a, b) {
-    if (key == ShashlikFamilyKey.liver) {
-      return _priceValue(a.price).compareTo(_priceValue(b.price));
+    if (a.isAvailableForBrowsing != b.isAvailableForBrowsing) {
+      return a.isAvailableForBrowsing ? -1 : 1;
     }
+    final unitOrder = (shashlikUnit(a) == 'kg' ? 1 : 0).compareTo(
+      shashlikUnit(b) == 'kg' ? 1 : 0,
+    );
+    if (unitOrder != 0) return unitOrder;
     final aName = normalizeShashlikProductName(a.name);
     final bName = normalizeShashlikProductName(b.name);
     final order = key == ShashlikFamilyKey.mince
@@ -230,8 +232,6 @@ int _priority(String name, List<String> orderedPatterns) {
   return orderedPatterns.length + name.hashCode.abs() % 1000;
 }
 
-num _priceValue(String value) => num.tryParse(value) ?? 0;
-
 String shashlikFamilyTitle(AppLocalizations l10n, ShashlikFamilyKey key) =>
     switch (key) {
       ShashlikFamilyKey.beefJazz => l10n.shashlikFamilyBeefJazz,
@@ -246,14 +246,14 @@ String shashlikOptionTitle(
   ShashlikFamily family,
   ProductSummary product,
 ) {
-  final index = family.products.indexWhere((item) => item.id == product.id);
+  final byKilo = shashlikUnit(product) == 'kg';
   if (family.key == ShashlikFamilyKey.mince) {
     final name = normalizeShashlikProductName(product.name);
-    if (name.contains('kilolik')) return l10n.shashlikOptionKiloMince;
+    if (byKilo) return l10n.shashlikOptionKiloMince;
     if (name.contains('non qiyma')) return l10n.shashlikOptionBreadMince;
     return l10n.shashlikOptionMince;
   }
-  return index <= 0 ? l10n.shashlikOptionSkewered : l10n.shashlikOptionByKilo;
+  return !byKilo ? l10n.shashlikOptionSkewered : l10n.shashlikOptionByKilo;
 }
 
 String shashlikQuantityLabel(
@@ -272,379 +272,376 @@ bool isShashlikKebab(ProductSummary product) =>
 bool isShashlikCharcoal(ProductSummary product) =>
     normalizeShashlikProductName(product.name).contains('komir');
 
-/// Ko'mir tavsiyasining olovrang rangi (tugma pulsi va bildirishnoma).
-const shashlikCharcoalAccent = Color(0xFFF26B1D);
+// Never deduce a unit from a price, position, or another SKU in the family.
+String shashlikUnit(ProductSummary product, [ProductVariant? variant]) {
+  final code = cartLineUnitCode(product, variant).trim().toLowerCase();
+  if (code.isEmpty &&
+      normalizeShashlikProductName(product.name).contains('kilo')) {
+    return 'kg';
+  }
+  final unit = code.isEmpty ? product.unit.trim().toLowerCase() : code;
+  return switch (unit) {
+    'kg' || 'kg.' || 'kilo' || 'kilogram' || 'кг' || 'килограмм' => 'kg',
+    '' ||
+    'piece' ||
+    'pieces' ||
+    'pcs' ||
+    'pc' ||
+    'dona' ||
+    'шт' ||
+    'шт.' ||
+    'дона' => 'dona',
+    _ => unit,
+  };
+}
 
-/// Shashliklar / Ko'mir / Boshqa — ikonali, alohida qutidagi bo'limlar.
-///
-/// [charcoalNudge] har oshganda "Ko'mir" qutisi bir marta tebranib,
-/// olovrang yog'du bilan "yonadi" (shashlik savatga qo'shilganda tavsiya).
-class ShashlikSectionSelector extends StatefulWidget {
+String shashlikUnitLabel(AppLocalizations l, String unit) => switch (unit) {
+  'kg' => l.shashlikKg,
+  'dona' => l.shashlikPieceUnit,
+  _ => unit,
+};
+
+String shashlikCartSummary(AppLocalizations l, CartData? cart) {
+  final counts = <String, int>{};
+  for (final item in cart?.items ?? const <CartItem>[]) {
+    counts.update(
+      shashlikUnit(item.product, item.variant),
+      (q) => q + item.quantity,
+      ifAbsent: () => item.quantity,
+    );
+  }
+  return (counts.keys.toList()..sort())
+      .map((u) => '${counts[u]} ${shashlikUnitLabel(l, u)}')
+      .join(' · ');
+}
+
+bool canOrderShashlik(ProductSummary p) =>
+    p.isPurchasable &&
+    !p.inReview &&
+    !p.isSoldOut &&
+    (p.stockLeft == null || p.stockLeft! > 0);
+
+Future<void> chooseShashlik(
+  BuildContext context,
+  ProductSummary p, {
+  ShashlikFamily? family,
+}) async {
+  if (!canOrderShashlik(p)) return;
+  if (p.requiresConfiguration) {
+    openStoreProduct(context, StoreType.shashlik, p.id);
+    return;
+  }
+  final saved = await showShashlikFamilySelector(
+    context,
+    family ?? ShashlikFamily(key: ShashlikFamilyKey.beefJazz, products: [p]),
+    initialProductId: p.id,
+    title: family == null ? p.name : null,
+  );
+  if (saved == true && context.mounted) showShashlikSaved(context);
+}
+
+const shashlikCharcoalAccent = ShashlikTheme.primary;
+
+class ShashlikSectionSelector extends StatelessWidget {
   const ShashlikSectionSelector({
+    super.key,
     required this.selected,
     required this.onSelected,
-    this.charcoalNudge = 0,
-    super.key,
   });
-
   final ShashlikSection selected;
   final ValueChanged<ShashlikSection> onSelected;
-  final int charcoalNudge;
-
-  @override
-  State<ShashlikSectionSelector> createState() =>
-      _ShashlikSectionSelectorState();
-}
-
-class _ShashlikSectionSelectorState extends State<ShashlikSectionSelector>
-    with SingleTickerProviderStateMixin {
-  late final AnimationController _pulse = AnimationController(
-    vsync: this,
-    duration: const Duration(milliseconds: 1600),
-  );
-
-  @override
-  void didUpdateWidget(covariant ShashlikSectionSelector oldWidget) {
-    super.didUpdateWidget(oldWidget);
-    if (widget.charcoalNudge != oldWidget.charcoalNudge &&
-        widget.selected != ShashlikSection.charcoal &&
-        !MediaQuery.disableAnimationsOf(context)) {
-      _pulse.forward(from: 0);
-    }
-  }
-
-  @override
-  void dispose() {
-    _pulse.dispose();
-    super.dispose();
-  }
-
   @override
   Widget build(BuildContext context) {
-    final l10n = AppLocalizations.of(context);
-    final entries = <(ShashlikSection, IconData, String)>[
-      (ShashlikSection.kebabs, Icons.outdoor_grill, l10n.shashlikSectionKebabs),
-      (
-        ShashlikSection.charcoal,
-        Icons.local_fire_department,
-        l10n.shashlikSectionCharcoal,
-      ),
-      (ShashlikSection.other, Icons.restaurant_menu, l10n.shashlikSectionOther),
-    ];
+    final l = AppLocalizations.of(context);
     return Padding(
-      padding: const EdgeInsets.fromLTRB(
-        AppSpacing.screenH,
-        AppSpacing.sm,
-        AppSpacing.screenH,
-        AppSpacing.md,
-      ),
-      child: IntrinsicHeight(
-        child: Row(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            for (var index = 0; index < entries.length; index++) ...[
-              if (index > 0) const SizedBox(width: AppSpacing.sm),
-              Expanded(
-                child: _SectionButton(
-                  entry: entries[index],
-                  selected: widget.selected == entries[index].$1,
-                  pulse: entries[index].$1 == ShashlikSection.charcoal
-                      ? _pulse
-                      : null,
-                  onTap: () => widget.onSelected(entries[index].$1),
+      padding: const EdgeInsets.fromLTRB(12, 6, 12, 8),
+      child: Wrap(
+        spacing: 6,
+        runSpacing: 4,
+        children: [
+          for (final section in ShashlikSection.values)
+            ChoiceChip(
+              key: ValueKey('shashlik-section-${section.name}'),
+              selected: section == selected,
+              showCheckmark: false,
+              onSelected: (_) => onSelected(section),
+              selectedColor: ShashlikTheme.primary,
+              backgroundColor: ShashlikTheme.canvas,
+              side: BorderSide.none,
+              shape: const StadiumBorder(),
+              labelPadding: const EdgeInsets.symmetric(horizontal: 5),
+              label: Text(
+                switch (section) {
+                  ShashlikSection.kebabs => l.shashlikSectionKebabs,
+                  ShashlikSection.charcoal => l.shashlikSectionCharcoal,
+                  ShashlikSection.other => l.shashlikSectionOther,
+                },
+                style: TextStyle(
+                  color: section == selected ? Colors.white : ShashlikTheme.ink,
+                  fontWeight: FontWeight.w700,
                 ),
               ),
-            ],
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-class _SectionButton extends StatelessWidget {
-  const _SectionButton({
-    required this.entry,
-    required this.selected,
-    required this.onTap,
-    this.pulse,
-  });
-  final (ShashlikSection, IconData, String) entry;
-  final bool selected;
-  final VoidCallback onTap;
-  final Animation<double>? pulse;
-
-  @override
-  Widget build(BuildContext context) {
-    final radius = BorderRadius.circular(16);
-    final foreground = selected ? Colors.white : AppColors.lightTextPrimary;
-    final box = Semantics(
-      selected: selected,
-      button: true,
-      child: AnimatedContainer(
-        duration: const Duration(milliseconds: 220),
-        curve: Curves.easeOut,
-        decoration: BoxDecoration(
-          color: selected ? AppColors.primary : const Color(0xFFF6F7F6),
-          borderRadius: radius,
-          border: Border.all(
-            color: selected ? AppColors.primary : AppColors.lightBorder,
-            width: 1.5,
-          ),
-          boxShadow: selected
-              ? [
-                  BoxShadow(
-                    color: AppColors.primary.withValues(alpha: .28),
-                    blurRadius: 12,
-                    offset: const Offset(0, 4),
-                  ),
-                ]
-              : const [],
-        ),
-        child: Material(
-          type: MaterialType.transparency,
-          child: InkWell(
-            key: ValueKey('shashlik-section-${entry.$1.name}'),
-            onTap: onTap,
-            borderRadius: radius,
-            child: Container(
-              constraints: const BoxConstraints(minHeight: 64),
-              padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 10),
-              alignment: Alignment.center,
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  AnimatedContainer(
-                    duration: const Duration(milliseconds: 220),
-                    width: 32,
-                    height: 32,
-                    decoration: BoxDecoration(
-                      shape: BoxShape.circle,
-                      color: selected
-                          ? Colors.white.withValues(alpha: .2)
-                          : Colors.white,
-                    ),
-                    child: Icon(
-                      entry.$2,
-                      size: 20,
-                      color: selected
-                          ? Colors.white
-                          : entry.$1 == ShashlikSection.charcoal
-                          ? shashlikCharcoalAccent
-                          : AppColors.primary,
-                    ),
-                  ),
-                  const SizedBox(height: 6),
-                  Text(
-                    entry.$3,
-                    maxLines: 2,
-                    textAlign: TextAlign.center,
-                    style: TextStyle(
-                      fontSize: 13,
-                      height: 1.15,
-                      fontWeight: selected ? FontWeight.w800 : FontWeight.w700,
-                      color: foreground,
-                    ),
-                  ),
-                ],
-              ),
             ),
-          ),
-        ),
+        ],
       ),
-    );
-    final animation = pulse;
-    if (animation == null) return box;
-    return AnimatedBuilder(
-      animation: animation,
-      child: box,
-      builder: (context, child) {
-        final t = animation.value;
-        if (t == 0 || t == 1) return child!;
-        // So'nib boruvchi tebranish: 3 marta silkinish, yog'du asta o'chadi.
-        final fade = 1 - t;
-        final wave = math.sin(t * math.pi * 6) * fade;
-        return Transform.rotate(
-          angle: wave * .06,
-          child: Transform.scale(
-            scale: 1 + wave.abs() * .07,
-            child: DecoratedBox(
-              decoration: BoxDecoration(
-                borderRadius: BorderRadius.circular(16),
-                boxShadow: [
-                  BoxShadow(
-                    color: shashlikCharcoalAccent.withValues(alpha: .55 * fade),
-                    blurRadius: 18 * fade + 4,
-                    spreadRadius: 2 * fade,
-                  ),
-                ],
-              ),
-              child: child,
-            ),
-          ),
-        );
-      },
     );
   }
 }
 
 class ShashlikCatalogList extends StatelessWidget {
   const ShashlikCatalogList({
+    super.key,
     required this.groups,
     required this.section,
-    this.includeImageless = true,
-    this.controller,
-    this.footer,
-    super.key,
+    required this.controller,
+    this.query = '',
   });
-
   final ShashlikCatalogGroups groups;
   final ShashlikSection section;
-  final bool includeImageless;
-  final ScrollController? controller;
-  final Widget? footer;
-
+  final ScrollController controller;
+  final String query;
   @override
   Widget build(BuildContext context) {
-    final families = section == ShashlikSection.kebabs
-        ? groups.families
-              .where((family) => includeImageless || family.imageUrl != null)
-              .toList()
-        : const <ShashlikFamily>[];
-    final allProducts = switch (section) {
-      ShashlikSection.kebabs => const <ProductSummary>[],
-      ShashlikSection.charcoal => groups.charcoal,
-      ShashlikSection.other => groups.other,
-    };
-    final products = [
-      ...allProducts.where(catalogProductHasImage),
-      if (includeImageless)
-        ...allProducts.where((p) => !catalogProductHasImage(p)),
-    ];
-    final sortedFamilies = [
-      ...families.where((family) => family.imageUrl != null),
-      if (includeImageless)
-        ...families.where((family) => family.imageUrl == null),
-    ];
-    final count = sortedFamilies.length + products.length;
-    if (count == 0 && footer == null) {
-      return Center(child: Text(AppLocalizations.of(context).catalogEmpty));
+    final l = AppLocalizations.of(context);
+    final search = normalizeShashlikProductName(query);
+    bool matches(ProductSummary p, [ShashlikFamily? family]) {
+      if (search.isEmpty) return true;
+      final unit = shashlikUnit(p);
+      final words = normalizeShashlikProductName(
+        [
+          p.name,
+          unit,
+          shashlikUnitLabel(l, unit),
+          if (unit == 'kg') 'kilogram kilolik',
+          if (family != null) ...[
+            shashlikFamilyTitle(l, family.key),
+            shashlikOptionTitle(l, family, p),
+            'shashlik',
+            switch (family.key) {
+              ShashlikFamilyKey.beefJazz => 'mol jazz',
+              ShashlikFamilyKey.lambJazz => 'qoy jazz',
+              ShashlikFamilyKey.chicken => 'tovuq qanot',
+              ShashlikFamilyKey.liver => 'jigar',
+              ShashlikFamilyKey.mince => 'qiyma',
+            },
+          ],
+          if (isShashlikCharcoal(p)) 'komir',
+        ].join(' '),
+      ).split(' ');
+      return search
+          .split(' ')
+          .every((token) => words.any((w) => w.startsWith(token)));
+    }
+
+    final rows = <Widget>[];
+    if (search.isNotEmpty || section == ShashlikSection.kebabs) {
+      for (final f in groups.families) {
+        final hits = f.products.where((p) => matches(p, f)).toList();
+        if (hits.isNotEmpty) {
+          rows.add(ShashlikFamilyCard(family: f, visible: hits));
+        }
+      }
+    }
+    for (final product in [
+      if (search.isNotEmpty || section == ShashlikSection.charcoal)
+        ...groups.charcoal,
+      if (search.isNotEmpty || section == ShashlikSection.other)
+        ...groups.other,
+    ]) {
+      if (matches(product)) rows.add(ShashlikProductRow(product: product));
     }
     return ListView.separated(
       controller: controller,
       key: ValueKey('shashlik-list-${section.name}'),
-      padding: const EdgeInsets.fromLTRB(
-        AppSpacing.screenH,
-        0,
-        AppSpacing.screenH,
-        AppSpacing.xxl,
-      ),
+      keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
       physics: const AlwaysScrollableScrollPhysics(),
-      itemCount: count + (footer == null ? 0 : 1),
-      separatorBuilder: (_, _) => const SizedBox(height: 24),
-      itemBuilder: (context, index) => index == count
-          ? footer!
-          : sortedFamilies.isNotEmpty
-          ? ShashlikFamilyCard(family: sortedFamilies[index])
-          : ShashlikProductRow(product: products[index]),
+      padding: const EdgeInsets.fromLTRB(12, 4, 12, 24),
+      itemCount: math.max(1, rows.length),
+      separatorBuilder: (_, _) => const SizedBox(height: 12),
+      itemBuilder: (_, i) => rows.isEmpty
+          ? Padding(
+              padding: const EdgeInsets.all(36),
+              child: Text(
+                search.isEmpty ? l.catalogEmpty : l.searchEmpty,
+                textAlign: TextAlign.center,
+              ),
+            )
+          : rows[i],
     );
   }
 }
 
 class ShashlikFamilyCard extends StatelessWidget {
-  const ShashlikFamilyCard({required this.family, super.key});
+  const ShashlikFamilyCard({
+    super.key,
+    required this.family,
+    required this.visible,
+  });
   final ShashlikFamily family;
-
+  final List<ProductSummary> visible;
   @override
-  Widget build(BuildContext context) {
-    final l10n = AppLocalizations.of(context);
-    void open([String? id]) =>
-        context.push(Routes.shashlikFamily(family.key.wire, productId: id));
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        Row(
-          crossAxisAlignment: CrossAxisAlignment.center,
-          children: [
-            Expanded(
-              flex: 2,
-              child: InkWell(
-                key: ValueKey('shashlik-family-${family.key.wire}'),
-                onTap: () => open(),
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(vertical: 10),
-                  child: Text(
-                    shashlikFamilyTitle(l10n, family.key),
-                    style: const TextStyle(
-                      fontFamily: 'RobotoCondensed',
-                      fontSize: 24,
-                      fontWeight: FontWeight.w900,
-                      color: AppColors.lightTextPrimary,
-                    ),
-                  ),
-                ),
-              ),
-            ),
-            const SizedBox(width: 8),
-            Flexible(
-              child: TextButton(
-                onPressed: () => open(),
-                style: TextButton.styleFrom(
-                  backgroundColor: const Color(0xFFF4F5F4),
-                  foregroundColor: AppColors.lightTextPrimary,
-                  shape: const StadiumBorder(),
-                  minimumSize: const Size(48, 48),
-                  textStyle: const TextStyle(
-                    fontSize: 13,
-                    fontWeight: FontWeight.w600,
-                  ),
-                ),
-                child: Text('${l10n.commonAll} ›'),
-              ),
-            ),
-          ],
-        ),
-        const SizedBox(height: 8),
-        ShashlikVariantRibbon(family: family, onOpen: (p) => open(p.id)),
-      ],
-    );
-  }
+  Widget build(BuildContext context) =>
+      _MangalCard(family: family, products: visible);
 }
 
 class ShashlikProductRow extends StatelessWidget {
-  const ShashlikProductRow({required this.product, this.family, super.key});
+  const ShashlikProductRow({super.key, required this.product});
   final ProductSummary product;
-  final ShashlikFamily? family;
+  @override
+  Widget build(BuildContext context) => _MangalCard(products: [product]);
+}
 
+class _MangalCard extends StatelessWidget {
+  const _MangalCard({this.family, required this.products});
+  final ShashlikFamily? family;
+  final List<ProductSummary> products;
   @override
   Widget build(BuildContext context) {
-    final l10n = AppLocalizations.of(context);
-    return _ShashlikRowCard(
-      cardKey: ValueKey('shashlik-product-${product.id}'),
-      imageUrl: product.imageUrl,
-      title: family == null
-          ? product.name
-          : shashlikOptionTitle(l10n, family!, product),
-      price: Uzs.format(product.price),
-      onTap: () => openStoreProduct(context, StoreType.shashlik, product.id),
-      action: Theme(
-        data: Theme.of(context).copyWith(
-          colorScheme: Theme.of(context).colorScheme.copyWith(
-            primaryContainer: Colors.white,
-            onPrimaryContainer: AppColors.lightTextPrimary,
+    final f = family;
+    final l = AppLocalizations.of(context);
+    final available = products.where(canOrderShashlik).firstOrNull;
+    final first = available ?? products.first;
+    final url = first.imageUrl ?? f?.imageUrl;
+    final title = f == null ? first.name : shashlikFamilyTitle(l, f.key);
+    void details() {
+      if (f != null) {
+        context.push(Routes.shashlikFamily(f.key.wire, productId: first.id));
+      } else {
+        openStoreProduct(context, StoreType.shashlik, first.id);
+      }
+    }
+
+    final image = Semantics(
+      button: true,
+      label: '${l.categoryAdDetails}: $title',
+      child: InkWell(
+        onTap: details,
+        key: ValueKey('shashlik-photo-${first.id}'),
+        child: ClipRRect(
+          borderRadius: BorderRadius.circular(16),
+          child: AspectRatio(
+            aspectRatio: 1,
+            child: Stack(
+              fit: StackFit.expand,
+              children: [
+                if (url == null || url.trim().isEmpty)
+                  const ColoredBox(
+                    color: ShashlikTheme.soft,
+                    child: Icon(
+                      Icons.outdoor_grill_rounded,
+                      size: 42,
+                      color: ShashlikTheme.pressed,
+                    ),
+                  )
+                else
+                  ProductImageView(imageUrl: url, memCacheWidth: 400),
+                const Positioned(
+                  left: 6,
+                  bottom: 6,
+                  child: CircleAvatar(
+                    backgroundColor: Colors.white,
+                    radius: 13,
+                    child: Icon(
+                      Icons.info_outline_rounded,
+                      size: 18,
+                      color: ShashlikTheme.ink,
+                    ),
+                  ),
+                ),
+              ],
+            ),
           ),
         ),
-        child: DecoratedBox(
-          decoration: BoxDecoration(
-            border: Border.all(color: AppColors.lightBorderStrong),
-            borderRadius: BorderRadius.circular(12),
+      ),
+    );
+    final info = Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Text(
+          title,
+          style: const TextStyle(
+            color: ShashlikTheme.ink,
+            fontSize: 18,
+            fontWeight: FontWeight.w800,
           ),
-          child: ProductCartControl(
-            product: product,
-            storeType: StoreType.shashlik,
-            inlineCompact: true,
-            iconOnlyWhenEmpty: true,
-            large: true,
+        ),
+        const SizedBox(height: 4),
+        for (final p in products) _PriceOption(product: p, family: f),
+        if (available != null) ...[
+          const SizedBox(height: 6),
+          FilledButton(
+            key: ValueKey(
+              f == null
+                  ? 'shashlik-product-add-${first.id}'
+                  : 'shashlik-family-add-${f.key.wire}',
+            ),
+            onPressed: () => chooseShashlik(context, first, family: f),
+            style: FilledButton.styleFrom(
+              backgroundColor: ShashlikTheme.primary,
+              minimumSize: const Size(0, 44),
+              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 8),
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(13),
+              ),
+            ),
+            child: Wrap(
+              alignment: WrapAlignment.center,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              spacing: 6,
+              children: [
+                const Icon(Icons.add_rounded, size: 20),
+                Text(
+                  l.productChooseOptions,
+                  textAlign: TextAlign.center,
+                  style: const TextStyle(fontWeight: FontWeight.w700),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ],
+    );
+    return Material(
+      color: Colors.white,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(22),
+        side: const BorderSide(color: Color(0xffEFE8E4)),
+      ),
+      child: InkWell(
+        key: ValueKey(
+          f == null
+              ? 'shashlik-product-${first.id}'
+              : 'shashlik-family-${f.key.wire}',
+        ),
+        borderRadius: BorderRadius.circular(22),
+        onTap: available == null
+            ? details
+            : () => chooseShashlik(context, first, family: f),
+        child: Padding(
+          padding: const EdgeInsets.all(10),
+          child: LayoutBuilder(
+            builder: (context, c) {
+              if (MediaQuery.textScalerOf(context).scale(16) > 22 ||
+                  c.maxWidth < 260) {
+                return Column(
+                  children: [
+                    SizedBox(width: 150, child: image),
+                    const SizedBox(height: 10),
+                    info,
+                  ],
+                );
+              }
+              return Row(
+                children: [
+                  SizedBox(
+                    width: math.min(164, c.maxWidth * .39),
+                    child: image,
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(child: info),
+                ],
+              );
+            },
           ),
         ),
       ),
@@ -652,87 +649,114 @@ class ShashlikProductRow extends StatelessWidget {
   }
 }
 
-/// Natural text height keeps the same compact layout usable at 200% scale.
-class _ShashlikRowCard extends StatelessWidget {
-  const _ShashlikRowCard({
-    required this.cardKey,
-    required this.imageUrl,
-    required this.title,
-    required this.price,
-    required this.onTap,
-    required this.action,
-  });
-  final Key cardKey;
-  final String? imageUrl;
-  final String title, price;
-  final VoidCallback onTap;
-  final Widget action;
-
+class _PriceOption extends ConsumerWidget {
+  const _PriceOption({required this.product, required this.family});
+  final ProductSummary product;
+  final ShashlikFamily? family;
   @override
-  Widget build(BuildContext context) {
-    return Material(
-      color: MarketplaceSurface.browseTint,
-      surfaceTintColor: Colors.transparent,
-      elevation: MarketplaceSurface.elevation,
-      shadowColor: MarketplaceSurface.shadow,
-      shape: MarketplaceSurface.cardShape(),
-      clipBehavior: Clip.antiAlias,
-      child: InkWell(
-        key: cardKey,
-        onTap: onTap,
-        child: LayoutBuilder(
-          builder: (context, constraints) {
-            final imageWidth = (constraints.maxWidth * .34).clamp(80.0, 124.0);
-            return IntrinsicHeight(
-              child: Row(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
+  Widget build(BuildContext context, WidgetRef ref) {
+    final p = product;
+    final f = family;
+    final l = AppLocalizations.of(context);
+    final count = ref.watch(
+      cartControllerProvider(StoreType.shashlik).select(
+        (state) =>
+            state.value?.cart.items
+                .where(
+                  (i) =>
+                      i.product.id == p.id &&
+                      i.variant == null &&
+                      i.note.isEmpty &&
+                      i.selectedAddons.isEmpty,
+                )
+                .fold<int>(0, (n, item) => n + item.quantity) ??
+            0,
+      ),
+    );
+    final unit = shashlikUnitLabel(l, shashlikUnit(p));
+    final enabled = canOrderShashlik(p);
+    final duplicate =
+        f != null &&
+        f.products.where((o) => shashlikUnit(o) == shashlikUnit(p)).length > 1;
+    final label = f?.key == ShashlikFamilyKey.mince
+        ? shashlikOptionTitle(l, f!, p)
+        : duplicate
+        ? p.name
+        : null;
+    return InkWell(
+      key: ValueKey('shashlik-price-${p.id}'),
+      borderRadius: BorderRadius.circular(10),
+      // Consume unavailable rows so a tap cannot add a different SKU via the parent.
+      onTap: enabled ? () => chooseShashlik(context, p, family: f) : () {},
+      excludeFromSemantics: !enabled,
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(minHeight: 44),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(vertical: 4),
+          child: Column(
+            mainAxisAlignment: MainAxisAlignment.center,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              if (label != null)
+                Text(
+                  label,
+                  style: const TextStyle(
+                    fontWeight: FontWeight.w600,
+                    fontSize: 13,
+                    color: ShashlikTheme.muted,
+                  ),
+                ),
+              Wrap(
+                spacing: 4,
+                runSpacing: 2,
+                crossAxisAlignment: WrapCrossAlignment.center,
                 children: [
-                  SizedBox(
-                    width: imageWidth,
-                    child: ProductImageView(
-                      imageUrl: imageUrl,
-                      memCacheWidth: 400,
+                  Text(
+                    Uzs.formatWithFraction(p.price),
+                    style: TextStyle(
+                      fontWeight: FontWeight.w800,
+                      fontSize: 15,
+                      color: enabled ? ShashlikTheme.ink : ShashlikTheme.muted,
                     ),
                   ),
-                  Expanded(
-                    child: Padding(
-                      padding: const EdgeInsets.all(12),
-                      child: Column(
-                        mainAxisSize: MainAxisSize.min,
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            title,
-                            maxLines: 2,
-                            overflow: TextOverflow.ellipsis,
-                            style: const TextStyle(
-                              fontSize: 16,
-                              fontWeight: FontWeight.w800,
-                              color: AppColors.lightTextPrimary,
-                            ),
-                          ),
-                          const SizedBox(height: 5),
-                          Text(
-                            price,
-                            style: const TextStyle(
-                              fontSize: 15,
-                              fontWeight: FontWeight.w800,
-                              color: AppColors.primary,
-                            ),
-                          ),
-                          const SizedBox(height: 8),
-                          Align(
-                            alignment: Alignment.centerRight,
-                            child: action,
-                          ),
-                        ],
+                  Text(
+                    '/ $unit',
+                    style: const TextStyle(
+                      fontSize: 13,
+                      color: ShashlikTheme.muted,
+                    ),
+                  ),
+                  if (count > 0)
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 6,
+                        vertical: 2,
+                      ),
+                      decoration: BoxDecoration(
+                        color: ShashlikTheme.soft,
+                        borderRadius: BorderRadius.circular(8),
+                      ),
+                      child: Text(
+                        '✓ $count $unit',
+                        style: const TextStyle(
+                          color: ShashlikTheme.pressed,
+                          fontSize: 12,
+                          fontWeight: FontWeight.w700,
+                        ),
                       ),
                     ),
-                  ),
                 ],
               ),
-            );
-          },
+              if (!enabled)
+                Text(
+                  p.isSoldOut ? l.productSoldOut : l.productUnavailable,
+                  style: const TextStyle(
+                    fontSize: 13,
+                    color: ShashlikTheme.muted,
+                  ),
+                ),
+            ],
+          ),
         ),
       ),
     );
@@ -876,15 +900,33 @@ class _FamilySelectorDialogState extends ConsumerState<_FamilySelectorDialog> {
         .firstOrNull;
   }
 
+  /// Qatorga ruxsat etilgan eng katta miqdor (999, go'sht og'irligi).
+  /// Shashlik uchun qoldiqni, go‘sht uchun mavjud qatorni ham hisobga olamiz.
+  int _maxQuantity(ProductSummary product, CartData? cart) {
+    if (cart == null) return maxShashlikQuantity;
+    final line = _lineFor(product, cart.items);
+    final allowed = cart.maxQuantityFor(product, line: line);
+    if (widget.storeType == StoreType.shashlik) {
+      return math.min(maxShashlikQuantity, allowed);
+    }
+    return math.min(
+      maxShashlikQuantity,
+      math.max(allowed, line?.quantity ?? 0),
+    );
+  }
+
   Future<void> _add() async {
     final current = ref.read(cartControllerProvider(widget.storeType)).value;
     if (_busy ||
         !_quantityValid ||
         !_selected.isPurchasable ||
         _selected.inReview ||
+        _selected.isSoldOut ||
+        (widget.exactItem == null && _selected.requiresConfiguration) ||
         current == null ||
         current.hasPendingMutation ||
-        current.unconfirmedKeys.isNotEmpty) {
+        current.unconfirmedKeys.isNotEmpty ||
+        _quantity > _maxQuantity(_selected, current.cart)) {
       return;
     }
     final line = _lineFor(_selected, current.cart.items);
@@ -926,13 +968,18 @@ class _FamilySelectorDialogState extends ConsumerState<_FamilySelectorDialog> {
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
-    final current = ref.watch(cartControllerProvider(widget.storeType)).value;
+    final cartAsync = ref.watch(cartControllerProvider(widget.storeType));
+    final current = cartAsync.value;
+    final cartFailed = current == null && cartAsync.hasError;
     if (current != null) {
       for (final product in widget.family.products) {
-        _quantities.putIfAbsent(
-          product.id,
-          () => _lineFor(product, current.cart.items)?.quantity ?? 1,
-        );
+        _quantities.putIfAbsent(product.id, () {
+          final initial = _lineFor(product, current.cart.items)?.quantity ?? 1;
+          return math.max(
+            1,
+            math.min(initial, _maxQuantity(product, current.cart)),
+          );
+        });
       }
     }
     final line = _lineFor(_selected, current?.cart.items ?? []);
@@ -940,13 +987,36 @@ class _FamilySelectorDialogState extends ConsumerState<_FamilySelectorDialog> {
         ? Uzs.multiply(line?.unitPrice ?? _selected.price, _quantity)
         : null;
     final meat = widget.storeType == StoreType.meat;
-    final measure = widget.family.measureOf(_selected);
-    final presets = !meat && measure == ShashlikMeasure.piece
-        ? const [10, 20, 50, 100, 150, 200]
-        : const [1, 2, 3, 5];
-    final label = meat
-        ? '$_quantity ${_selected.unit}'
-        : shashlikQuantityLabel(l10n, measure, _quantity);
+    final accent = meat ? MeatTheme.primary : ShashlikTheme.primary;
+    final unit = shashlikUnit(_selected, widget.exactItem?.variant);
+    final meatUnit = MeatUnit.of(_selected, line?.variant);
+    final unitLabel = meat
+        ? meatUnit.label(l10n, _selected, line?.variant)
+        : shashlikUnitLabel(l10n, unit);
+    final maxQuantity = _maxQuantity(_selected, current?.cart);
+    // Go'sht: bir buyurtmada ko'pi bilan N kg (server `max_weight_kg`).
+    final weightMax = meat
+        ? current?.cart.maxQuantityByWeight(_selected, line: line)
+        : null;
+    final weightLimitKg = weightMax == null ? null : current?.cart.maxWeightKg;
+    final weightMessage = weightLimitKg == null
+        ? null
+        : l10n.cartWeightLimit(formatWeightKg(weightLimitKg));
+    // Yangi qatorga joy qolmagan yoki savat orqada o'zgarib, tanlangan
+    // miqdor chegaradan oshib qolgan — saqlash o'chadi, sababi ko'rinadi.
+    final limitReached = maxQuantity < 1;
+    final overLimit = _quantity > maxQuantity;
+
+    final presets = [
+      for (final value
+          in meat && meatUnit == MeatUnit.gram
+              ? const [100, 250, 500, 750]
+              : !meat && unit == 'dona'
+              ? const [5, 10, 20, 50]
+              : const [1, 2, 3, 5])
+        if (value <= maxQuantity) value,
+    ];
+    final label = '$_quantity $unitLabel'.trim();
     return PopScope(
       canPop: !_busy,
       child: Material(
@@ -1014,7 +1084,7 @@ class _FamilySelectorDialogState extends ConsumerState<_FamilySelectorDialog> {
                               ClipRRect(
                                 borderRadius: BorderRadius.circular(12),
                                 child: SizedBox.square(
-                                  dimension: 88,
+                                  dimension: meat ? 68 : 88,
                                   child: meat
                                       ? MeatProductImage(product: _selected)
                                       : ProductImageView(
@@ -1033,7 +1103,13 @@ class _FamilySelectorDialogState extends ConsumerState<_FamilySelectorDialog> {
                                   children: [
                                     Text(
                                       meat
-                                          ? _selected.name
+                                          ? (line?.variant?.name ??
+                                                (meatUnit.weight
+                                                    ? l10n.meatWeight
+                                                    : l10n.shashlikQuantity))
+                                          : widget.title != null
+                                          ? (widget.exactItem?.variant?.name ??
+                                                l10n.shashlikChooseQuantity)
                                           : shashlikOptionTitle(
                                               l10n,
                                               widget.family,
@@ -1047,11 +1123,11 @@ class _FamilySelectorDialogState extends ConsumerState<_FamilySelectorDialog> {
                                     ),
                                     const SizedBox(height: 6),
                                     Text(
-                                      Uzs.format(_selected.price),
-                                      style: const TextStyle(
+                                      '${Uzs.formatWithFraction(line?.unitPrice ?? _selected.price)}${unitLabel.isEmpty ? '' : ' / $unitLabel'}',
+                                      style: TextStyle(
                                         fontSize: 18,
                                         fontWeight: FontWeight.w800,
-                                        color: AppColors.primary,
+                                        color: accent,
                                       ),
                                     ),
                                   ],
@@ -1060,7 +1136,9 @@ class _FamilySelectorDialogState extends ConsumerState<_FamilySelectorDialog> {
                             ],
                           ),
                           const SizedBox(height: 16),
-                          if (widget.exactItem == null && !meat)
+                          if (widget.title == null &&
+                              widget.exactItem == null &&
+                              !meat)
                             Wrap(
                               spacing: 8,
                               runSpacing: 8,
@@ -1071,17 +1149,20 @@ class _FamilySelectorDialogState extends ConsumerState<_FamilySelectorDialog> {
                                       'shashlik-selector-product-${product.id}',
                                     ),
                                     selected: product.id == _selectedId,
-                                    onSelected: _busy
+                                    onSelected:
+                                        _busy ||
+                                            !canOrderShashlik(product) ||
+                                            product.requiresConfiguration
                                         ? null
                                         : (_) => _select(product.id),
                                     showCheckmark: true,
                                     checkmarkColor: Colors.white,
-                                    selectedColor: AppColors.primary,
+                                    selectedColor: accent,
                                     backgroundColor: Colors.white,
                                     surfaceTintColor: Colors.transparent,
                                     side: BorderSide(
                                       color: product.id == _selectedId
-                                          ? AppColors.primary
+                                          ? accent
                                           : AppColors.lightBorderStrong,
                                     ),
                                     labelStyle: TextStyle(
@@ -1102,15 +1183,29 @@ class _FamilySelectorDialogState extends ConsumerState<_FamilySelectorDialog> {
                                   ),
                               ],
                             ),
-                          const SizedBox(height: 20),
-                          Text(
-                            l10n.shashlikQuantity,
-                            style: const TextStyle(
-                              fontSize: 16,
-                              fontWeight: FontWeight.w700,
-                              color: AppColors.lightTextPrimary,
+                          if (!meat) ...[
+                            const SizedBox(height: 20),
+                            Text(
+                              l10n.shashlikQuantity,
+                              style: const TextStyle(
+                                fontSize: 16,
+                                fontWeight: FontWeight.w700,
+                                color: AppColors.lightTextPrimary,
+                              ),
                             ),
-                          ),
+                          ],
+                          if (weightLimitKg != null &&
+                              current != null &&
+                              _quantityValid &&
+                              !limitReached) ...[
+                            const SizedBox(height: 8),
+                            MeatWeightMeter(
+                              cart: current.cart,
+                              editing: line,
+                              product: _selected,
+                              draft: _quantity,
+                            ),
+                          ],
                           const SizedBox(height: 8),
                           Wrap(
                             spacing: 8,
@@ -1119,7 +1214,9 @@ class _FamilySelectorDialogState extends ConsumerState<_FamilySelectorDialog> {
                               for (final value in presets)
                                 ChoiceChip(
                                   key: ValueKey('shashlik-preset-$value'),
-                                  label: Text('$value'),
+                                  label: Text(
+                                    meat ? '$value $unitLabel' : '$value',
+                                  ),
                                   selected: _quantity == value,
                                   onSelected: _busy
                                       ? null
@@ -1128,12 +1225,12 @@ class _FamilySelectorDialogState extends ConsumerState<_FamilySelectorDialog> {
                                           _quantityChanged(value);
                                         },
                                   showCheckmark: false,
-                                  selectedColor: AppColors.primary,
+                                  selectedColor: accent,
                                   backgroundColor: Colors.white,
                                   surfaceTintColor: Colors.transparent,
                                   side: BorderSide(
                                     color: _quantity == value
-                                        ? AppColors.primary
+                                        ? accent
                                         : AppColors.lightBorderStrong,
                                   ),
                                   labelStyle: TextStyle(
@@ -1142,8 +1239,8 @@ class _FamilySelectorDialogState extends ConsumerState<_FamilySelectorDialog> {
                                         ? Colors.white
                                         : AppColors.lightTextPrimary,
                                   ),
-                                  padding: const EdgeInsets.symmetric(
-                                    horizontal: 12,
+                                  padding: EdgeInsets.symmetric(
+                                    horizontal: meat ? 3 : 12,
                                     vertical: 8,
                                   ),
                                 ),
@@ -1156,18 +1253,31 @@ class _FamilySelectorDialogState extends ConsumerState<_FamilySelectorDialog> {
                             ),
                             quantity: _quantity,
                             quantityLabel: label,
-                            enabled: !_busy,
+                            enabled: !_busy && !limitReached,
                             horizontal: true,
-                            unitLabel: meat
-                                ? _selected.unit
-                                : measure == ShashlikMeasure.piece
-                                ? l10n.shashlikPieceUnit
-                                : l10n.shashlikKilogramUnit,
+                            maxQuantity: maxQuantity,
+                            maxQuantityMessage:
+                                weightMax != null &&
+                                    weightMax < maxShashlikQuantity
+                                ? weightMessage
+                                : null,
+                            unitLabel: unitLabel,
                             onValidityChanged: (valid) =>
                                 setState(() => _quantityValid = valid),
                             onChanged: _quantityChanged,
                             onScrollingChanged: (_) {},
                           ),
+                          if (weightMessage != null &&
+                              (limitReached || overLimit)) ...[
+                            const SizedBox(height: 12),
+                            Text(
+                              weightMessage,
+                              key: const ValueKey('meat-weight-limit'),
+                              style: TextStyle(
+                                color: Theme.of(context).colorScheme.error,
+                              ),
+                            ),
+                          ],
                           if (_error != null) ...[
                             const SizedBox(height: 12),
                             Text(
@@ -1205,18 +1315,28 @@ class _FamilySelectorDialogState extends ConsumerState<_FamilySelectorDialog> {
                         const SizedBox(height: 12),
                         FilledButton.icon(
                           key: const ValueKey('shashlik-selector-submit'),
-                          onPressed:
-                              _busy ||
-                                  !_quantityValid ||
-                                  !_selected.isPurchasable ||
-                                  _selected.inReview ||
-                                  current == null ||
-                                  current.hasPendingMutation ||
-                                  current.unconfirmedKeys.isNotEmpty
+                          onPressed: cartFailed && !_busy
+                              ? () => retryCartLoad(
+                                  context,
+                                  ref,
+                                  widget.storeType,
+                                )
+                              : _busy ||
+                                    !_quantityValid ||
+                                    limitReached ||
+                                    overLimit ||
+                                    !_selected.isPurchasable ||
+                                    _selected.inReview ||
+                                    _selected.isSoldOut ||
+                                    (widget.exactItem == null &&
+                                        _selected.requiresConfiguration) ||
+                                    current == null ||
+                                    current.hasPendingMutation ||
+                                    current.unconfirmedKeys.isNotEmpty
                               ? null
                               : _add,
                           style: FilledButton.styleFrom(
-                            backgroundColor: AppColors.primary,
+                            backgroundColor: accent,
                             foregroundColor: Colors.white,
                             minimumSize: const Size.fromHeight(52),
                             shape: RoundedRectangleBorder(

@@ -64,7 +64,7 @@ void main() {
     );
     expect(
       OrderStageStepper.stageTitle(l10n, CustomerOrderStage.onWay),
-      "Kuryer siz tomon yo'lga chiqdi",
+      'Kuryer siz tomon yo‘lga chiqdi',
     );
   });
 }

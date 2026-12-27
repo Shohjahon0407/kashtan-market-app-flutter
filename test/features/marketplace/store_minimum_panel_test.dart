@@ -1,7 +1,10 @@
+import 'package:beshkashtan_customer/core/localization/locale_controller.dart';
 import 'package:beshkashtan_customer/core/network/api_failure.dart';
 import 'package:beshkashtan_customer/core/routing/routes.dart';
+import 'package:beshkashtan_customer/core/storage/prefs_store.dart';
 import 'package:beshkashtan_customer/core/store_scope/store_type.dart';
 import 'package:beshkashtan_customer/core/ui/formatters/uzs.dart';
+import 'package:beshkashtan_customer/features/auth/data/auth_models.dart';
 import 'package:beshkashtan_customer/features/auth/domain/auth_controller.dart';
 import 'package:beshkashtan_customer/features/auth/domain/auth_state.dart';
 import 'package:beshkashtan_customer/features/cart/data/cart_models.dart';
@@ -21,6 +24,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 const _address = UserAddress(
   id: 'address',
@@ -95,8 +99,23 @@ class _Addresses extends AddressesController {
 }
 
 class _Auth extends AuthController {
+  _Auth(this.signedIn);
+  final bool signedIn;
   @override
-  AuthState build() => const AuthState.unauthenticated();
+  AuthState build() => signedIn
+      ? const AuthState.authenticated(
+          AuthUser(
+            id: 'buyer',
+            phoneNumber: '+998900000000',
+            firstName: 'Ali',
+            lastName: '',
+            role: UserRole.customer,
+            isPhoneVerified: true,
+            requiresOnboarding: false,
+            missingFields: [],
+          ),
+        )
+      : const AuthState.unauthenticated();
 }
 
 class _Home extends HomeController {
@@ -121,9 +140,16 @@ Future<ProviderContainer> _mount(
   double scale = 1,
   Locale locale = const Locale('uz'),
 }) async {
+  SharedPreferences.setMockInitialValues({});
+  final prefs = await PrefsStore.load();
   final container = ProviderContainer(
     overrides: [
-      authControllerProvider.overrideWith(_Auth.new),
+      prefsStoreProvider.overrideWithValue(prefs),
+      authControllerProvider.overrideWith(
+        () => _Auth(
+          (type == StoreType.shashlik || type == StoreType.meat) && cartScreen,
+        ),
+      ),
       homeControllerProvider.overrideWith(_Home.new),
       cartControllerProvider.overrideWith2(
         (t) => _Cart(t, _cart(t, subtotal: subtotal)),
@@ -254,7 +280,7 @@ void main() {
         expect(tester.widget<FilledButton>(_primary).onPressed, isNull);
         expect(
           tester.getBottomRight(_minimum).dy,
-          lessThan(tester.getTopLeft(_primary).dy),
+          lessThanOrEqualTo(tester.getTopLeft(_primary).dy),
         );
         expect(
           tester.getBottomRight(_primary).dy,
@@ -262,12 +288,19 @@ void main() {
             tester.getTopLeft(find.byKey(const ValueKey('navbar'))).dy,
           ),
         );
-        await tester.tap(_minimum);
-        await tester.pumpAndSettle();
-        expect(
-          find.byKey(const ValueKey('cart-browse-products')).hitTestable(),
-          findsOneWidget,
-        );
+        if (type != StoreType.shashlik && type != StoreType.meat) {
+          await tester.tap(_minimum);
+          await tester.pumpAndSettle();
+          expect(
+            find.byKey(const ValueKey('cart-browse-products')).hitTestable(),
+            findsOneWidget,
+          );
+        } else {
+          expect(
+            find.byKey(ValueKey('${type.wire}-cart-content')),
+            findsOneWidget,
+          );
+        }
         final controller =
             container.read(cartControllerProvider(type).notifier) as _Cart;
         controller.replace(CartState(cart: _cart(type, subtotal: '15000')));

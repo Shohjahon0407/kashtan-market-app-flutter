@@ -11,6 +11,7 @@ import '../../../generated/l10n/app_localizations.dart';
 import '../../auth/domain/auth_controller.dart';
 import '../../auth/domain/auth_state.dart';
 import '../../orders/domain/orders_controller.dart';
+import '../../recommendations/domain/interaction_tracker.dart';
 import '../data/notification_models.dart';
 import '../domain/customer_push_service.dart';
 import '../domain/notifications_controller.dart';
@@ -89,7 +90,19 @@ class _CustomerNotificationBootstrapState
       _foregroundSubscription = service.foregroundMessages.listen(
         _handleForeground,
       );
-      _navigationSubscription = service.navigationRequests.listen(_openMessage);
+      _navigationSubscription = service.navigationRequests.listen((message) {
+        // Analitika: ilovaga tizim bildirishnomasini bosib kirildi.
+        ref
+            .read(interactionTrackerProvider)
+            .recordAction(
+              'push_open',
+              props: {
+                'order_id': ?message.orderId,
+                'store_type': ?message.storeTypeWire,
+              },
+            );
+        _openMessage(message);
+      });
       _boundService = service;
     }
     await service.start();

@@ -44,11 +44,14 @@ void main() {
 
   test('backend rollout can enable payment without a new app build', () async {
     final api = _Api();
-    var ready = false;
+    var restaurantReady = false;
     when(() => api.availability()).thenAnswer(
       (_) async => PaymentCapabilities(
-        stores: const {'household': true},
-        productionReady: ready,
+        stores: const {'household': true, 'restaurant': true},
+        productionReadyByStore: {
+          'household': true,
+          'restaurant': restaurantReady,
+        },
       ),
     );
     final container = ProviderContainer(
@@ -61,20 +64,25 @@ void main() {
     addTearDown(container.dispose);
     await container.read(paymentCapabilitiesProvider.future);
     expect(
-      container.read(paymeAvailableProvider(StoreType.household)),
+      container.read(paymeAvailableProvider(StoreType.restaurant)),
       isFalse,
     );
-    ready = true;
+    restaurantReady = true;
     container.invalidate(paymentCapabilitiesProvider);
     await container.read(paymentCapabilitiesProvider.future);
     expect(container.read(paymeAvailableProvider(StoreType.household)), isTrue);
-    ready = false;
+    expect(
+      container.read(paymeAvailableProvider(StoreType.restaurant)),
+      isTrue,
+    );
+    restaurantReady = false;
     container.invalidate(paymentCapabilitiesProvider);
     await container.read(paymentCapabilitiesProvider.future);
     expect(
-      container.read(paymeAvailableProvider(StoreType.household)),
+      container.read(paymeAvailableProvider(StoreType.restaurant)),
       isFalse,
     );
+    expect(container.read(paymeAvailableProvider(StoreType.household)), isTrue);
   });
 
   test('build gate off never requests capabilities', () async {
@@ -128,11 +136,11 @@ void main() {
       expect(container.read(paymeAvailableProvider(StoreType.meat)), isFalse);
       expect(
         container.read(paymeAvailableProvider(StoreType.restaurant)),
-        isFalse,
+        isTrue,
       );
       expect(
         container.read(paymeAvailableProvider(StoreType.shashlik)),
-        isFalse,
+        isTrue,
       );
       verify(() => api.availability()).called(1);
     },

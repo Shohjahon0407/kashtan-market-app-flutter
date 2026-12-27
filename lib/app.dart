@@ -11,8 +11,12 @@ import 'core/ui/offline/offline_banner.dart';
 import 'core/ui/theme/app_theme.dart';
 import 'features/app_update/presentation/app_update_bootstrap.dart';
 import 'features/auth/domain/auth_controller.dart';
+import 'features/catalog/presentation/shared_product_bootstrap.dart';
+import 'features/launch_stories/presentation/launch_story_bootstrap.dart';
 import 'features/notifications/presentation/customer_notification_bootstrap.dart';
 import 'generated/l10n/app_localizations.dart';
+
+final ThemeData _lightTheme = AppTheme.light();
 
 /// Ilova ildizi.
 class BeshKashtanApp extends ConsumerWidget {
@@ -29,14 +33,25 @@ class BeshKashtanApp extends ConsumerWidget {
       title: 'Besh Kashtan',
       debugShowCheckedModeBanner: false,
 
-      theme: AppTheme.light(),
+      // Bitta nusxa: `AppTheme.light()` har chaqiruvda yangi ThemeData qaytaradi
+      // (WidgetStateProperty.resolveWith tenglashmaydi) — MaterialApp buni
+      // mavzu o'zgarishi deb 200 ms animatsiya qilib, butun ilovani har kadrda
+      // qayta qurardi (ishga tushishda va til almashtirishda).
+      theme: _lightTheme,
       themeMode: ThemeMode.light,
 
       builder: (context, child) => AppUpdateBootstrap(
         isAppReady: isAppReady,
-        child: CustomerNotificationBootstrap(
-          // Offline belgisi Navigator USTIDA — barcha ekranlarni qamraydi.
-          child: OfflineBanner(child: child ?? const SizedBox.shrink()),
+        // Ilova ochilganda chiqadigan reklama kartalari (story).
+        child: LaunchStoryBootstrap(
+          isAppReady: isAppReady,
+          child: CustomerNotificationBootstrap(
+            // Ulashilgan mahsulot havolasi (App Link / o'rnatishdan keyin).
+            child: SharedProductBootstrap(
+              // Offline belgisi Navigator USTIDA — barcha ekranlarni qamraydi.
+              child: OfflineBanner(child: child ?? const SizedBox.shrink()),
+            ),
+          ),
         ),
       ),
 

@@ -129,13 +129,13 @@ void main() {
     await tester.pump(const Duration(milliseconds: 100));
 
     expect(find.byType(OfiyatBackground), findsNothing);
-    expect(find.text('Bugungi'), findsOneWidget);
+    expect(find.text('Faol va bugungi'), findsOneWidget);
     expect(find.text('Tarix'), findsOneWidget);
     expect(find.text('Olma × 2'), findsOneWidget);
     expect(find.text('+1 ta mahsulot'), findsOneWidget);
     expect(find.text('Tasdiqlanishi kutilmoqda'), findsOneWidget);
     expect(find.textContaining('BK-SECRET'), findsNothing);
-    expect(find.text("17\u00A0000 so'm"), findsOneWidget);
+    expect(find.text('17\u00A0000 so‘m'), findsOneWidget);
 
     await tester.drag(find.byType(TabBarView), const Offset(-500, 0));
     await tester.pump();

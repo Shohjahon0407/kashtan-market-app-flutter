@@ -4,10 +4,15 @@ import '../../../core/network/json_read.dart';
 import '../../catalog/data/product_models.dart';
 
 class ForYouPage {
-  const ForYouPage({required this.items, required this.hasMore});
+  const ForYouPage({
+    required this.items,
+    required this.hasMore,
+    this.nextOffset,
+  });
 
   final List<ProductSummary> items;
   final bool hasMore;
+  final int? nextOffset;
 }
 
 /// Shaxsiy tavsiyalar API'si (`/recommendations/*`).
@@ -16,10 +21,18 @@ class RecommendationsApi {
 
   final ApiClient _client;
 
-  /// Ko'rish/qidiruv hodisalari (batch). Xato chaqiruvchiga — navbat saqlanadi.
-  Future<void> postEvents(List<Map<String, Object?>> events) async {
+  /// Ko'rish/qidiruv va ilova faolligi hodisalari (batch). Xato
+  /// chaqiruvchiga — navbat saqlanadi. [device] — qurilma va ilova versiyasi
+  /// (ma'lum bo'lsa).
+  Future<void> postEvents(
+    List<Map<String, Object?>> events, {
+    Map<String, Object?>? device,
+  }) async {
     if (events.isEmpty) return;
-    await _client.post(Api.recoEvents, body: {'events': events});
+    await _client.post(
+      Api.recoEvents,
+      body: {'events': events, 'device': ?device},
+    );
   }
 
   /// "Siz uchun" — cheksiz gorizontal lentaning bir bo'lagi. [session]
@@ -48,6 +61,9 @@ class RecommendationsApi {
     return ForYouPage(
       items: _results(data),
       hasMore: JsonRead.boolean(map?['has_more']),
+      nextOffset: map?['next_offset'] == null
+          ? null
+          : JsonRead.integer(map?['next_offset'], -1),
     );
   }
 

@@ -16,5 +16,12 @@ import UserNotifications
 
   func didInitializeImplicitFlutterEngine(_ engineBridge: FlutterImplicitEngineBridge) {
     GeneratedPluginRegistrant.register(with: engineBridge.pluginRegistry)
+    if let registrar = engineBridge.pluginRegistry.registrar(forPlugin: "DeliveryPromotion") {
+      FlutterMethodChannel(name: "uz.beshkashtan.customer/promotion", binaryMessenger: registrar.messenger())
+        .setMethodCallHandler { call, result in
+          guard call.method == "device" else { result(FlutterMethodNotImplemented); return }
+          result(UIDevice.current.identifierForVendor.map { "ios:" + $0.uuidString })
+        }
+    }
   }
 }

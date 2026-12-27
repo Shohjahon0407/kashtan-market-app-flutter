@@ -1,11 +1,18 @@
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter_svg/flutter_svg.dart';
 
 import '../../../../core/store_scope/store_type.dart';
 import '../../../../core/ui/theme/app_dimens.dart';
 import '../../../../core/ui/theme/contrast.dart';
 import '../../../../core/ui/widgets/marketplace_background.dart';
+import '../../../../core/ui/widgets/ornament_loading.dart';
+import '../../../../generated/l10n/app_localizations.dart';
 import '../../data/home_models.dart';
+import '../home_palette.dart';
+import '../store_hub_copy.dart';
+import 'home_store_surface.dart';
+import 'ofiyat_dish_rotation.dart';
 
 /// Backend tartibidagi ixcham, ikki ustunli do'kon kartalari.
 class StoreGrid extends StatelessWidget {
@@ -27,7 +34,7 @@ class StoreGrid extends StatelessWidget {
     if (homeLayout) {
       return HomeStoreCardRows(
         count: items.length,
-        itemBuilder: (context, index) => _HomeStoreCard(
+        itemBuilder: (context, index) => HomeStoreCard(
           key: ValueKey('home-store-${items[index].storeTypeWire}'),
           item: items[index],
           onTap: () => onTap(items[index]),
@@ -60,7 +67,7 @@ class StoreGrid extends StatelessWidget {
   }
 }
 
-/// Same responsive rows for the Home cards and their loading placeholders.
+/// Responsive grid used by the standalone store picker.
 class HomeStoreCardRows extends StatelessWidget {
   const HomeStoreCardRows({
     required this.count,
@@ -71,15 +78,13 @@ class HomeStoreCardRows extends StatelessWidget {
   final int count;
   final IndexedWidgetBuilder itemBuilder;
 
-  // The old 60% image area in a 0.9-aspect card was also 3:2.
-  static const imageAspectRatio = 3 / 2;
-
   @override
   Widget build(BuildContext context) => LayoutBuilder(
     builder: (context, constraints) {
       const gap = AppSpacing.md;
       final scale = MediaQuery.textScalerOf(context).scale(16) / 16;
-      final columns = (constraints.maxWidth - gap) / 2 >= 136 * scale ? 2 : 1;
+      final useSingleColumn = (constraints.maxWidth - gap) / 2 < 136 * scale;
+      final columns = useSingleColumn ? 1 : 2;
 
       return Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -138,11 +143,19 @@ IconData _fallbackIcon(StoreType? type) => switch (type) {
   null => Icons.storefront_outlined,
 };
 
-class _HomeStoreCard extends StatelessWidget {
-  const _HomeStoreCard({required this.item, required this.onTap, super.key});
+class HomeStoreCard extends StatelessWidget {
+  const HomeStoreCard({
+    required this.item,
+    required this.onTap,
+    this.directory = false,
+    this.tile = false,
+    super.key,
+  });
 
   final StoreHubItem item;
   final VoidCallback onTap;
+  final bool directory;
+  final bool tile;
 
   @override
   Widget build(BuildContext context) {
@@ -152,8 +165,79 @@ class _HomeStoreCard extends StatelessWidget {
     final title = item.label.trim().isEmpty
         ? item.storeTypeWire
         : item.label.trim();
-    final subtitle = item.subtitle.trim();
+    final l10n = AppLocalizations.of(context);
+    final homePhoto = switch ((directory, item.storeType)) {
+      (true, StoreType.household) =>
+        'assets/categories/household/assorted-goods.webp',
+      (true, StoreType.meat) => 'assets/products/meat/beef-meat.webp',
+      _ => null,
+    };
+    final cardImage = _CardImage(
+      item: item,
+      accent: accent,
+      displayAsset: homePhoto,
+    );
+    final image = ExcludeSemantics(
+      key: ValueKey('home-store-photo-${item.storeTypeWire}'),
+      child: switch ((directory, item.storeType)) {
+        (true, StoreType.household) => HouseholdPhotoRotation(
+          fallback: cardImage,
+        ),
+        (true, StoreType.shashlik) => ShashlikPhotoRotation(
+          fallback: Image.asset(
+            _cardAssets[StoreType.shashlik]!,
+            cacheWidth: 480,
+            fit: BoxFit.cover,
+            errorBuilder: (_, _, _) =>
+                _IconFallback(accent: accent, type: StoreType.shashlik),
+          ),
+        ),
+        _ => cardImage,
+      },
+    );
+    if (directory) {
+      final (heading, description, color) = switch (item.storeType) {
+        StoreType.household => (
+          l10n.homeHouseholdSubtitle,
+          tile ? l10n.homeHouseholdBrand : l10n.homeHouseholdDescription,
+          HomePalette.household,
+        ),
+        StoreType.shashlik => (
+          l10n.homeShashlikTitle,
+          tile ? l10n.homeMarinadeCaption : l10n.homeShashlikDescription,
+          HomePalette.marinade,
+        ),
+        StoreType.meat => (
+          l10n.storeMeat,
+          l10n.storeMeatAssortment,
+          HomePalette.meat,
+        ),
+        StoreType.grocery => (
+          title,
+          l10n.homeGrocerySubtitle,
+          HomePalette.sage,
+        ),
+        _ => (title, storeHubSubtitle(item, l10n), HomePalette.muted),
+      };
+      if (tile) {
+        return _StoreTile(
+          title: heading,
+          caption: description,
+          image: image,
+          color: color,
+          onTap: onTap,
+        );
+      }
+      return _DirectoryRow(
+        title: heading,
+        description: description,
+        color: color,
+        image: image,
+        onTap: onTap,
+      );
+    }
 
+    final subtitle = storeHubSubtitle(item, l10n);
     return Semantics(
       button: true,
       child: Material(
@@ -169,12 +253,7 @@ class _HomeStoreCard extends StatelessWidget {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              ExcludeSemantics(
-                child: AspectRatio(
-                  aspectRatio: HomeStoreCardRows.imageAspectRatio,
-                  child: _CardImage(item: item, accent: accent),
-                ),
-              ),
+              AspectRatio(aspectRatio: 1.5, child: image),
               Padding(
                 padding: const EdgeInsets.all(AppSpacing.md),
                 child: Column(
@@ -205,6 +284,235 @@ class _HomeStoreCard extends StatelessWidget {
             ],
           ),
         ),
+      ),
+    );
+  }
+}
+
+class _StoreTile extends StatelessWidget {
+  const _StoreTile({
+    required this.title,
+    required this.caption,
+    required this.image,
+    required this.color,
+    required this.onTap,
+  });
+
+  final String title;
+  final String caption;
+  final Widget image;
+  final Color color;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final text = Theme.of(context).textTheme;
+    final mint = color == HomePalette.household;
+    final accent = mint ? const Color(0xFF00554E) : const Color(0xFF8B4114);
+    return HomeStoreSurface(
+      color: color,
+      onTap: onTap,
+      background: Stack(
+        children: [
+          if (mint)
+            const Positioned.fill(
+              child: DecoratedBox(
+                decoration: BoxDecoration(
+                  gradient: LinearGradient(
+                    begin: Alignment.topLeft,
+                    end: Alignment.bottomRight,
+                    colors: [Color(0xFFC2F1E7), Color(0xFFEEFCF5)],
+                  ),
+                ),
+              ),
+            ),
+          Positioned(
+            top: -35,
+            left: -12,
+            width: 165,
+            height: 165,
+            child: SvgPicture.asset(
+              'assets/stores/besh-kashtan-ornament.svg',
+              colorFilter: const ColorFilter.mode(
+                Color(0xBBFFFFFF),
+                BlendMode.srcIn,
+              ),
+              errorBuilder: (_, _, _) => const SizedBox.shrink(),
+            ),
+          ),
+        ],
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Padding(
+            padding: const EdgeInsets.fromLTRB(8, 4, 8, 0),
+            child: SizedBox(
+              height: (MediaQuery.sizeOf(context).width * .245).clamp(78, 112),
+              child: image,
+            ),
+          ),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(12, 1, 10, 0),
+            child: Text(
+              title,
+              style: text.titleMedium?.copyWith(
+                color: HomePalette.title,
+                fontWeight: FontWeight.w800,
+                fontSize: 17,
+                height: 1.14,
+                letterSpacing: -.42,
+              ),
+            ),
+          ),
+          const Spacer(),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(12, 4, 8, 9),
+            child: Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    caption,
+                    style: text.bodySmall?.copyWith(
+                      fontSize: 13,
+                      color: accent,
+                      fontWeight: FontWeight.w600,
+                      height: 1.2,
+                      letterSpacing: -.3,
+                    ),
+                  ),
+                ),
+                CircleAvatar(
+                  radius: 13,
+                  backgroundColor: const Color(0xE6FFFFFF),
+                  child: Icon(
+                    Icons.arrow_forward_rounded,
+                    size: 17,
+                    color: accent,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _DirectoryRow extends StatelessWidget {
+  const _DirectoryRow({
+    required this.title,
+    required this.description,
+    required this.color,
+    required this.image,
+    required this.onTap,
+  });
+
+  final String title;
+  final String description;
+  final Color color;
+  final Widget image;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final text = Theme.of(context).textTheme;
+    return HomeStoreSurface(
+      color: color,
+      onTap: onTap,
+      background: Stack(
+        children: [
+          Positioned(
+            left: -24,
+            top: -24,
+            width: 142,
+            height: 142,
+            child: SvgPicture.asset(
+              'assets/stores/besh-kashtan-ornament.svg',
+              colorFilter: const ColorFilter.mode(
+                Color(0xBAFFFFFF),
+                BlendMode.srcIn,
+              ),
+              errorBuilder: (_, _, _) => const SizedBox.shrink(),
+            ),
+          ),
+        ],
+      ),
+      child: LayoutBuilder(
+        builder: (context, constraints) {
+          final width = constraints.maxWidth;
+          final stacked =
+              width < 270 || MediaQuery.textScalerOf(context).scale(16) >= 24;
+          final photoWidth = (width * .285).clamp(80.0, 110.0);
+          final photo = ClipRRect(
+            borderRadius: BorderRadius.circular(15),
+            child: SizedBox(
+              width: photoWidth,
+              height: photoWidth * .82,
+              child: image,
+            ),
+          );
+          final copy = Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                title,
+                style: text.titleMedium?.copyWith(
+                  fontSize: width < 320 ? 16 : 17,
+                  fontWeight: FontWeight.w800,
+                  letterSpacing: -.4,
+                  height: 1.2,
+                  color: HomePalette.title,
+                ),
+              ),
+              if (description.isNotEmpty) ...[
+                const SizedBox(height: 5),
+                Text(
+                  description,
+                  style: text.bodySmall?.copyWith(
+                    fontSize: 13,
+                    height: 1.3,
+                    color: HomePalette.subtitle,
+                  ),
+                ),
+              ],
+            ],
+          );
+          const arrow = CircleAvatar(
+            radius: 14,
+            backgroundColor: Color(0xCDFFFFFF),
+            child: Icon(
+              Icons.chevron_right_rounded,
+              size: 21,
+              color: HomePalette.accent,
+            ),
+          );
+          return Padding(
+            padding: EdgeInsets.all(width < 320 ? 8 : 10),
+            child: stacked
+                ? Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Row(
+                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                        children: [photo, arrow],
+                      ),
+                      const SizedBox(height: 10),
+                      copy,
+                    ],
+                  )
+                : Row(
+                    children: [
+                      photo,
+                      SizedBox(width: width < 320 ? 7 : 12),
+                      Expanded(child: copy),
+                      const SizedBox(width: 4),
+                      arrow,
+                    ],
+                  ),
+          );
+        },
       ),
     );
   }
@@ -337,10 +645,15 @@ class _StoreCard extends StatelessWidget {
 /// Shashlik, Ofiyat, Go'sht: tanlangan lokal foto -> server -> ikon.
 /// Boshqa do'konlar: server -> lokal asset -> ikon.
 class _CardImage extends StatelessWidget {
-  const _CardImage({required this.item, required this.accent});
+  const _CardImage({
+    required this.item,
+    required this.accent,
+    this.displayAsset,
+  });
 
   final StoreHubItem item;
   final Color accent;
+  final String? displayAsset;
 
   @override
   Widget build(BuildContext context) {
@@ -361,11 +674,21 @@ class _CardImage extends StatelessWidget {
         memCacheWidth: 480,
         imageUrl: url,
         fit: BoxFit.cover,
-        placeholder: (_, _) => fallback(),
+        placeholder: (_, _) =>
+            asset == null ? const OrnamentLoading.image() : fallback(),
         errorWidget: (_, _, _) => fallback(),
       );
     }
 
+    final homeAsset = displayAsset;
+    if (homeAsset != null) {
+      return Image.asset(
+        homeAsset,
+        cacheWidth: 480,
+        fit: BoxFit.cover,
+        errorBuilder: (_, _, _) => remoteOr(local),
+      );
+    }
     final preferredPhoto = switch (item.storeType) {
       StoreType.shashlik || StoreType.restaurant || StoreType.meat => true,
       _ => false,

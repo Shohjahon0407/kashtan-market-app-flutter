@@ -61,6 +61,7 @@ class _Submission extends CheckoutController {
   void publish(CheckoutSubmissionState value) => state = value;
   @override
   Future<OrderData?> submit({
+    String? expectedDeliveryFee,
     required FulfillmentType fulfillmentType,
     required PaymentMethod paymentMethod,
     String? addressId,
@@ -216,7 +217,7 @@ Future<_Fixture> _mount(
         ),
       ),
       addressesControllerProvider.overrideWith(() => _Addresses(addresses)),
-      addressLocationAccessProvider.overrideWithValue(() async {
+      addressLocationStatusProvider.overrideWithValue(() async {
         throw StateError('Final review must not request GPS permission');
       }),
     ],

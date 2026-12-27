@@ -9,6 +9,8 @@ import 'package:beshkashtan_customer/features/cart/domain/cart_controller.dart';
 import 'package:beshkashtan_customer/features/home/data/home_api.dart';
 import 'package:beshkashtan_customer/features/home/data/home_models.dart';
 import 'package:beshkashtan_customer/features/home/domain/home_controller.dart';
+import 'package:beshkashtan_customer/features/launch_stories/data/launch_story.dart';
+import 'package:beshkashtan_customer/features/launch_stories/presentation/launch_story_bootstrap.dart';
 import 'package:beshkashtan_customer/features/recommendations/domain/interaction_tracker.dart';
 import 'package:beshkashtan_customer/features/videos/data/video_api.dart';
 import 'package:beshkashtan_customer/features/videos/data/video_models.dart';
@@ -63,6 +65,7 @@ Future<void> _pumpApp(WidgetTester tester, {String? localeCode}) async {
         recommendationsApiProvider.overrideWithValue(FakeRecommendationsApi()),
         videoApiProvider.overrideWithValue(videoApi),
         cartApiProvider.overrideWithValue(cartApi),
+        launchStoryApiProvider.overrideWithValue(_NoLaunchStories()),
       ],
       child: const BeshKashtanApp(),
     ),
@@ -79,7 +82,7 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.byType(MaterialApp), findsOneWidget);
-    expect(find.text('Besh Kashtan'), findsOneWidget);
+    expect(find.byKey(const ValueKey('home-search-field')), findsOneWidget);
     expect(find.text('Telefon raqamingiz'), findsNothing);
     expect(tester.takeException(), isNull);
   });
@@ -144,4 +147,10 @@ void main() {
     );
     expect(container.read(apiLangProvider), 'uz');
   });
+}
+
+/// Ochilish kartalari yo'q (tarmoqqa chiqmasin).
+class _NoLaunchStories implements LaunchStoryApi {
+  @override
+  Future<List<LaunchStory>> list() async => const [];
 }

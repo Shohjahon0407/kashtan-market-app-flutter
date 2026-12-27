@@ -128,6 +128,9 @@ void main() {
   }
 
   Future<void> enterPhoneAndSend(WidgetTester tester) async {
+    expect(find.byType(PhoneField), findsNothing);
+    await tester.tap(find.byKey(const ValueKey('auth-by-phone')));
+    await tester.pumpAndSettle();
     await tester.enterText(
       find.descendant(
         of: find.byType(PhoneField),

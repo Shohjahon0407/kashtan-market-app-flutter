@@ -11,8 +11,12 @@ import '../../../core/routing/back_navigation.dart';
 import '../../../core/routing/routes.dart';
 import '../../../core/store_scope/store_type.dart';
 import '../../../core/ui/theme/app_dimens.dart';
+import '../../../core/ui/widgets/ornament_loading.dart';
+import '../../../core/utils/async_value_x.dart';
 import '../../../generated/l10n/app_localizations.dart';
+import '../../home/presentation/home_palette.dart';
 import '../../orders/domain/orders_controller.dart';
+import '../../recommendations/domain/interaction_tracker.dart';
 import '../data/notification_models.dart';
 import '../domain/notifications_controller.dart';
 
@@ -38,6 +42,11 @@ class _NotificationsScreenState extends ConsumerState<NotificationsScreen> {
         _scrollController.position.extentAfter > 280) {
       return;
     }
+    // Xatodan keyin har scroll'da qayta so'ramaymiz — "Qayta urinish" bor.
+    if (ref.read(notificationsControllerProvider).value?.loadMoreFailure !=
+        null) {
+      return;
+    }
     unawaited(ref.read(notificationsControllerProvider.notifier).loadMore());
   }
 
@@ -50,18 +59,26 @@ class _NotificationsScreenState extends ConsumerState<NotificationsScreen> {
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
-    final notifications = ref.watch(notificationsControllerProvider);
+    // Fon yangilanishida ro'yxat spinner bilan almashmaydi.
+    final notifications = ref
+        .watch(notificationsControllerProvider)
+        .keepingShownValue;
     final unread = ref.watch(notificationUnreadCountProvider).value ?? 0;
     return Scaffold(
+      backgroundColor: HomePalette.muted,
       appBar: AppBar(
         leading: const AppBackButton(),
         title: Text(l10n.notificationsTitle),
         actions: [
+          // Ikonka — "Barchasini o'qish" yozuvi sarlavhani "Bildirishno…"
+          // qilib qisqartirib qo'yardi.
           if (unread > 0)
-            TextButton.icon(
+            IconButton(
+              key: const ValueKey('notifications-read-all'),
+              tooltip: l10n.notificationsReadAll,
               onPressed: () => _markAllRead(context),
-              icon: const Icon(Icons.done_all, size: 18),
-              label: Text(l10n.notificationsReadAll),
+              color: Theme.of(context).colorScheme.primary,
+              icon: const Icon(Icons.done_all),
             ),
           const SizedBox(width: AppSpacing.sm),
         ],
@@ -94,9 +111,38 @@ class _NotificationsScreenState extends ConsumerState<NotificationsScreen> {
                 );
               }
               final item = value.items[index];
-              return _NotificationTile(
-                notification: item,
-                onTap: () => _openNotification(item),
+              final date = item.createdAt?.toLocal();
+              final previous = index == 0
+                  ? null
+                  : value.items[index - 1].createdAt?.toLocal();
+              return Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  if (date != null && !DateUtils.isSameDay(previous, date))
+                    Padding(
+                      padding: EdgeInsets.fromLTRB(
+                        4,
+                        index == 0 ? 2 : 12,
+                        4,
+                        10,
+                      ),
+                      child: Semantics(
+                        header: true,
+                        child: Text(
+                          DateFormat('dd.MM.yyyy').format(date),
+                          style: Theme.of(context).textTheme.labelLarge
+                              ?.copyWith(
+                                color: HomePalette.subtitle,
+                                fontWeight: FontWeight.w700,
+                              ),
+                        ),
+                      ),
+                    ),
+                  _NotificationTile(
+                    notification: item,
+                    onTap: () => _openNotification(item),
+                  ),
+                ],
               );
             },
           ),
@@ -107,7 +153,7 @@ class _NotificationsScreenState extends ConsumerState<NotificationsScreen> {
               : l10n.errorUnknown,
           onRetry: _refresh,
         ),
-        _ => const Center(child: CircularProgressIndicator()),
+        _ => const OrnamentLoading(),
       },
     );
   }
@@ -124,33 +170,50 @@ class _NotificationsScreenState extends ConsumerState<NotificationsScreen> {
     }
   }
 
+  /// Ikkinchi bosish buyurtmani ikki marta ochmasin.
+  bool _opening = false;
+
   Future<void> _openNotification(CustomerNotification item) async {
+    ref
+        .read(interactionTrackerProvider)
+        .recordAction(
+          'notification_open',
+          props: {'type': item.type, 'was_read': item.isRead},
+        );
     if (!item.isRead) {
-      try {
-        await ref
+      // "O'qildi" fonda: sekin tarmoqda POST tugashini kutib, buyurtma
+      // ekrani 15 soniyagacha ochilmay turardi.
+      unawaited(
+        ref
             .read(notificationsControllerProvider.notifier)
-            .markRead(item.id);
-      } on Object catch (error) {
-        if (mounted) _showFailure(context, error);
-      }
+            .markRead(item.id)
+            .catchError((Object error) {
+              if (mounted) _showFailure(context, error);
+            }),
+      );
     }
-    if (!mounted || !item.hasRelatedOrder) return;
-    var storeType = StoreType.fromWire(item.storeTypeWire ?? '');
-    if (storeType == null) {
-      try {
-        final order = await ref
-            .read(ordersApiProvider)
-            .detail(item.relatedOrderId!);
-        storeType = StoreType.fromWire(order.storeTypeWire);
-      } on Object catch (error) {
-        if (mounted) _showFailure(context, error);
-        return;
+    if (!mounted || !item.hasRelatedOrder || _opening) return;
+    _opening = true;
+    try {
+      var storeType = StoreType.fromWire(item.storeTypeWire ?? '');
+      if (storeType == null) {
+        try {
+          final order = await ref
+              .read(ordersApiProvider)
+              .detail(item.relatedOrderId!);
+          storeType = StoreType.fromWire(order.storeTypeWire);
+        } on Object catch (error) {
+          if (mounted) _showFailure(context, error);
+          return;
+        }
       }
+      if (!mounted || storeType == null) return;
+      await context.push(
+        Routes.orderDetail(storeType.wire, item.relatedOrderId!),
+      );
+    } finally {
+      _opening = false;
     }
-    if (!mounted || storeType == null) return;
-    unawaited(
-      context.push(Routes.orderDetail(storeType.wire, item.relatedOrderId!)),
-    );
   }
 
   void _showFailure(BuildContext context, Object error) {
@@ -176,10 +239,8 @@ class _NotificationTile extends StatelessWidget {
     final colors = theme.colorScheme;
     final createdAt = notification.createdAt?.toLocal();
     return Material(
-      color: notification.isRead
-          ? colors.surface
-          : colors.primaryContainer.withValues(alpha: 0.42),
-      borderRadius: BorderRadius.circular(AppRadius.md),
+      color: notification.isRead ? colors.surface : HomePalette.sage,
+      shape: HomePalette.cardShape,
       clipBehavior: Clip.antiAlias,
       child: InkWell(
         onTap: onTap,
@@ -236,9 +297,9 @@ class _NotificationTile extends StatelessWidget {
                     if (createdAt != null) ...[
                       const SizedBox(height: AppSpacing.sm),
                       Text(
-                        DateFormat('dd.MM.yyyy  HH:mm').format(createdAt),
-                        style: theme.textTheme.labelSmall?.copyWith(
-                          color: colors.outline,
+                        DateFormat('HH:mm').format(createdAt),
+                        style: theme.textTheme.labelMedium?.copyWith(
+                          color: colors.onSurfaceVariant,
                         ),
                       ),
                     ],
@@ -266,7 +327,10 @@ class _NotificationTile extends StatelessWidget {
     'order_searching_again' => Icons.radar,
     'order_accepted' ||
     'order_courier_accepted' ||
+    'order_preparing' ||
     'order_delivery_scheduled' => Icons.check_circle_outline,
+    // Olib ketish: buyurtma tayyor, mijoz kelishi kerak.
+    'order_ready' => Icons.shopping_bag_outlined,
     'order_on_way' ||
     'order_out_for_delivery' => Icons.delivery_dining_outlined,
     'order_delivered' || 'order_completed' => Icons.task_alt,
@@ -281,6 +345,8 @@ class _NotificationTile extends StatelessWidget {
     'order_cancelled' => colors.error,
     'order_accepted' ||
     'order_courier_accepted' ||
+    'order_preparing' ||
+    'order_ready' ||
     'order_delivery_scheduled' ||
     'order_on_way' ||
     'order_out_for_delivery' ||
@@ -365,12 +431,7 @@ class _LoadMoreTile extends StatelessWidget {
     }
     return const Padding(
       padding: EdgeInsets.all(AppSpacing.lg),
-      child: Center(
-        child: SizedBox.square(
-          dimension: 24,
-          child: CircularProgressIndicator(strokeWidth: 2),
-        ),
-      ),
+      child: OrnamentLoading(compact: true),
     );
   }
 }

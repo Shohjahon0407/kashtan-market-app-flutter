@@ -5,6 +5,7 @@ import 'package:beshkashtan_customer/core/network/api_client.dart';
 import 'package:beshkashtan_customer/core/network/api_failure.dart';
 import 'package:beshkashtan_customer/core/storage/secure_token_store.dart';
 import 'package:beshkashtan_customer/features/cart/data/cart_api.dart';
+import 'package:beshkashtan_customer/features/cart/data/cart_models.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mocktail/mocktail.dart';
 
@@ -30,11 +31,19 @@ void main() {
     api = CartApi(client, tokens, () => false);
   });
 
-  test('parallel store fetchlar faqat bitta guest session yaratadi', () async {
+  test('sessiyasiz mehmon savati tarmoqsiz bo\'sh; parallel qo\'shishlar '
+      'bitta session yaratadi', () async {
     final session = Completer<Object?>();
     when(
       () => client.post(Api.guestCartSession),
     ).thenAnswer((_) => session.future);
+    when(
+      () => client.post(
+        Api.cartItems,
+        headers: any(named: 'headers'),
+        body: any(named: 'body'),
+      ),
+    ).thenAnswer((_) async => {'id': 'item-1'});
     when(
       () => client.get(
         Api.cart,
@@ -43,14 +52,38 @@ void main() {
       ),
     ).thenAnswer((_) async => _emptyCart);
 
-    final requests = [
+    // Ilovani ochgan mehmon: sessiya ham, savat GET'lari ham yo'q.
+    final carts = await Future.wait([
       api.fetch('grocery'),
       api.fetch('household'),
       api.fetch('restaurant'),
       api.fetch('shashlik'),
+    ]);
+    expect(carts.every((cart) => cart.items.isEmpty), isTrue);
+    verifyNever(() => client.post(Api.guestCartSession));
+    verifyNever(
+      () => client.get(
+        Api.cart,
+        query: any(named: 'query'),
+        headers: any(named: 'headers'),
+      ),
+    );
+
+    const configuration = CartConfiguration(productId: 'p1');
+    final adds = [
+      api.addItem(
+        storeType: 'grocery',
+        configuration: configuration,
+        quantity: 1,
+      ),
+      api.addItem(
+        storeType: 'household',
+        configuration: configuration,
+        quantity: 1,
+      ),
     ];
     session.complete({'token': 'guest-token'});
-    await Future.wait(requests);
+    await Future.wait(adds);
     await api.fetch('grocery');
 
     verify(() => client.post(Api.guestCartSession)).called(1);
@@ -63,12 +96,8 @@ void main() {
       ),
     ).captured;
     expect(
-      captured.every(
-        (headers) =>
-            (headers as Map<String, dynamic>)['X-Guest-Cart-Token'] ==
-            'guest-token',
-      ),
-      isTrue,
+      (captured.single as Map<String, dynamic>)['X-Guest-Cart-Token'],
+      'guest-token',
     );
   });
 

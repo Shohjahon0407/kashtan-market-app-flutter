@@ -10,8 +10,9 @@ import '../../../core/routing/back_navigation.dart';
 import '../../../core/store_scope/store_type.dart';
 import '../../../core/ui/formatters/uzs.dart';
 import '../../../core/ui/theme/app_colors.dart';
-import '../../../core/ui/theme/app_dimens.dart';
+import '../../../core/ui/theme/xozmak_theme.dart';
 import '../../../core/ui/widgets/marketplace_background.dart';
+import '../../../core/ui/widgets/ornament_loading.dart';
 import '../../../generated/l10n/app_localizations.dart';
 import '../../auth/domain/uzbek_phone.dart';
 import '../../cart/data/cart_models.dart';
@@ -28,6 +29,8 @@ import 'address_display.dart';
 import 'checkout_flow.dart';
 import 'widgets/checkout_receipt_paper.dart';
 import 'widgets/delivery_minimum_progress.dart';
+import 'widgets/free_delivery.dart';
+import 'widgets/payment_method_selector.dart';
 
 export 'widgets/recipient_sheet.dart';
 
@@ -79,16 +82,29 @@ class _CheckoutScreenState extends ConsumerState<CheckoutScreen>
         scheduleCartRedirect('cart_empty', 'products');
       } else if (!pickup &&
           quote != null &&
-          !cart.meetsDeliveryMinimumIncluding(quote.deliveryPrice)) {
+          !cart.meetsDeliveryMinimumIncluding(quote.minimumFee)) {
         scheduleCartRedirect('minimum_not_met', 'recommendations');
       }
     }
 
     final ready = view.ready;
+    final submitting = checkout.isSubmitting || checkoutSubmittingPreflight;
+    final paymeSelected = draft.paymentMethod == PaymentMethod.payme;
+    final paymentReady =
+        !paymeSelected || ref.watch(paymeAvailableProvider(widget.storeType));
+    final canResolve =
+        ref.read(checkoutIdempotencyStoreProvider).pending(widget.storeType) !=
+        null;
 
     if (widget.storeType == StoreType.shashlik ||
         widget.storeType == StoreType.meat) {
-      if (!pending && !ready && !checkout.isSubmitting && !orderHandoffActive) {
+      // Tarmoq xatosi (sekin internetda narx so'rovi kechikdi) — savatga
+      // qaytarib yubormaymiz: shu yerda "Qayta urinish" ko'rsatiladi.
+      if (!pending &&
+          !ready &&
+          failure == null &&
+          !checkout.isSubmitting &&
+          !orderHandoffActive) {
         scheduleCartRedirect(
           OrderDraftNotice.cartNotReady,
           !pickup && selected == null ? 'address' : 'products',
@@ -108,17 +124,20 @@ class _CheckoutScreenState extends ConsumerState<CheckoutScreen>
       );
     }
 
-    return ScaffoldMessenger(
+    final household = widget.storeType == StoreType.household;
+    final page = ScaffoldMessenger(
       key: checkoutMessengerKey,
       child: Scaffold(
         backgroundColor: MarketplaceSurface.canvas,
         appBar: _checkoutAppBar(l10n, cart: cart),
         body:
             (pending && cart == null
-                    ? const Center(child: CircularProgressIndicator())
+                    ? const OrnamentLoading()
                     : ListView(
                         key: const ValueKey('checkout-content'),
-                        padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
+                        padding: household
+                            ? const EdgeInsets.fromLTRB(6, 10, 6, 24)
+                            : const EdgeInsets.fromLTRB(16, 8, 16, 24),
                         children: [
                           if (pending) ...[
                             const LinearProgressIndicator(
@@ -167,7 +186,16 @@ class _CheckoutScreenState extends ConsumerState<CheckoutScreen>
                                 cart != null &&
                                 CheckoutRules.pickupAllowed(cart),
                             pickupVisible: showPickup,
-                            deliveryFee: quote?.deliveryPrice,
+                            deliveryFee:
+                                (quote ??
+                                        (cart == null
+                                            ? null
+                                            : draft.deliveryPreviewFor(
+                                                cart,
+                                                addressesAsync.value ??
+                                                    const [],
+                                              )))
+                                    ?.deliveryPrice,
                             enabled: !checkout.isSubmitting,
                             onChanged: (value) {
                               ref
@@ -198,21 +226,16 @@ class _CheckoutScreenState extends ConsumerState<CheckoutScreen>
                                     key: const ValueKey('checkout-location'),
                                     icon: Icons.local_shipping_rounded,
                                     caption: l10n.checkoutDeliveryAddressLabel,
-                                    title:
-                                        selected?.formattedAddress
-                                                .trim()
-                                                .isNotEmpty ==
-                                            true
-                                        ? selected!.formattedAddress
-                                        : selected?.displayTitle(l10n) ??
-                                              l10n.checkoutSelectAddress,
-                                    subtitle:
-                                        selected != null &&
-                                            selected.formattedAddress
-                                                .trim()
-                                                .isNotEmpty
-                                        ? selected.displayTitle(l10n)
-                                        : null,
+                                    title: _addressLines(
+                                      l10n,
+                                      selected,
+                                      quote,
+                                    ).title,
+                                    subtitle: _addressLines(
+                                      l10n,
+                                      selected,
+                                      quote,
+                                    ).subtitle,
                                     status: draft.estimating
                                         ? l10n.checkoutQuoteCalculating
                                         : null,
@@ -224,7 +247,13 @@ class _CheckoutScreenState extends ConsumerState<CheckoutScreen>
                                         ? quoteError(draft.estimate, l10n)
                                         : null,
                                   ),
-                            actionLabel: pickup || selected != null
+                            // Hali tanlanmagan bo'lsa "Boshqasini tanlash"
+                            // emas — "Filialni tanlang" / "Manzil tanlash".
+                            actionLabel: pickup
+                                ? (branch == null
+                                      ? l10n.checkoutSelectBranch
+                                      : l10n.checkoutChangeOther)
+                                : selected != null
                                 ? l10n.checkoutChangeOther
                                 : l10n.checkoutChooseAddressAction,
                             onAction: checkout.isSubmitting
@@ -263,17 +292,19 @@ class _CheckoutScreenState extends ConsumerState<CheckoutScreen>
                               children: [
                                 _SectionTitle(text: l10n.checkoutPaymentType),
                                 const SizedBox(height: 12),
-                                _PaymentMethodSelector(
+                                PaymentMethodSelector(
                                   storeType: widget.storeType,
                                   selected: draft.paymentMethod,
                                   fulfillment: draft.fulfillment,
-                                  onChanged: (method) => ref
-                                      .read(
-                                        orderDraftProvider(
-                                          widget.storeType,
-                                        ).notifier,
-                                      )
-                                      .setPaymentMethod(method),
+                                  onChanged: submitting
+                                      ? null
+                                      : (method) => ref
+                                            .read(
+                                              orderDraftProvider(
+                                                widget.storeType,
+                                              ).notifier,
+                                            )
+                                            .setPaymentMethod(method),
                                 ),
                               ],
                             ),
@@ -283,6 +314,7 @@ class _CheckoutScreenState extends ConsumerState<CheckoutScreen>
                             controller: checkoutNoteController,
                             maxLength: CheckoutFlow.noteMaxLength,
                             storeType: widget.storeType,
+                            pickup: pickup,
                           ),
                           if (cart != null) ...[
                             const SizedBox(height: 14),
@@ -295,13 +327,18 @@ class _CheckoutScreenState extends ConsumerState<CheckoutScreen>
                           ],
                         ],
                       ))
-                .withMarketplaceBackground(storeType: widget.storeType),
+                .withMarketplaceBackground(
+                  storeType: widget.storeType,
+                  canvasColor: household
+                      ? XozmakTheme.canvas
+                      : MarketplaceSurface.canvas,
+                ),
         bottomNavigationBar: _CheckoutBottomBar(
           minimum: cart == null || pickup
               ? null
               : DeliveryMinimumProgress(
                   cart: cart,
-                  deliveryFee: quote?.deliveryPrice,
+                  deliveryFee: quote?.minimumFee,
                   isConfirmed:
                       !pending &&
                       !checkout.isSubmitting &&
@@ -311,24 +348,20 @@ class _CheckoutScreenState extends ConsumerState<CheckoutScreen>
                   onAddProducts: () => returnToCart('recommendations'),
                 ),
           total: total,
-          submitting: checkout.isSubmitting,
-          label:
-              draft.paymentMethod == PaymentMethod.payme &&
-                  ref.watch(paymeAvailableProvider(widget.storeType))
+          // Yuborishdan oldingi tekshiruv (savat/manzil/narx) ham davom
+          // etayotgan bo'lsa tugmada spinner — sekin internetda "qotdi"
+          // degan taassurot qolmasin.
+          submitting: submitting,
+          label: paymeSelected
               ? l10n.checkoutPayWithPayme
               : l10n.checkoutSubmit,
-          onSubmit:
-              (ready ||
-                      ref
-                              .read(checkoutIdempotencyStoreProvider)
-                              .pending(widget.storeType) !=
-                          null) &&
-                  !checkout.isSubmitting
+          onSubmit: !submitting && ((ready && paymentReady) || canResolve)
               ? () => submitCheckout(branch?.id)
               : null,
         ),
       ),
     );
+    return household ? XozmakTheme.wrap(context, page) : page;
   }
 
   Widget _shashlikCheckout(
@@ -346,6 +379,8 @@ class _CheckoutScreenState extends ConsumerState<CheckoutScreen>
     final pickup = draft.fulfillment == FulfillmentType.pickup;
     final checkout = ref.watch(checkoutControllerProvider(widget.storeType));
     final locked = checkout.isSubmitting || checkoutSubmittingPreflight;
+    final paymeAvailable = ref.watch(paymeAvailableProvider(widget.storeType));
+    final paymeSelected = draft.paymentMethod == PaymentMethod.payme;
     final canResolve =
         ref.read(checkoutIdempotencyStoreProvider).pending(widget.storeType) !=
         null;
@@ -362,31 +397,58 @@ class _CheckoutScreenState extends ConsumerState<CheckoutScreen>
             if (failure != null)
               Padding(
                 padding: const EdgeInsets.symmetric(vertical: 12),
-                child: Text(
-                  failure.localize(l10n),
-                  style: TextStyle(color: Theme.of(context).colorScheme.error),
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: Text(
+                        failure.localize(l10n),
+                        style: TextStyle(
+                          color: Theme.of(context).colorScheme.error,
+                        ),
+                      ),
+                    ),
+                    TextButton(
+                      key: ValueKey('${widget.storeType.wire}-checkout-retry'),
+                      onPressed: pending || locked
+                          ? null
+                          : () {
+                              ref
+                                  .read(
+                                    orderDraftProvider(
+                                      widget.storeType,
+                                    ).notifier,
+                                  )
+                                  .invalidatePrepared();
+                              unawaited(prepareCheckout());
+                            },
+                      child: Text(l10n.commonRetry),
+                    ),
+                  ],
                 ),
               ),
             _CheckoutPanel(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  Text(
-                    pickup ? l10n.checkoutPickup : l10n.checkoutDelivery,
-                    style: const TextStyle(fontWeight: FontWeight.w800),
+                  _SectionTitle(
+                    text: pickup ? l10n.checkoutPickup : l10n.checkoutDelivery,
                   ),
-                  Text(
-                    pickup
-                        ? branch?.name ?? l10n.checkoutSelectBranch
-                        : selected?.displayTitle(l10n) ??
-                              l10n.checkoutSelectAddress,
-                  ),
-                  if ((pickup ? branch?.address : selected?.formattedAddress)
-                          ?.isNotEmpty ==
-                      true)
-                    Text(
-                      (pickup ? branch?.address : selected?.formattedAddress)!,
+                  const SizedBox(height: 12),
+                  if (pickup)
+                    _LocationRow(
+                      icon: Icons.storefront_rounded,
+                      caption: l10n.checkoutPickupStoreLabel,
+                      title: branch?.name ?? l10n.checkoutSelectBranch,
+                      subtitle: branch?.address,
+                    )
+                  else
+                    _LocationRow(
+                      icon: Icons.local_shipping_rounded,
+                      caption: l10n.checkoutDeliveryAddressLabel,
+                      title: _addressLines(l10n, selected, quote).title,
+                      subtitle: _addressLines(l10n, selected, quote).subtitle,
                     ),
+                  const SizedBox(height: 4),
                   Align(
                     alignment: Alignment.centerLeft,
                     child: TextButton(
@@ -407,8 +469,16 @@ class _CheckoutScreenState extends ConsumerState<CheckoutScreen>
                   children: [
                     ListTile(
                       contentPadding: EdgeInsets.zero,
-                      title: Text(l10n.cartItemsLine(cart.totalQuantity)),
-                      subtitle: Text(Uzs.format(cart.subtotal)),
+                      title: Text(
+                        l10n.checkoutCartCount(cart.items.length),
+                        style: Theme.of(context).textTheme.titleSmall?.copyWith(
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                      subtitle: Text(
+                        Uzs.formatWithFraction(cart.subtotal),
+                        style: Theme.of(context).textTheme.bodyMedium,
+                      ),
                       trailing: const Icon(Icons.chevron_right),
                       onTap: locked ? null : () => _showReceipt(cart),
                     ),
@@ -427,51 +497,57 @@ class _CheckoutScreenState extends ConsumerState<CheckoutScreen>
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  Text(
-                    l10n.checkoutPaymentType,
-                    style: const TextStyle(fontWeight: FontWeight.w800),
-                  ),
-                  const SizedBox(height: 8),
-                  if (ref.watch(paymeAvailableProvider(widget.storeType)))
-                    _PaymentMethodSelector(
+                  _SectionTitle(text: l10n.checkoutPaymentType),
+                  const SizedBox(height: 12),
+                  if (paymeAvailable ||
+                      paymeSelected ||
+                      ref.watch(paymeStatusProvider(widget.storeType)) !=
+                          PaymeAvailability.disabled)
+                    PaymentMethodSelector(
                       storeType: widget.storeType,
                       selected: draft.paymentMethod,
                       fulfillment: draft.fulfillment,
-                      onChanged: (method) => ref
-                          .read(orderDraftProvider(widget.storeType).notifier)
-                          .setPaymentMethod(method),
+                      onChanged: locked
+                          ? null
+                          : (method) => ref
+                                .read(
+                                  orderDraftProvider(widget.storeType).notifier,
+                                )
+                                .setPaymentMethod(method),
                     )
                   else
                     Text(
                       pickup
                           ? l10n.checkoutPayCashStore
                           : l10n.checkoutPayCashCourier,
+                      style: Theme.of(context).textTheme.titleSmall?.copyWith(
+                        fontWeight: FontWeight.w700,
+                      ),
                     ),
                 ],
               ),
             ),
             const SizedBox(height: 12),
-            _CheckoutPanel(
-              child: ExpansionTile(
-                tilePadding: EdgeInsets.zero,
-                title: Text(l10n.checkoutRecipient),
-                subtitle: Text(
-                  '${draft.recipientName ?? profileName()} · ${draft.recipientPhone ?? profilePhone()}',
-                ),
-                children: [
-                  TextButton(
-                    onPressed: locked ? null : editRecipient,
-                    child: Text(l10n.commonEdit),
-                  ),
-                ],
-              ),
+            _RecipientPanel(
+              name: draft.recipientName ?? profileName(),
+              phone: draft.recipientPhone ?? profilePhone(),
+              onTap: locked ? null : editRecipient,
             ),
             const SizedBox(height: 12),
             _CheckoutPanel(
               child: ExpansionTile(
                 tilePadding: EdgeInsets.zero,
                 maintainState: true,
-                title: Text(l10n.checkoutNote),
+                title: Text(
+                  l10n.checkoutNote,
+                  style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                    fontWeight: FontWeight.w800,
+                  ),
+                ),
+                subtitle: Text(
+                  l10n.checkoutOptional,
+                  style: Theme.of(context).textTheme.bodySmall,
+                ),
                 children: [
                   TextField(
                     controller: checkoutNoteController,
@@ -479,7 +555,9 @@ class _CheckoutScreenState extends ConsumerState<CheckoutScreen>
                     maxLength: CheckoutFlow.noteMaxLength,
                     maxLines: 3,
                     decoration: InputDecoration(
-                      hintText: l10n.checkoutNotePlaceholder,
+                      hintText: pickup
+                          ? l10n.checkoutNotePickupPlaceholder
+                          : l10n.checkoutNotePlaceholder,
                     ),
                   ),
                 ],
@@ -501,7 +579,7 @@ class _CheckoutScreenState extends ConsumerState<CheckoutScreen>
               ? null
               : DeliveryMinimumProgress(
                   cart: cart,
-                  deliveryFee: quote?.deliveryPrice,
+                  deliveryFee: quote?.minimumFee,
                   isConfirmed:
                       !pending &&
                       !locked &&
@@ -521,13 +599,39 @@ class _CheckoutScreenState extends ConsumerState<CheckoutScreen>
                 ),
           total: total,
           submitting: locked,
-          label: l10n.checkoutSubmit,
-          onSubmit: !locked && (ready || canResolve)
+          label: paymeSelected
+              ? l10n.checkoutPayWithPayme
+              : l10n.checkoutSubmit,
+          onSubmit:
+              !locked &&
+                  ((ready && (!paymeSelected || paymeAvailable)) || canResolve)
               ? () => submitCheckout(branch?.id)
               : null,
         ),
       ),
     );
+  }
+
+  /// Manzil sarlavhasi ("Uy") va qatori ("Yangibozor · do'kondan 3,9 km").
+  /// Nomsiz manzilda joy nomi sarlavhaga chiqadi.
+  ({String title, String? subtitle}) _addressLines(
+    AppLocalizations l10n,
+    UserAddress? selected,
+    DeliveryEstimate? quote,
+  ) {
+    if (selected == null) {
+      return (title: l10n.checkoutSelectAddress, subtitle: null);
+    }
+    final place = selected.placeLabel(ref, l10n).trim();
+    final distance = distanceFromStoreLabel(l10n, quote?.distanceKm);
+    final named = selected.title.trim();
+    final title = named.isNotEmpty
+        ? named
+        : place.isNotEmpty
+        ? place
+        : selected.displayTitle(l10n);
+    final rest = [if (place.isNotEmpty && place != title) place, ?distance];
+    return (title: title, subtitle: rest.isEmpty ? null : rest.join(' · '));
   }
 
   Future<void> _showReceipt(CartData cart) async {
@@ -603,7 +707,9 @@ class _CheckoutScreenState extends ConsumerState<CheckoutScreen>
             Text(
               l10n.checkoutCartCount(cart.items.length),
               style: theme.textTheme.bodySmall?.copyWith(
-                color: AppColors.primary,
+                color: widget.storeType == StoreType.household
+                    ? XozmakTheme.primary
+                    : AppColors.primary,
                 fontWeight: FontWeight.w600,
               ),
             ),
@@ -637,155 +743,6 @@ class _CheckoutScreenState extends ConsumerState<CheckoutScreen>
 ///
 /// Rang formulasi ilovadagi mavjud uslub: tanlanmaganda yumshoq tint fon,
 /// tanlanganda to'liq brend rangi + oq matn va ✓ belgisi.
-class _PaymentMethodSelector extends ConsumerWidget {
-  const _PaymentMethodSelector({
-    required this.storeType,
-    required this.selected,
-    required this.fulfillment,
-    required this.onChanged,
-  });
-
-  static const _paymeColor = Color(0xFF33CCCC);
-
-  final StoreType storeType;
-
-  final PaymentMethod selected;
-  final FulfillmentType fulfillment;
-  final ValueChanged<PaymentMethod> onChanged;
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final l10n = AppLocalizations.of(context);
-    final paymeAvailable = ref.watch(paymeAvailableProvider(storeType));
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        if (selected == PaymentMethod.payme &&
-            !paymeAvailable &&
-            ref.watch(paymentCapabilitiesProvider).hasValue)
-          Padding(
-            padding: const EdgeInsets.only(bottom: AppSpacing.sm),
-            child: Text(l10n.paymeUnavailable),
-          ),
-        if (paymeAvailable) ...[
-          _PaymentMethodCard(
-            key: const ValueKey('checkout-payment-payme'),
-            label: l10n.checkoutPayPayme,
-            caption: l10n.checkoutPayOnlineCaption,
-            icon: Icons.credit_card_rounded,
-            accent: _paymeColor,
-            selected: selected == PaymentMethod.payme,
-            onTap: () => onChanged(PaymentMethod.payme),
-          ),
-          const SizedBox(height: AppSpacing.sm),
-        ],
-        _PaymentMethodCard(
-          key: const ValueKey('checkout-payment-cash'),
-          label: fulfillment == FulfillmentType.delivery
-              ? l10n.checkoutPayCashCourier
-              : l10n.checkoutPayCashStore,
-          caption: fulfillment == FulfillmentType.delivery
-              ? l10n.checkoutPayOnReceipt
-              : l10n.checkoutPayOnPickup,
-          icon: Icons.account_balance_wallet_rounded,
-          accent: AppColors.success,
-          selected: selected == PaymentMethod.cash,
-          onTap: () => onChanged(PaymentMethod.cash),
-        ),
-      ],
-    );
-  }
-}
-
-class _PaymentMethodCard extends StatelessWidget {
-  const _PaymentMethodCard({
-    required this.label,
-    required this.caption,
-    required this.icon,
-    required this.accent,
-    required this.selected,
-    required this.onTap,
-    super.key,
-  });
-
-  final String label;
-  final String caption;
-  final IconData icon;
-  final Color accent;
-  final bool selected;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    return Semantics(
-      button: true,
-      selected: selected,
-      child: Material(
-        color: theme.colorScheme.surface,
-        clipBehavior: Clip.antiAlias,
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(12),
-          side: BorderSide(
-            color: selected
-                ? AppColors.primary
-                : theme.colorScheme.outlineVariant,
-            width: selected ? 2 : 1,
-          ),
-        ),
-        child: InkWell(
-          onTap: onTap,
-          child: Padding(
-            padding: const EdgeInsets.all(14),
-            child: Row(
-              children: [
-                Container(
-                  padding: const EdgeInsets.all(9),
-                  decoration: BoxDecoration(
-                    color: accent,
-                    borderRadius: BorderRadius.circular(12),
-                  ),
-                  child: Icon(icon, color: Colors.white, size: 22),
-                ),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        label,
-                        style: theme.textTheme.titleSmall?.copyWith(
-                          fontWeight: FontWeight.w800,
-                        ),
-                      ),
-                      const SizedBox(height: 2),
-                      Text(
-                        caption,
-                        style: theme.textTheme.bodySmall?.copyWith(
-                          color: theme.colorScheme.onSurfaceVariant,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-                const SizedBox(width: 8),
-                Icon(
-                  selected
-                      ? Icons.radio_button_checked
-                      : Icons.radio_button_unchecked,
-                  color: selected
-                      ? AppColors.primary
-                      : theme.colorScheme.outline,
-                ),
-              ],
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-}
-
 class _SectionTitle extends StatelessWidget {
   const _SectionTitle({required this.text});
 
@@ -817,12 +774,13 @@ class _SummaryCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
     final theme = Theme.of(context);
-    final deliveryValue = fulfillment == FulfillmentType.pickup
+    final pickup = fulfillment == FulfillmentType.pickup;
+    final deliveryValue = pickup
         ? l10n.checkoutDeliveryFree
         : estimate?.available == true && estimate?.deliveryPrice != null
         ? ((double.tryParse(estimate!.deliveryPrice!) ?? 0) <= 0
               ? l10n.checkoutDeliveryFree
-              : Uzs.format(estimate!.deliveryPrice))
+              : Uzs.formatWithFraction(estimate!.deliveryPrice))
         : '—';
     return _CheckoutPanel(
       key: const ValueKey('checkout-summary'),
@@ -832,28 +790,40 @@ class _SummaryCard extends StatelessWidget {
           _SectionTitle(text: l10n.checkoutOrderSummary),
           const SizedBox(height: 12),
           _SummaryRow(
-            label: l10n.cartItemsLine(cart.totalQuantity),
-            value: Uzs.format(cart.originalSubtotal),
+            label: l10n.cartSubtotal,
+            value: Uzs.formatWithFraction(cart.originalSubtotal),
           ),
           if (cart.hasDiscount) ...[
             const SizedBox(height: 8),
             _SummaryRow(
               label: l10n.cartDiscount,
-              value: '−${Uzs.format(cart.discountTotal)}',
-              color: AppColors.danger,
+              value: '−${Uzs.formatWithFraction(cart.discountTotal)}',
+              color: XozmakTheme.active(context)
+                  ? XozmakTheme.deal
+                  : AppColors.danger,
             ),
           ],
-          const SizedBox(height: 8),
-          _SummaryRow(label: l10n.cartDeliveryFee, value: deliveryValue),
+          // Olib ketishda «Yetkazib berish: Bepul» qatori chalg'itardi —
+          // yetkazish umuman yo'q (buyurtma sahifasida ham shunday).
+          if (!pickup) ...[
+            const SizedBox(height: 8),
+            _SummaryRow(
+              label: l10n.cartDeliveryFee,
+              value: estimate?.discounted == true
+                  ? Uzs.formatWithFraction(estimate!.originalFee)
+                  : deliveryValue,
+            ),
+            if (estimate?.discounted == true) DeliverySavings(estimate!),
+          ],
           const Divider(height: 26),
           _SummaryRow(
             label: l10n.checkoutTotal,
-            value: total == null ? '—' : Uzs.format(total),
+            value: total == null ? '—' : Uzs.formatWithFraction(total),
             prominent: true,
           ),
           const SizedBox(height: 12),
           Text(
-            l10n.checkoutReviewHint,
+            pickup ? l10n.checkoutReviewHintPickup : l10n.checkoutReviewHint,
             style: theme.textTheme.bodySmall?.copyWith(
               color: theme.colorScheme.onSurfaceVariant,
             ),
@@ -891,13 +861,16 @@ class _SummaryRow extends StatelessWidget {
       ),
       const SizedBox(width: 12),
       Flexible(
-        child: Text(
-          value,
-          textAlign: TextAlign.end,
-          style: TextStyle(
-            fontSize: prominent ? 18 : 14,
-            color: color ?? (prominent ? AppColors.primary : null),
-            fontWeight: FontWeight.w800,
+        child: Align(
+          alignment: AlignmentDirectional.centerEnd,
+          child: Text(
+            value,
+            textAlign: TextAlign.end,
+            style: TextStyle(
+              fontSize: prominent ? 18 : 14,
+              color: color ?? (prominent ? XozmakTheme.accent(context) : null),
+              fontWeight: FontWeight.w800,
+            ),
           ),
         ),
       ),
@@ -982,8 +955,7 @@ class CheckoutReceipt extends StatelessWidget {
                       Text(
                         item.product.name,
                         style: theme.textTheme.bodyMedium?.copyWith(
-                          fontSize: 13,
-                          height: 1.4,
+                          height: 1.35,
                           fontWeight: FontWeight.w700,
                         ),
                       ),
@@ -1007,7 +979,7 @@ class CheckoutReceipt extends StatelessWidget {
                       const SizedBox(height: 8),
                       _ReceiptQuantityPrice(
                         quantity: _quantity(l10n, item),
-                        price: Uzs.format(item.subtotal),
+                        price: Uzs.formatWithFraction(item.subtotal),
                       ),
                     ],
                   ),
@@ -1018,7 +990,7 @@ class CheckoutReceipt extends StatelessWidget {
           const ReceiptDashedDivider(),
           _ReceiptQuantityPrice(
             quantity: l10n.cartSubtotal,
-            price: Uzs.format(cart.subtotal),
+            price: Uzs.formatWithFraction(cart.subtotal),
             emphasized: true,
           ),
         ],
@@ -1096,12 +1068,16 @@ class _CheckoutPanel extends StatelessWidget {
     padding: const EdgeInsets.all(14),
     decoration: BoxDecoration(
       color: Theme.of(context).colorScheme.surface,
-      borderRadius: BorderRadius.circular(12),
-      border: Border.all(
-        color: Theme.of(
-          context,
-        ).colorScheme.outlineVariant.withValues(alpha: .6),
+      borderRadius: BorderRadius.circular(
+        XozmakTheme.active(context) ? 22 : 12,
       ),
+      border: XozmakTheme.active(context)
+          ? null
+          : Border.all(
+              color: Theme.of(
+                context,
+              ).colorScheme.outlineVariant.withValues(alpha: .6),
+            ),
       boxShadow: const [
         BoxShadow(
           color: Color(0x040B1B32),
@@ -1124,14 +1100,18 @@ class _PanelHeading extends StatelessWidget {
     children: [
       Expanded(flex: 3, child: _SectionTitle(text: title)),
       const SizedBox(width: 10),
+      // Align — matn o'ng chetga yopishsin (Flexible bo'sh joyni o'rtada
+      // qoldirmasin).
       Flexible(
         flex: 2,
-        child: Text(
-          caption,
-          textAlign: TextAlign.end,
-          style: Theme.of(context).textTheme.bodySmall?.copyWith(
-            fontSize: 11,
-            color: Theme.of(context).colorScheme.onSurfaceVariant,
+        child: Align(
+          alignment: AlignmentDirectional.topEnd,
+          child: Text(
+            caption,
+            textAlign: TextAlign.end,
+            style: Theme.of(context).textTheme.bodySmall?.copyWith(
+              color: Theme.of(context).colorScheme.onSurfaceVariant,
+            ),
           ),
         ),
       ),
@@ -1144,20 +1124,26 @@ class _CheckoutNoteCard extends StatelessWidget {
     required this.controller,
     required this.maxLength,
     required this.storeType,
+    this.pickup = false,
   });
   final TextEditingController controller;
   final int maxLength;
   final StoreType storeType;
+
+  /// Olib ketishda eshik/kuryer haqidagi tayyor izohlar ma'nosiz edi
+  /// («Eshik qo'ng'irog'ini chalmang» do'kondan olishda).
+  final bool pickup;
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
-    final suggestions = [
-      l10n.checkoutNoteNoBell,
-      if (storeType == StoreType.restaurant || storeType == StoreType.shashlik)
-        l10n.checkoutNoteNoOnion
-      else
-        l10n.checkoutNoteCall,
-    ];
+    final food =
+        storeType == StoreType.restaurant || storeType == StoreType.shashlik;
+    final suggestions = pickup
+        ? [l10n.checkoutNoteCallWhenReady, if (food) l10n.checkoutNoteNoOnion]
+        : [
+            l10n.checkoutNoteNoBell,
+            if (food) l10n.checkoutNoteNoOnion else l10n.checkoutNoteCall,
+          ];
     return _CheckoutPanel(
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -1175,7 +1161,9 @@ class _CheckoutNoteCard extends StatelessWidget {
             maxLength: maxLength,
             maxLengthEnforcement: MaxLengthEnforcement.enforced,
             decoration: InputDecoration(
-              hintText: l10n.checkoutNotePlaceholder,
+              hintText: pickup
+                  ? l10n.checkoutNotePickupPlaceholder
+                  : l10n.checkoutNotePlaceholder,
               filled: true,
               fillColor: Theme.of(context).scaffoldBackgroundColor,
               contentPadding: const EdgeInsets.all(12),
@@ -1202,7 +1190,7 @@ class _CheckoutNoteCard extends StatelessWidget {
                       return FilterChip(
                         label: Text(
                           suggestion,
-                          style: const TextStyle(fontSize: 11),
+                          style: Theme.of(context).textTheme.bodySmall,
                         ),
                         selected: selected,
                         onSelected: next.characters.length > maxLength
@@ -1220,10 +1208,10 @@ class _CheckoutNoteCard extends StatelessWidget {
                           context,
                         ).scaffoldBackgroundColor,
                         selectedColor: Colors.white,
-                        checkmarkColor: AppColors.primary,
+                        checkmarkColor: XozmakTheme.accent(context),
                         side: BorderSide(
                           color: selected
-                              ? AppColors.primary
+                              ? XozmakTheme.accent(context)
                               : Theme.of(context).colorScheme.outlineVariant,
                         ),
                       );
@@ -1302,7 +1290,7 @@ class _ReceiveMethodPanel extends StatelessWidget {
         ? l10n.checkoutChooseAddressHint
         : (double.tryParse(fee) ?? 0) <= 0
         ? l10n.checkoutPickupFree
-        : Uzs.format(fee);
+        : Uzs.formatWithFraction(fee);
     return _CheckoutPanel(
       key: const ValueKey('checkout-address-panel'),
       child: Column(
@@ -1342,7 +1330,7 @@ class _ReceiveMethodPanel extends StatelessWidget {
             style:
                 SegmentedButton.styleFrom(
                   backgroundColor: theme.colorScheme.surface,
-                  selectedBackgroundColor: AppColors.primary,
+                  selectedBackgroundColor: XozmakTheme.accent(context),
                   selectedForegroundColor: Colors.white,
                   foregroundColor: theme.colorScheme.onSurface,
                   side: BorderSide(color: theme.colorScheme.outlineVariant),
@@ -1357,7 +1345,7 @@ class _ReceiveMethodPanel extends StatelessWidget {
                   // Loading must not erase which method was selected.
                   backgroundColor: WidgetStateProperty.resolveWith(
                     (states) => states.contains(WidgetState.selected)
-                        ? AppColors.primary
+                        ? XozmakTheme.accent(context)
                         : theme.colorScheme.surface,
                   ),
                   foregroundColor: WidgetStateProperty.resolveWith(
@@ -1378,9 +1366,13 @@ class _ReceiveMethodPanel extends StatelessWidget {
             key: const ValueKey('checkout-change-location'),
             onPressed: onAction,
             style: OutlinedButton.styleFrom(
-              foregroundColor: AppColors.primary,
-              backgroundColor: theme.colorScheme.surface,
-              side: const BorderSide(color: AppColors.primary),
+              foregroundColor: XozmakTheme.accent(context),
+              backgroundColor: XozmakTheme.active(context)
+                  ? XozmakTheme.soft
+                  : theme.colorScheme.surface,
+              side: XozmakTheme.active(context)
+                  ? BorderSide.none
+                  : const BorderSide(color: AppColors.primary),
               minimumSize: const Size.fromHeight(48),
               shape: RoundedRectangleBorder(
                 borderRadius: BorderRadius.circular(8),
@@ -1476,11 +1468,19 @@ class _RoundIcon extends StatelessWidget {
   Widget build(BuildContext context) => Container(
     width: 44,
     height: 44,
-    decoration: const BoxDecoration(
-      color: AppColors.primary,
-      borderRadius: BorderRadius.all(Radius.circular(10)),
+    decoration: BoxDecoration(
+      color: XozmakTheme.active(context)
+          ? XozmakTheme.soft
+          : XozmakTheme.accent(context),
+      borderRadius: BorderRadius.circular(
+        XozmakTheme.active(context) ? 22 : 10,
+      ),
     ),
-    child: Icon(icon, color: Colors.white, size: 22),
+    child: Icon(
+      icon,
+      color: XozmakTheme.active(context) ? XozmakTheme.ink : Colors.white,
+      size: 22,
+    ),
   );
 }
 
@@ -1628,6 +1628,15 @@ class _DeliveryTimePanel extends StatelessWidget {
                   ),
               ],
             ),
+            const SizedBox(height: 10),
+            // Panel bosilsa nima bo'lishi ko'rinib tursin.
+            Text(
+              l10n.checkoutReceiptOpen,
+              style: theme.textTheme.labelLarge?.copyWith(
+                color: XozmakTheme.accent(context),
+                fontWeight: FontWeight.w700,
+              ),
+            ),
           ],
         ),
       ),
@@ -1681,17 +1690,17 @@ class _CheckoutBottomBar extends StatelessWidget {
                     ),
                   ),
                   const SizedBox(width: 12),
-                  Flexible(
+                  Expanded(
                     flex: 2,
                     child: FittedBox(
                       fit: BoxFit.scaleDown,
-                      alignment: Alignment.centerRight,
+                      alignment: AlignmentDirectional.centerEnd,
                       child: Text(
-                        total == null ? '—' : Uzs.format(total),
+                        total == null ? '—' : Uzs.formatWithFraction(total),
                         key: const ValueKey('checkout-submit-total'),
                         style: theme.textTheme.titleLarge?.copyWith(
                           fontWeight: FontWeight.w900,
-                          color: AppColors.primary,
+                          color: XozmakTheme.accent(context),
                         ),
                       ),
                     ),
@@ -1703,8 +1712,13 @@ class _CheckoutBottomBar extends StatelessWidget {
                 key: const ValueKey('checkout-submit'),
                 style: FilledButton.styleFrom(
                   minimumSize: const Size(double.infinity, 56),
+                  backgroundColor: XozmakTheme.active(context)
+                      ? XozmakTheme.primary
+                      : null,
                   shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(10),
+                    borderRadius: BorderRadius.circular(
+                      XozmakTheme.active(context) ? 15 : 10,
+                    ),
                   ),
                 ),
                 onPressed: onSubmit,

@@ -2,8 +2,8 @@ import 'package:flutter/material.dart';
 
 import '../../../../core/store_scope/store_type.dart';
 import '../../../../core/ui/formatters/uzs.dart';
-import '../../../../core/ui/theme/app_colors.dart';
 import '../../../../core/ui/theme/app_dimens.dart';
+import '../../../../core/ui/theme/xozmak_theme.dart';
 import '../../../../generated/l10n/app_localizations.dart';
 import '../../../checkout/presentation/widgets/store_minimum_panel.dart';
 
@@ -12,6 +12,7 @@ import '../../../checkout/presentation/widgets/store_minimum_panel.dart';
 class ShashlikCartBar extends StatefulWidget {
   const ShashlikCartBar({
     required this.quantity,
+    this.quantityLabel,
     required this.subtotal,
     required this.onTap,
     this.storeType,
@@ -19,6 +20,7 @@ class ShashlikCartBar extends StatefulWidget {
   });
 
   final int quantity;
+  final String? quantityLabel;
   final String subtotal;
   final VoidCallback onTap;
   final StoreType? storeType;
@@ -27,15 +29,41 @@ class ShashlikCartBar extends StatefulWidget {
   State<ShashlikCartBar> createState() => _ShashlikCartBarState();
 }
 
-class _ShashlikCartBarState extends State<ShashlikCartBar> {
+class _ShashlikCartBarState extends State<ShashlikCartBar>
+    with WidgetsBindingObserver {
   bool _entered = false;
+  bool _keyboardOpen = false;
 
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) setState(() => _entered = true);
     });
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _keyboardOpen = _readKeyboard();
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
+  // Do'kon qobig'i Scaffold'i klaviatura joyini o'zi olib qo'yadi, shuning
+  // uchun ichkaridagi MediaQuery.viewInsets doim 0 — xom View o'qiladi.
+  bool _readKeyboard() => (View.maybeOf(context)?.viewInsets.bottom ?? 0) > 0;
+
+  @override
+  void didChangeMetrics() {
+    if (!mounted) return;
+    final open = _readKeyboard();
+    if (open != _keyboardOpen) setState(() => _keyboardOpen = open);
   }
 
   @override
@@ -63,12 +91,15 @@ class _ShashlikCartBarState extends State<ShashlikCartBar> {
         alignment: Alignment.bottomCenter,
         child: FadeTransition(opacity: animation, child: child),
       ),
-      child: widget.quantity <= 0 || (!_entered && !reduce)
+      // Klaviatura ochiq (qidiruv/izoh) bo'lsa panel yashiriladi — aks holda
+      // klaviatura ustida natijalarning yarmini egallab turardi.
+      child: widget.quantity <= 0 || (!_entered && !reduce) || _keyboardOpen
           ? const SizedBox.shrink(key: ValueKey('shashlik-cart-empty'))
           : widget.storeType == null
           ? _CartAction(
               key: const ValueKey('shashlik-cart-content'),
               quantity: widget.quantity,
+              quantityLabel: widget.quantityLabel,
               subtotal: widget.subtotal,
               onTap: widget.onTap,
             )
@@ -77,9 +108,13 @@ class _ShashlikCartBarState extends State<ShashlikCartBar> {
               storeType: widget.storeType!,
               child: _CartAction(
                 quantity: widget.quantity,
+                quantityLabel: widget.quantityLabel,
                 subtotal: widget.subtotal,
                 onTap: widget.onTap,
-                compact: widget.storeType == StoreType.restaurant,
+                compact:
+                    widget.storeType == StoreType.restaurant ||
+                    widget.storeType == StoreType.shashlik ||
+                    widget.storeType == StoreType.meat,
               ),
             ),
     );
@@ -89,12 +124,14 @@ class _ShashlikCartBarState extends State<ShashlikCartBar> {
 class _CartAction extends StatelessWidget {
   const _CartAction({
     required this.quantity,
+    this.quantityLabel,
     required this.subtotal,
     required this.onTap,
     this.compact = false,
     super.key,
   });
   final int quantity;
+  final String? quantityLabel;
   final String subtotal;
   final VoidCallback onTap;
   final bool compact;
@@ -110,13 +147,23 @@ class _CartAction extends StatelessWidget {
       context,
     ).textTheme.bodySmall!.copyWith(color: Colors.white);
     final price = Uzs.format(subtotal);
-    double width(String text) => (TextPainter(
-      text: TextSpan(text: text, style: labelStyle),
-      textDirection: Directionality.of(context),
-      textScaler: MediaQuery.textScalerOf(context),
-    )..layout()).width;
+    double width(String text) {
+      final painter = TextPainter(
+        text: TextSpan(text: text, style: labelStyle),
+        textDirection: Directionality.of(context),
+        textScaler: MediaQuery.textScalerOf(context),
+      )..layout();
+      final result = painter.width;
+      // Native paragraf xotirasi darhol bo'shatilsin (har qurilishda 2 ta).
+      painter.dispose();
+      return result;
+    }
+
     final label = Text(l10n.productGoToCart, style: labelStyle);
-    final count = Text(l10n.cartItemsCount(quantity), style: countStyle);
+    final count = Text(
+      quantityLabel ?? l10n.cartItemsCount(quantity),
+      style: countStyle,
+    );
     final amount = Text(price, style: labelStyle, textAlign: TextAlign.end);
     return SafeArea(
       top: false,
@@ -132,7 +179,7 @@ class _CartAction extends StatelessWidget {
           child: Padding(
             padding: const EdgeInsets.fromLTRB(16, 4, 16, 8),
             child: Material(
-              color: AppColors.primary,
+              color: XozmakTheme.accent(context),
               borderRadius: BorderRadius.circular(10),
               clipBehavior: Clip.antiAlias,
               child: InkWell(

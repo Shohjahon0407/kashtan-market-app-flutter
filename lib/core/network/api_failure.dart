@@ -27,6 +27,24 @@ enum AuthErrorCode {
   /// SMS provayderi (Eskiz) xato qaytardi.
   smsFailed('sms_failed'),
 
+  /// @beshkashtan_bot'da kirish kodi o'chiq yoki bot sozlanmagan — SMS bilan kirish kerak.
+  telegramUnavailable('telegram_unavailable'),
+
+  /// «Telegram orqali kirish»: urinish eskirgan yoki allaqachon ishlatilgan.
+  telegramLoginExpired('telegram_login_expired'),
+
+  /// «Telegram orqali kirish»: Telegram kodni yoki `id_token` ni rad etdi.
+  telegramLoginFailed('telegram_login_failed'),
+
+  /// Mijoz Telegram’da raqamini ulashishga ruxsat bermadi.
+  telegramPhoneRequired('telegram_phone_required'),
+
+  /// Telegram’dagi raqam `+998` emas.
+  telegramPhoneNotUz('telegram_phone_not_uz'),
+
+  /// Hisob bloklangan (403) — token berilmaydi.
+  accountBlocked('account_blocked'),
+
   /// Bu raqam kuryer sifatida ro'yxatdan o'tmagan (kuryer ilovasi uchun).
   notCourier('not_courier'),
 

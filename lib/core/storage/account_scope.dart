@@ -12,10 +12,12 @@ final accountScopeProvider = Provider<String>((ref) {
       (auth) => auth.isAuthenticated ? auth.user?.id : null,
     ),
   );
-  return id == null
-      ? 'guest'
-      : 'user_${base64Url.encode(utf8.encode(id)).replaceAll('=', '')}';
+  return accountStorageKey(id);
 });
+
+String accountStorageKey(String? id) => id == null
+    ? 'guest'
+    : 'user_${base64Url.encode(utf8.encode(id)).replaceAll('=', '')}';
 
 /// Old unscoped private entries are intentionally not read or migrated: their
 /// owner cannot be established safely. They expire via existing cache cleanup.

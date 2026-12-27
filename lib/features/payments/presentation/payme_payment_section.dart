@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/localization/failure_l10n.dart';
+import '../../../core/store_scope/store_type.dart';
 import '../../../core/ui/offline/offline_banner.dart';
 import '../../../core/ui/theme/app_dimens.dart';
 import '../../../generated/l10n/app_localizations.dart';
@@ -35,8 +36,14 @@ class PaymePaymentSection extends ConsumerStatefulWidget {
       _PaymePaymentSectionState();
 }
 
+/// Sessiya davomida Payme o'zi ochilgan buyurtmalar. Bo'lim qayta
+/// yaratilganda (ro'yxat tuzilishi o'zgarib, holat yangilanganda) to'lov
+/// sahifasi foydalanuvchi bekor qilganidan keyin yana o'zi ochilmasin.
+final _paymeAutoStarted = <String>{};
+
 class _PaymePaymentSectionState extends ConsumerState<PaymePaymentSection> {
   AppLifecycleListener? _lifecycle;
+  StoreType? get _store => StoreType.fromWire(widget.order.storeTypeWire);
 
   /// Payme'dan har bir qaytishda FAQAT bitta avto-tekshiruv. Tekshiruv
   /// "hali kutilmoqda" desa (faza yana awaitingReturn'ga qaytadi) bayroq
@@ -51,11 +58,16 @@ class _PaymePaymentSectionState extends ConsumerState<PaymePaymentSection> {
   void initState() {
     super.initState();
     _lifecycle = AppLifecycleListener(onResume: _onResume);
+    final status = PaymentStatus.fromWire(widget.order.paymentStatus);
     if (ref.read(paymeEnabledProvider) &&
-        widget.order.storeTypeWire == 'household' &&
+        _store != null &&
+        widget.order.paymentMethod == 'payme' &&
         widget.autoStart &&
-        PaymentStatus.fromWire(widget.order.paymentStatus) !=
-            PaymentStatus.paid) {
+        // Faqat hali to'lanmagan buyurtma: bekor qilingan/xato to'lov va
+        // bekor qilingan buyurtmada avtomatik ochilmaydi.
+        (status == PaymentStatus.pending || status == PaymentStatus.unknown) &&
+        widget.order.status != 'cancelled' &&
+        _paymeAutoStarted.add(widget.order.id)) {
       _silenceUnavailable = true;
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (mounted) _startPayment();
@@ -70,8 +82,9 @@ class _PaymePaymentSectionState extends ConsumerState<PaymePaymentSection> {
   }
 
   void _onResume() {
-    if (!ref.read(paymeEnabledProvider)) return;
-    ref.invalidate(paymentCapabilitiesProvider);
+    if (ref.read(paymeEnabledProvider)) {
+      ref.invalidate(paymentCapabilitiesProvider);
+    }
     final controller = paymePaymentControllerProvider(widget.order.id);
     if (ref.read(controller).phase != PaymePhase.awaitingReturn) return;
     if (_resumeCheckDone) return;
@@ -80,15 +93,15 @@ class _PaymePaymentSectionState extends ConsumerState<PaymePaymentSection> {
   }
 
   Future<void> _startPayment() async {
-    if (!ref.read(paymeEnabledProvider) ||
-        widget.order.storeTypeWire != 'household') {
+    final store = _store;
+    if (!ref.read(paymeEnabledProvider) || store == null) {
       return;
     }
     if (!OfflineGate.check(ref)) return;
     _resumeCheckDone = false;
     await ref
         .read(paymePaymentControllerProvider(widget.order.id).notifier)
-        .startPayment();
+        .startPayment(store);
   }
 
   @override
@@ -154,10 +167,12 @@ class _PaymePaymentSectionState extends ConsumerState<PaymePaymentSection> {
     if (widget.order.status == 'cancelled') {
       return Text(l10n.paymePaymentCancelled);
     }
-    if (!ref.watch(paymeEnabledProvider) ||
-        widget.order.storeTypeWire != 'household') {
-      return Text(l10n.paymeUnavailable);
-    }
+    final store = _store;
+    final available = store != null && ref.watch(paymeAvailableProvider(store));
+    final creating = state.phase == PaymePhase.creating;
+    final checkingOrReturning =
+        state.phase == PaymePhase.checking ||
+        state.phase == PaymePhase.awaitingReturn;
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -174,31 +189,35 @@ class _PaymePaymentSectionState extends ConsumerState<PaymePaymentSection> {
           Text(l10n.paymePaymentCancelled, style: theme.textTheme.bodyMedium),
           const SizedBox(height: AppSpacing.sm),
         ],
-        FilledButton.icon(
-          key: ValueKey('payme-pay-${widget.order.id}'),
-          onPressed: state.busy
-              ? null
-              : () {
-                  _silenceUnavailable = false;
-                  _startPayment();
-                },
-          style: FilledButton.styleFrom(
-            backgroundColor: _paymeBrandColor,
-            foregroundColor: Colors.white,
-          ),
-          icon: state.phase == PaymePhase.creating
-              ? const SizedBox.square(
-                  dimension: 18,
-                  child: CircularProgressIndicator(
-                    strokeWidth: 2,
-                    color: Colors.white,
-                  ),
-                )
-              : const Icon(Icons.account_balance_wallet_outlined),
-          label: Text(l10n.paymePayButton),
-        ),
-        if (state.phase == PaymePhase.awaitingReturn ||
-            state.phase == PaymePhase.checking) ...[
+        if (available || creating)
+          FilledButton.icon(
+            key: ValueKey('payme-pay-${widget.order.id}'),
+            onPressed: state.busy
+                ? null
+                : () {
+                    _silenceUnavailable = false;
+                    _startPayment();
+                  },
+            // Oq matn #33CCCC ustida 1,97:1 — o'qib bo'lmasdi. To'q matn
+            // (#0F172A) 9:1, brend rangi saqlanadi.
+            style: FilledButton.styleFrom(
+              backgroundColor: _paymeBrandColor,
+              foregroundColor: const Color(0xFF0F172A),
+            ),
+            icon: state.phase == PaymePhase.creating
+                ? const SizedBox.square(
+                    dimension: 18,
+                    child: CircularProgressIndicator(
+                      strokeWidth: 2,
+                      color: Color(0xFF0F172A),
+                    ),
+                  )
+                : const Icon(Icons.account_balance_wallet_outlined),
+            label: Text(l10n.paymePayButton),
+          )
+        else if (!checkingOrReturning)
+          Text(l10n.paymeUnavailable),
+        if (checkingOrReturning) ...[
           const SizedBox(height: AppSpacing.sm),
           Text(
             l10n.paymePaymentPending,

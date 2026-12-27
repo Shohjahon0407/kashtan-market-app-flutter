@@ -4,6 +4,7 @@ import 'package:beshkashtan_customer/core/localization/locale_controller.dart';
 import 'package:beshkashtan_customer/core/network/api_failure.dart';
 import 'package:beshkashtan_customer/core/storage/account_scope.dart';
 import 'package:beshkashtan_customer/core/storage/prefs_store.dart';
+import 'package:beshkashtan_customer/core/store_scope/store_type.dart';
 import 'package:beshkashtan_customer/features/orders/data/order_models.dart';
 import 'package:beshkashtan_customer/features/orders/data/orders_api.dart';
 import 'package:beshkashtan_customer/features/orders/domain/orders_controller.dart';
@@ -32,27 +33,35 @@ class _Owner extends Notifier<String> {
 
 final _ownerProvider = NotifierProvider<_Owner, String>(_Owner.new);
 
-OrderData _order(String paymentStatus, {String store = 'household'}) =>
-    OrderData.fromJson({
-      'id': 'order-1',
-      'order_number': 'BK-1',
-      'store_type': store,
-      'fulfillment_type': 'pickup',
-      'status': 'pending',
-      'status_label': 'Ko‘rib chiqilmoqda',
-      'payment_method': 'payme',
-      'payment_status': paymentStatus,
-      'subtotal': '30000.00',
-      'delivery_fee': '0.00',
-      'total': '30000.00',
-      'items': <Map<String, dynamic>>[],
-      'created_at': '2026-08-22T10:00:00Z',
-    });
+OrderData _order(
+  String paymentStatus, {
+  String store = 'household',
+  String id = 'order-1',
+}) => OrderData.fromJson({
+  'id': id,
+  'order_number': 'BK-1',
+  'store_type': store,
+  'fulfillment_type': 'pickup',
+  'status': 'pending',
+  'status_label': 'Ko‘rib chiqilmoqda',
+  'payment_method': 'payme',
+  'payment_status': paymentStatus,
+  'subtotal': '30000.00',
+  'delivery_fee': '0.00',
+  'total': '30000.00',
+  'items': <Map<String, dynamic>>[],
+  'created_at': '2026-08-22T10:00:00Z',
+});
 
 const _createResult = PaymePaymentCreateResult(
   paymentId: 'pay-1',
   paymentUrl: 'https://checkout.paycom.uz/abc',
   status: PaymentStatus.pending,
+);
+
+const _bothLive = PaymentCapabilities(
+  stores: {'household': true, 'restaurant': true},
+  productionReadyByStore: {'household': true, 'restaurant': true},
 );
 
 Future<ProviderContainer> _container({
@@ -62,6 +71,9 @@ Future<ProviderContainer> _container({
   required OrdersApi ordersApi,
   required PaymentUrlLauncher launcher,
 }) async {
+  if (allowSandbox) {
+    when(() => paymentsApi.availability()).thenAnswer((_) async => _bothLive);
+  }
   SharedPreferences.setMockInitialValues({});
   final prefs = await PrefsStore.load();
   final container = ProviderContainer(
@@ -112,7 +124,9 @@ void main() {
         final provider = paymePaymentControllerProvider('order-1');
         final subscription = container.listen(provider, (_, _) {});
         addTearDown(subscription.close);
-        await container.read(provider.notifier).startPayment();
+        await container
+            .read(provider.notifier)
+            .startPayment(StoreType.household);
         expect(launches, ready && host == 'checkout.paycom.uz' ? 1 : 0);
         if (!ready) verifyNever(() => api.createPaymePayment(any()));
         expect(
@@ -125,10 +139,16 @@ void main() {
 
   _autoStartTests();
   for (final store in ['restaurant', 'shashlik', 'grocery', 'meat']) {
-    testWidgets('non-Xozmak order has no Payme start action: $store', (
+    testWidgets('order without a live store has no Payme action: $store', (
       tester,
     ) async {
       final api = _MockPaymentsApi();
+      when(() => api.availability()).thenAnswer(
+        (_) async => const PaymentCapabilities(
+          stores: {'household': true, 'restaurant': true},
+          productionReadyByStore: {'household': true, 'restaurant': false},
+        ),
+      );
       await tester.pumpWidget(
         ProviderScope(
           overrides: [
@@ -142,7 +162,7 @@ void main() {
             localizationsDelegates: AppLocalizations.localizationsDelegates,
             home: Scaffold(
               body: PaymePaymentSection(
-                order: _order('pending', store: store),
+                order: _order('pending', store: store, id: 'off-$store'),
                 autoStart: true,
               ),
             ),
@@ -157,10 +177,13 @@ void main() {
   }
   test('late checkout URL from a previous account is never launched', () async {
     final pending = Completer<PaymePaymentCreateResult>();
+    final creating = Completer<void>();
     final api = _MockPaymentsApi();
-    when(
-      () => api.createPaymePayment('order-1'),
-    ).thenAnswer((_) => pending.future);
+    when(() => api.availability()).thenAnswer((_) async => _bothLive);
+    when(() => api.createPaymePayment('order-1')).thenAnswer((_) {
+      creating.complete();
+      return pending.future;
+    });
     var launches = 0;
     final container = ProviderContainer(
       overrides: [
@@ -180,7 +203,10 @@ void main() {
     final provider = paymePaymentControllerProvider('order-1');
     final sub = container.listen(provider, (_, _) {});
     addTearDown(sub.close);
-    final future = container.read(provider.notifier).startPayment();
+    final future = container
+        .read(provider.notifier)
+        .startPayment(StoreType.household);
+    await creating.future;
     container.read(_ownerProvider.notifier).change();
     container.read(provider);
     pending.complete(_createResult);
@@ -215,7 +241,7 @@ void main() {
       final provider = paymePaymentControllerProvider('order-1');
       final sub = container.listen(provider, (_, _) {});
       addTearDown(sub.close);
-      await container.read(provider.notifier).startPayment();
+      await container.read(provider.notifier).startPayment(StoreType.household);
       expect(launches, 0);
       expect(container.read(provider).failure, isNotNull);
     });
@@ -235,7 +261,7 @@ void main() {
     final provider = paymePaymentControllerProvider('order-1');
     final subscription = container.listen(provider, (_, _) {});
     addTearDown(subscription.close);
-    await container.read(provider.notifier).startPayment();
+    await container.read(provider.notifier).startPayment(StoreType.household);
     expect(container.read(provider).phase, PaymePhase.idle);
     verifyNever(() => api.createPaymePayment(any()));
     expect(launches, 0);
@@ -295,7 +321,7 @@ void main() {
       final subscription = container.listen(provider, (_, _) {});
       addTearDown(subscription.close);
 
-      await container.read(provider.notifier).startPayment();
+      await container.read(provider.notifier).startPayment(StoreType.household);
 
       expect(launchedUri, Uri.parse('https://checkout.paycom.uz/abc'));
       expect(launchedMode, LaunchMode.externalNonBrowserApplication);
@@ -331,7 +357,9 @@ void main() {
         final provider = paymePaymentControllerProvider('order-1');
         final subscription = container.listen(provider, (_, _) {});
         addTearDown(subscription.close);
-        await container.read(provider.notifier).startPayment();
+        await container
+            .read(provider.notifier)
+            .startPayment(StoreType.household);
         expect(modes, [
           LaunchMode.externalNonBrowserApplication,
           LaunchMode.externalApplication,
@@ -367,7 +395,7 @@ void main() {
     final provider = paymePaymentControllerProvider('order-1');
     final subscription = container.listen(provider, (_, _) {});
     addTearDown(subscription.close);
-    await container.read(provider.notifier).startPayment();
+    await container.read(provider.notifier).startPayment(StoreType.household);
     expect(modes, [LaunchMode.externalApplication]);
     expect(container.read(provider).phase, PaymePhase.awaitingReturn);
   });
@@ -394,7 +422,7 @@ void main() {
     addTearDown(subscription.close);
     final controller = container.read(provider.notifier);
 
-    await controller.startPayment();
+    await controller.startPayment(StoreType.household);
     var state = container.read(provider);
     expect(state.phase, PaymePhase.idle);
     expect(state.serviceUnavailable, isTrue);
@@ -402,7 +430,7 @@ void main() {
     expect(launches, 0);
 
     // Xatodan keyin qayta bosish ishlashi kerak.
-    await controller.startPayment();
+    await controller.startPayment(StoreType.household);
     state = container.read(provider);
     expect(state.phase, PaymePhase.awaitingReturn);
     expect(state.serviceUnavailable, isFalse);
@@ -431,7 +459,7 @@ void main() {
     final subscription = container.listen(provider, (_, _) {});
     addTearDown(subscription.close);
 
-    await container.read(provider.notifier).startPayment();
+    await container.read(provider.notifier).startPayment(StoreType.household);
 
     expect(launches, 0);
     expect(container.read(provider).phase, PaymePhase.idle);
@@ -468,59 +496,68 @@ void main() {
 // ─── Checkout'dan avtomatik to'lov ───────────────────────────────────────────
 
 void _autoStartTests() {
-  testWidgets('autoStart bilan to\'lov bir marta o\'zi boshlanadi', (
-    tester,
-  ) async {
-    final paymentsApi = _MockPaymentsApi();
-    var createCalls = 0;
-    when(() => paymentsApi.createPaymePayment('order-1')).thenAnswer((_) async {
-      createCalls++;
-      return _createResult;
-    });
-    var launches = 0;
-    SharedPreferences.setMockInitialValues({});
-    final prefs = await PrefsStore.load();
+  testWidgets(
+    'Ofiyat autoStart opens the live URL once for the correct order',
+    (tester) async {
+      final paymentsApi = _MockPaymentsApi();
+      when(() => paymentsApi.availability()).thenAnswer((_) async => _bothLive);
+      var createCalls = 0;
+      when(() => paymentsApi.createPaymePayment('ofiyat-order')).thenAnswer((
+        _,
+      ) async {
+        createCalls++;
+        return _createResult;
+      });
+      var launches = 0;
+      SharedPreferences.setMockInitialValues({});
+      final prefs = await PrefsStore.load();
 
-    await tester.pumpWidget(
-      ProviderScope(
-        overrides: [
-          paymeEnabledProvider.overrideWithValue(true),
-          prefsStoreProvider.overrideWithValue(prefs),
-          paymentsApiProvider.overrideWithValue(paymentsApi),
-          ordersApiProvider.overrideWithValue(_MockOrdersApi()),
-          paymentUrlLauncherProvider.overrideWithValue((
-            uri, {
-            LaunchMode mode = LaunchMode.platformDefault,
-          }) async {
-            launches++;
-            return true;
-          }),
-        ],
-        child: MaterialApp(
-          locale: const Locale('uz'),
-          supportedLocales: AppLocalizations.supportedLocales,
-          localizationsDelegates: AppLocalizations.localizationsDelegates,
-          home: Scaffold(
-            body: PaymePaymentSection(
-              order: _order('pending'),
-              autoStart: true,
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            paymeEnabledProvider.overrideWithValue(true),
+            prefsStoreProvider.overrideWithValue(prefs),
+            paymentsApiProvider.overrideWithValue(paymentsApi),
+            ordersApiProvider.overrideWithValue(_MockOrdersApi()),
+            paymentUrlLauncherProvider.overrideWithValue((
+              uri, {
+              LaunchMode mode = LaunchMode.platformDefault,
+            }) async {
+              launches++;
+              return true;
+            }),
+          ],
+          child: MaterialApp(
+            locale: const Locale('uz'),
+            supportedLocales: AppLocalizations.supportedLocales,
+            localizationsDelegates: AppLocalizations.localizationsDelegates,
+            home: Scaffold(
+              body: PaymePaymentSection(
+                order: _order(
+                  'pending',
+                  store: 'restaurant',
+                  id: 'ofiyat-order',
+                ),
+                autoStart: true,
+              ),
             ),
           ),
         ),
-      ),
-    );
-    await tester.pumpAndSettle();
+      );
+      await tester.pumpAndSettle();
 
-    expect(createCalls, 1, reason: 'aynan bitta urinish');
-    expect(launches, 1);
-  });
+      expect(createCalls, 1, reason: 'aynan bitta urinish');
+      expect(launches, 1);
+    },
+  );
 
   testWidgets("xizmat mavjud bo'lmasa avtomatik urinish jimgina o'tadi", (
     tester,
   ) async {
     final paymentsApi = _MockPaymentsApi();
+    when(() => paymentsApi.availability()).thenAnswer((_) async => _bothLive);
     when(
-      () => paymentsApi.createPaymePayment('order-1'),
+      () => paymentsApi.createPaymePayment('offline-order'),
     ).thenThrow(const NotFoundFailure());
     SharedPreferences.setMockInitialValues({});
     final prefs = await PrefsStore.load();
@@ -542,7 +579,7 @@ void _autoStartTests() {
           localizationsDelegates: AppLocalizations.localizationsDelegates,
           home: Scaffold(
             body: PaymePaymentSection(
-              order: _order('pending'),
+              order: _order('pending', id: 'offline-order'),
               autoStart: true,
             ),
           ),
@@ -553,6 +590,6 @@ void _autoStartTests() {
 
     // Foydalanuvchi bezovta qilinmaydi — snackbar yo'q, tugma joyida.
     expect(find.byType(SnackBar), findsNothing);
-    expect(find.text('Payme orqali to\'lash'), findsOneWidget);
+    expect(find.text('Payme orqali to‘lash'), findsOneWidget);
   });
 }

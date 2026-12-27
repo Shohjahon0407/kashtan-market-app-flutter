@@ -13,14 +13,18 @@ class FakeRecommendationsApi extends Fake implements RecommendationsApi {
   final List<ProductSummary> forYouItems;
   final Map<String, List<ProductSummary>> similarItems;
   final List<List<Map<String, Object?>>> postedBatches = [];
-  final List<({int offset, int? session})> forYouRequests = [];
+  final List<({int offset, int? session, String? storeType})> forYouRequests =
+      [];
   int forYouCalls = 0;
 
   /// Berilsa — sahifalab qaytaradi (cheksiz scroll testlari).
   List<ProductSummary>? pagedItems;
 
   @override
-  Future<void> postEvents(List<Map<String, Object?>> events) async {
+  Future<void> postEvents(
+    List<Map<String, Object?>> events, {
+    Map<String, Object?>? device,
+  }) async {
     postedBatches.add(List.of(events));
   }
 
@@ -34,13 +38,18 @@ class FakeRecommendationsApi extends Fake implements RecommendationsApi {
     int? session,
   }) async {
     forYouCalls++;
-    forYouRequests.add((offset: offset, session: session));
+    forYouRequests.add((
+      offset: offset,
+      session: session,
+      storeType: storeType,
+    ));
     final all = pagedItems;
     if (all == null) return ForYouPage(items: forYouItems, hasMore: false);
     final end = (offset + limit).clamp(0, all.length);
     return ForYouPage(
       items: all.sublist(offset.clamp(0, all.length), end),
       hasMore: end < all.length,
+      nextOffset: end < all.length ? end : null,
     );
   }
 

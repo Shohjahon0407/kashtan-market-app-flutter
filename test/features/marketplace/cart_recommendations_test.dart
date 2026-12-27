@@ -213,57 +213,30 @@ void main() {
     },
   );
 
-  testWidgets(
-    'empty store cart has illustration, copy and working suggestion add',
-    (tester) async {
-      final api = _Recommendations([product('hammer')]);
-      final cartApi = await _mount(tester, api);
-      expect(find.text('Savat hozircha bo‘sh'), findsOneWidget);
-      expect(find.byIcon(Icons.shopping_basket_outlined), findsOneWidget);
-      expect(find.text('Kerak bo‘lib qolishi mumkin'), findsOneWidget);
-      final buy = find.byKey(const ValueKey('product-card-buy-hammer'));
-      await tester.drag(
-        find.byKey(const PageStorageKey('cart-household')),
-        const Offset(0, -400),
-      );
-      await tester.pumpAndSettle();
-      await tester.ensureVisible(buy);
-      await tester.pumpAndSettle();
-      await tester.tap(buy);
-      await tester.pumpAndSettle();
-      expect(cartApi.added?.id, 'hammer');
-      expect(find.byKey(const ValueKey('empty-cart-view')), findsNothing);
-      expect(find.byType(CartRecommendations), findsOneWidget);
-      final container = ProviderScope.containerOf(
-        tester.element(find.byType(CartScreen)),
-      );
-      expect(
-        container
-            .read(cartControllerProvider(StoreType.household))
-            .value
-            ?.cart
-            .totalQuantity,
-        1,
-      );
-      expect(
-        api.calls,
-        1,
-        reason: 'Adding to cart must not refetch optional suggestions',
-      );
-    },
-  );
+  // Minimalizm: tavsiya savatda faqat minimal summaga yetmaganda chiqadi
+  // (cart_order_flow_test). Bo'sh savatda — faqat bo'sh holat va tugma.
+  testWidgets('empty store cart shows only the empty state, no suggestions', (
+    tester,
+  ) async {
+    final api = _Recommendations([product('hammer')]);
+    await _mount(tester, api);
+    expect(find.text('Savat hozircha bo‘sh'), findsOneWidget);
+    expect(find.byIcon(Icons.shopping_basket_outlined), findsOneWidget);
+    expect(find.text('Kerak bo‘lib qolishi mumkin'), findsNothing);
+    expect(find.byType(CartRecommendations), findsNothing);
+    expect(api.calls, 0, reason: 'Tavsiya so‘ralmasligi kerak');
+    expect(tester.takeException(), isNull);
+  });
 
-  testWidgets('failed suggestions do not hide or block the empty cart', (
+  testWidgets('failing suggestions API does not touch the empty cart', (
     tester,
   ) async {
     await _mount(tester, _Recommendations([], fail: true));
     expect(find.text('Savat hozircha bo‘sh'), findsOneWidget);
-    expect(find.text('Kerak bo‘lib qolishi mumkin'), findsOneWidget);
     expect(
       find.byKey(const ValueKey('cart-recommendations-retry')),
-      findsOneWidget,
+      findsNothing,
     );
-    expect(find.byKey(const ValueKey('cart-browse-products')), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 
@@ -278,21 +251,15 @@ void main() {
     await tester.pumpAndSettle();
   });
 
-  testWidgets(
-    'global empty cart has only one illustration and global suggestions',
-    (tester) async {
-      final api = _Recommendations([product('hammer')]);
-      await _mount(tester, api, global: true);
-      await tester.drag(
-        find.byKey(const PageStorageKey('main-cart')),
-        const Offset(0, -600),
-      );
-      await tester.pumpAndSettle();
-      expect(find.byKey(const ValueKey('empty-cart-view')), findsOneWidget);
-      expect(find.text('Kerak bo‘lib qolishi mumkin'), findsOneWidget);
-      expect(api.requestedStore, isNull);
-    },
-  );
+  testWidgets('global empty cart has only one empty state, no suggestions', (
+    tester,
+  ) async {
+    final api = _Recommendations([product('hammer')]);
+    await _mount(tester, api, global: true);
+    expect(find.byKey(const ValueKey('empty-cart-view')), findsOneWidget);
+    expect(find.text('Kerak bo‘lib qolishi mumkin'), findsNothing);
+    expect(api.calls, 0);
+  });
 
   for (final size in [
     const Size(320, 780),

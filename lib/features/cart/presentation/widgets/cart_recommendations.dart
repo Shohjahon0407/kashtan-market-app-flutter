@@ -4,8 +4,12 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../../core/store_scope/store_type.dart';
+import '../../../../core/ui/widgets/ornament_loading.dart';
 import '../../../../generated/l10n/app_localizations.dart';
 import '../../../catalog/presentation/widgets/product_card.dart';
+import '../../../recommendations/domain/interaction_tracker.dart';
+import '../../data/cart_models.dart';
+import '../../domain/cart_controller.dart';
 import '../../domain/cart_recommendations_provider.dart';
 
 class CartRecommendations extends ConsumerWidget {
@@ -29,8 +33,33 @@ class CartRecommendations extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final response = ref.watch(cartRecommendationsProvider(storeType));
-    final products = response.value;
+    // Savatdagi mahsulot «Kerak bo'lib qolishi mumkin»da yana chiqmasin
+    // (qo'shilgandan keyin ham ro'yxatda turib qolardi). Kalit — tartiblangan
+    // id'lar satri: faqat tarkib o'zgarganda qayta quriladi, miqdorda emas.
+    final store = storeType;
+    final inCartKey = store == null
+        ? ''
+        : ref.watch(
+            cartControllerProvider(store).select((cart) {
+              final ids = [
+                for (final item in cart.value?.cart.items ?? const <CartItem>[])
+                  item.product.id,
+              ]..sort();
+              return ids.join(',');
+            }),
+          );
+    final inCart = inCartKey.isEmpty
+        ? const <String>{}
+        : inCartKey.split(',').toSet();
+    final loaded = response.value;
+    final products = loaded
+        ?.where((product) => !inCart.contains(product.id))
+        .toList();
     if ((products == null || products.isEmpty) && !showFallback) {
+      return const SizedBox.shrink();
+    }
+    // Hammasi savatda — bu xato emas, «Qayta urinish» ko'rsatilmaydi.
+    if (loaded != null && loaded.isNotEmpty && products!.isEmpty) {
       return const SizedBox.shrink();
     }
     final l10n = AppLocalizations.of(context);
@@ -41,30 +70,41 @@ class CartRecommendations extends ConsumerWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Wrap(
-            alignment: WrapAlignment.spaceBetween,
-            crossAxisAlignment: WrapCrossAlignment.center,
-            spacing: 12,
+          // Sarlavha va havola bitta qatorda: Wrap havolani yangi qatorga
+          // tushirib, ichki padding tufayli chapdan surilgan ko'rinardi.
+          Row(
             children: [
-              Text(
-                minimumMode
-                    ? l10n.cartMinimumRecommendations
-                    : l10n.cartRecommendationsTitle,
-                style: Theme.of(
-                  context,
-                ).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w800),
-              ),
-              if (onBrowse != null)
-                TextButton(
-                  key: const ValueKey('cart-browse-products'),
-                  onPressed: onBrowse,
-                  child: Text(l10n.cartAllProducts),
+              Expanded(
+                child: Text(
+                  minimumMode
+                      ? l10n.cartMinimumRecommendations
+                      : l10n.cartRecommendationsTitle,
+                  style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                    fontWeight: FontWeight.w800,
+                  ),
                 ),
+              ),
+              if (onBrowse != null) ...[
+                const SizedBox(width: 8),
+                // Katta shriftda ham sig'adi: kerak bo'lsa 2 qatorga o'tadi.
+                Flexible(
+                  child: TextButton(
+                    key: const ValueKey('cart-browse-products'),
+                    onPressed: onBrowse,
+                    child: Text(
+                      l10n.cartAllProducts,
+                      textAlign: TextAlign.end,
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                  ),
+                ),
+              ],
             ],
           ),
           const SizedBox(height: 14),
           if (products == null)
-            const LinearProgressIndicator(minHeight: 2)
+            const OrnamentLoading(compact: true)
           else if (products.isEmpty)
             Align(
               alignment: Alignment.centerLeft,
@@ -104,6 +144,8 @@ class CartRecommendations extends ConsumerWidget {
                     storeType:
                         storeType ?? StoreType.fromWire(product.storeTypeWire)!,
                     catalogStyle: true,
+                    showReport: false,
+                    track: ProductTrack(source: 'cart', position: index),
                   ),
                 );
               },
@@ -139,6 +181,8 @@ class CartRecommendations extends ConsumerWidget {
                               storeType ??
                               StoreType.fromWire(product.storeTypeWire)!,
                           compact: true,
+                          showReport: false,
+                          track: ProductTrack(source: 'cart', position: index),
                         ),
                       );
                     },

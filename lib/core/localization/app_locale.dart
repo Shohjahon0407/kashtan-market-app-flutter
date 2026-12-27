@@ -12,7 +12,7 @@ enum AppLocale {
     locale: Locale('uz'),
     apiLang: 'uz',
     script: UzScript.none,
-    nativeName: "O'zbekcha",
+    nativeName: 'O‘zbekcha',
     shortLabel: 'UZ',
   ),
 

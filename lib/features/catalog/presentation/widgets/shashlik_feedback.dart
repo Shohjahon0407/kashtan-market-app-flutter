@@ -1,6 +1,5 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
-import '../../../../core/ui/theme/app_colors.dart';
 import '../../../../generated/l10n/app_localizations.dart';
 
 /// Page-owned banner: above content, never over the cart or navbar.
@@ -11,7 +10,10 @@ void showShashlikSaved(BuildContext context) {
     ..showMaterialBanner(
       MaterialBanner(
         backgroundColor: Colors.white,
-        leading: const Icon(Icons.check_circle, color: AppColors.primary),
+        leading: Icon(
+          Icons.check_circle,
+          color: Theme.of(context).colorScheme.primary,
+        ),
         content: _SavedMessage(
           text: AppLocalizations.of(context).shashlikCartUpdated,
         ),

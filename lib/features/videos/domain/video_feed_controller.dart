@@ -78,14 +78,25 @@ class VideoFeedController extends AsyncNotifier<VideoFeedState> {
   Future<CursorPage<StoreVideo>> fetchFirstPage(VideoApi api) =>
       api.fetchFeed();
 
-  Future<void> refresh() async {
+  /// Bir vaqtda bitta so'rov; xato ekranidan qayta urinishda spinner
+  /// ko'rinadi.
+  Future<void> refresh() => _refreshInFlight ??= _refresh().whenComplete(
+    () => _refreshInFlight = null,
+  );
+
+  Future<void>? _refreshInFlight;
+
+  Future<void> _refresh() async {
     final previous = state.value;
+    if (previous == null) state = const AsyncLoading();
     try {
       final page = await fetchFirstPage(ref.read(videoApiProvider));
+      if (!ref.mounted) return;
       state = AsyncData(
         VideoFeedState(items: page.items, nextUrl: page.nextUrl),
       );
     } on Object catch (error, stack) {
+      if (!ref.mounted) return;
       state = previous == null ? AsyncError(error, stack) : AsyncData(previous);
     }
   }

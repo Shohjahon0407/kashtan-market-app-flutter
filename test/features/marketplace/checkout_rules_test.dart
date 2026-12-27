@@ -34,6 +34,29 @@ CartData cart(List<ProductSummary> products) => CartData(
 );
 
 void main() {
+  test(
+    'free delivery counts original fee for minimum but not payable total',
+    () {
+      final quote = DeliveryEstimate.fromJson({
+        'available': true,
+        'delivery_price': '0.00',
+        'original_delivery_fee': '5000.00',
+        'delivery_discount': '5000.00',
+        'free_deliveries_remaining': 2,
+      });
+      expect(quote.minimumFee, '5000.00');
+      expect(quote.remaining, 2);
+      expect(quote.discounted, isTrue);
+      expect(
+        CheckoutRules.displayTotal(
+          subtotal: '17000',
+          fulfillment: FulfillmentType.delivery,
+          estimate: quote,
+        ),
+        '17000.00',
+      );
+    },
+  );
   test('display total uses exact money and only a resolved delivery fee', () {
     expect(
       CheckoutRules.displayTotal(

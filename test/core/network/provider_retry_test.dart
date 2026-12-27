@@ -5,17 +5,22 @@ import 'package:beshkashtan_customer/core/network/provider_retry.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
-  test('vaqtinchalik xatolar 1/2/4 s bilan 3 marta qayta urinadi', () {
-    for (final error in <Object>[
-      const NetworkFailure(),
-      const ServerFailure('', 502),
-      TimeoutException('slow'),
-    ]) {
-      expect(appProviderRetry(0, error), const Duration(seconds: 1));
-      expect(appProviderRetry(1, error), const Duration(seconds: 2));
-      expect(appProviderRetry(2, error), const Duration(seconds: 4));
-      expect(appProviderRetry(3, error), isNull, reason: '$error');
-    }
+  test('ulanish xatosi 1 marta, server 5xx 2 marta qayta urinadi', () {
+    expect(
+      appProviderRetry(0, const NetworkFailure()),
+      const Duration(seconds: 2),
+    );
+    expect(appProviderRetry(1, const NetworkFailure()), isNull);
+
+    const server = ServerFailure('', 502);
+    expect(appProviderRetry(0, server), const Duration(seconds: 1));
+    expect(appProviderRetry(1, server), const Duration(seconds: 2));
+    expect(appProviderRetry(2, server), isNull);
+  });
+
+  test('taymautda provider qayta urinmaydi (Dio allaqachon urindi)', () {
+    expect(appProviderRetry(0, const NetworkFailure.timeout()), isNull);
+    expect(appProviderRetry(0, TimeoutException('slow')), isNull);
   });
 
   test('o‘zgarmaydigan xatolar qayta urilmaydi', () {

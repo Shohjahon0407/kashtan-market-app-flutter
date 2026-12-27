@@ -7,6 +7,7 @@
 ///   - `auth/me`  : user maydonlari ildizda TEKIS
 library;
 
+import '../../../core/network/api_failure.dart';
 import '../../../core/network/json_read.dart';
 
 /// Backenddagi `UserRoleChoices`.
@@ -196,6 +197,106 @@ class SendOtpResult {
     final seconds = JsonRead.integer(value, -1);
     return seconds < min ? null : Duration(seconds: seconds);
   }
+}
+
+/// `telegram-otp` javobi: @beshkashtan_bot havolasi.
+///
+/// Kod bu so'rovda YARATILMAYDI — bot mijozning Telegram'dagi o'z raqamini
+/// tekshirgach yuboradi, mijoz uni oddiy `verify-otp` ga kiritadi.
+class TelegramOtpResult {
+  const TelegramOtpResult({required this.telegramUrl, this.linkExpiresIn});
+
+  /// Faqat `https://t.me/<bot>?start=...` qabul qilinadi; boshqa shakl
+  /// (buzilgan javob) [UnknownFailure] — ilova begona manzilni ochmaydi.
+  factory TelegramOtpResult.fromJson(Map<String, dynamic> json) {
+    final raw = json['telegram_url'];
+    final uri = raw is String ? Uri.tryParse(raw) : null;
+    if (uri == null ||
+        uri.scheme != 'https' ||
+        uri.host != 't.me' ||
+        uri.pathSegments.length != 1 ||
+        !(uri.queryParameters['start'] ?? '').startsWith('login_')) {
+      throw const UnknownFailure.malformed('telegram-otp havolasi yaroqsiz');
+    }
+    return TelegramOtpResult(
+      telegramUrl: uri,
+      linkExpiresIn: SendOtpResult._seconds(
+        json['link_expires_in_seconds'],
+        min: 1,
+      ),
+    );
+  }
+
+  final Uri telegramUrl;
+
+  /// `link_expires_in_seconds` — havola (Telegram'da «Start») amal qiladigan
+  /// muddat. Kodning o'z muddati bot yuborgan paytdan boshlanadi.
+  final Duration? linkExpiresIn;
+}
+
+/// `telegram-login/start` javobi — «Telegram orqali kirish» (OpenID Connect).
+///
+/// PKCE kaliti serverda qoladi; ilova faqat Telegram manzillarini va
+/// [state] ni oladi.
+class TelegramLoginStart {
+  const TelegramLoginStart({
+    required this.state,
+    required this.crossappUrl,
+    required this.authUrl,
+    required this.redirectUri,
+  });
+
+  /// Manzillar faqat `https://oauth.telegram.org/...` bo‘lishi mumkin —
+  /// buzilgan javob [UnknownFailure]: ilova begona manzilni ochmaydi.
+  factory TelegramLoginStart.fromJson(Map<String, dynamic> json) {
+    final state = json['state'];
+    final crossappUrl = _telegramOAuthUri(json['crossapp_url'], '/crossapp');
+    final authUrl = _telegramOAuthUri(json['auth_url'], '/auth');
+    final rawRedirect = json['redirect_uri'];
+    final redirectUri = rawRedirect is String
+        ? Uri.tryParse(rawRedirect)
+        : null;
+    if (state is! String ||
+        !RegExp(r'^[0-9a-f]{32}$').hasMatch(state) ||
+        crossappUrl == null ||
+        authUrl == null ||
+        redirectUri == null ||
+        redirectUri.scheme != 'https' ||
+        redirectUri.host.isEmpty) {
+      throw const UnknownFailure.malformed('telegram-login/start yaroqsiz');
+    }
+    return TelegramLoginStart(
+      state: state,
+      crossappUrl: crossappUrl,
+      authUrl: authUrl,
+      redirectUri: redirectUri,
+    );
+  }
+
+  static Uri? _telegramOAuthUri(Object? raw, String path) {
+    final uri = raw is String ? Uri.tryParse(raw) : null;
+    if (uri == null ||
+        uri.scheme != 'https' ||
+        uri.host != 'oauth.telegram.org' ||
+        uri.path != path) {
+      return null;
+    }
+    return uri;
+  }
+
+  /// Kirish urinishining identifikatori. Ilova uni O‘ZI saqlaydi: Telegram’ning
+  /// «Continue» sahifasi qaytish havolasiga `state` ni qo‘shmaydi.
+  final String state;
+
+  /// Telegram ilovasidagi tasdiq oynasi havolasini beradigan manzil.
+  final Uri crossappUrl;
+
+  /// Zaxira: brauzerdagi Telegram kirish sahifasi.
+  final Uri authUrl;
+
+  /// App Link (`https://app<id>-login.tg.dev/tglogin`) — kelgan havola
+  /// shunga mos bo‘lishi shart.
+  final Uri redirectUri;
 }
 
 /// OTP siyosati — client'dagi ZAXIRA qiymatlar.

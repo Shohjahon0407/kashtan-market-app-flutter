@@ -1,0 +1,11 @@
+# Xozmak Home
+
+Built-in Imagegen, one transparent product atlas. Catalogue-inspired illustrations for the Home tile only, not product detail photographs. The frames are bundled as SVGs with embedded PNG images, in the order shown below.
+
+`assets/stores/xozmak-home-kettle.svg`, `assets/stores/xozmak-home-drill.svg`, `assets/stores/xozmak-home-blender.svg`, `assets/stores/xozmak-home-toolkit.svg`, `assets/stores/xozmak-home-knife-set.svg`, `assets/stores/xozmak-home-flashlight.svg`, `assets/stores/xozmak-home-thermos.svg`, `assets/stores/xozmak-home-spin-mop.svg`, `assets/stores/xozmak-home-dish-set.svg`, `assets/stores/xozmak-home-steamer.svg`
+
+## Prompts
+
+Create one production sprite atlas image, transparent alpha background, very wide 5:2 aspect ratio, precisely 5 equal square columns and 2 equal rows. EXACTLY TEN independent, nonoverlapping photorealistic premium e-commerce cutouts. Five attached images are reference for cells 1, 2, 3, 4 and 6 respectively. Each item centered and scaled to 80% of its square, with generous fully transparent padding on all sides, no lines or boxes, no captions, no background, no extra text. Bright studio highlights, crisp edges, dimensional, vivid, soft subtle contact shadow on transparent only. Top row left to right: (1) white Tefal electric kettle, (2) black and red pistol drill, (3) clear glass silver blender, (4) black and yellow open toolbox full of hand tools, (5) black handle kitchen knife set unpacked arranged neatly in a natural wood knife block. Bottom row left to right: (6) red and black LED hand lantern, (7) steel thermos and cup, (8) blue spin mop with bucket, (9) floral white porcelain plates, (10) aluminum stacked multi tier steamer with lid. Keep all objects inside their own cells, complete and separate with clear gutters. No checkerboard.
+
+Background extraction ONLY: Preserve the exact 5x2 atlas, all 10 objects and spacing unchanged. Remove all shadows and all haze around all ten objects, including between objects and outside the silhouettes. Background must be fully transparent alpha zero everywhere off objects. No colored glows, outlines, reflections, shadows, grid, checkerboard, glow or background whatsoever. Pure isolated cutouts in the existing layout.

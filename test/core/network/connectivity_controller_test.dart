@@ -101,11 +101,16 @@ void main() {
                 Locale('uz'),
               ),
             ],
-            home: const OfflineBanner(child: SizedBox.expand()),
+            home: const OfflineBanner(child: Scaffold(appBar: _TitleBar())),
           ),
         ),
       );
       await tester.pumpAndSettle();
+      // Yo'lak ekran ustiga tushmaydi: sarlavha uning ostida qoladi.
+      expect(
+        tester.getRect(find.byKey(const ValueKey('offline-banner'))).bottom,
+        lessThanOrEqualTo(tester.getRect(find.text('Sarlavha')).top),
+      );
       final l10n = AppLocalizations.of(
         tester.element(find.byType(OfflineBanner)),
       );
@@ -124,10 +129,8 @@ void main() {
       expect(find.byType(CircularProgressIndicator), findsOneWidget);
       pending.complete(ProbeResult.healthy);
       await tester.pumpAndSettle();
-      expect(
-        tester.widget<AnimatedOpacity>(find.byType(AnimatedOpacity)).opacity,
-        0,
-      );
+      // Tarmoq tiklangach yo'lak yig'iladi.
+      expect(find.byKey(const ValueKey('offline-banner')), findsNothing);
       expect(container.read(connectivityControllerProvider).isOffline, isFalse);
       await tester.pumpWidget(const SizedBox.shrink());
       container.dispose();
@@ -455,4 +458,14 @@ void main() {
       expect(probe.cancellations, greaterThan(0));
     },
   );
+}
+
+class _TitleBar extends StatelessWidget implements PreferredSizeWidget {
+  const _TitleBar();
+
+  @override
+  Size get preferredSize => const Size.fromHeight(kToolbarHeight);
+
+  @override
+  Widget build(BuildContext context) => AppBar(title: const Text('Sarlavha'));
 }

@@ -60,6 +60,54 @@ void main() {
     return container;
   }
 
+  test('Xozmak keeps filters during refresh, pagination and search', () async {
+    final api = _Api();
+    final container = mount(api);
+    final provider = catalogControllerProvider(StoreType.household);
+    await container.read(provider.future);
+    const options = (
+      order: CatalogOrder.rating,
+      discounted: true,
+      inStock: false,
+      minPrice: 1000,
+      maxPrice: null,
+    );
+    when(
+      () => api.fetchProducts(
+        storeType: 'household',
+        categoryId: 'tools',
+        options: options,
+      ),
+    ).thenAnswer((_) async => page('one', next: 'next'));
+    when(
+      () => api.fetchProducts(storeType: 'household', nextUrl: 'next'),
+    ).thenAnswer((_) async => page('two'));
+    when(
+      () => api.fetchProducts(
+        storeType: 'household',
+        categoryId: 'tools',
+        query: 'drel',
+        options: options,
+      ),
+    ).thenAnswer((_) async => page('match'));
+    final controller = container.read(provider.notifier);
+    await controller.applyFilter(categoryId: 'tools', options: options);
+    await controller.refresh(renewSession: false);
+    verify(
+      () => api.fetchProducts(
+        storeType: 'household',
+        categoryId: 'tools',
+        options: options,
+      ),
+    ).called(2);
+    // The test products have no images; the next page waits for disclosure.
+    await controller.revealImageless();
+    expect(container.read(provider).requireValue.items, hasLength(2));
+    expect(container.read(provider).requireValue.options, options);
+    await controller.applyFilter(query: 'drel');
+    expect(container.read(provider).requireValue.items.single.id, 'match');
+  });
+
   test('category matches do not issue a store-wide search', () async {
     final api = _Api();
     when(

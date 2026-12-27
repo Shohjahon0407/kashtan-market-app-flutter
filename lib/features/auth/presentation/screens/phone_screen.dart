@@ -3,13 +3,17 @@ import 'dart:ui';
 
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../../../../core/config/app_config.dart';
 import '../../../../core/localization/failure_l10n.dart';
+import '../../../../core/network/api_failure.dart';
+import '../../../../core/platform/external_app_launcher.dart';
 import '../../../../core/platform/sms_autofill_service.dart';
+import '../../../../core/platform/telegram_login_bridge.dart';
 import '../../../../core/routing/auth_gate.dart';
 import '../../../../core/routing/routes.dart';
 import '../../../../core/ui/theme/app_dimens.dart';
@@ -17,6 +21,7 @@ import '../../../../generated/l10n/app_localizations.dart';
 import '../../data/auth_models.dart';
 import '../../domain/auth_controller.dart';
 import '../../domain/auth_state.dart';
+import '../../domain/telegram_login_controller.dart';
 import '../../domain/uzbek_phone.dart';
 import '../widgets/otp_code_field.dart';
 import '../widgets/phone_field.dart';
@@ -41,9 +46,12 @@ class _PhoneScreenState extends ConsumerState<PhoneScreen>
   late final SmsAutofillService _smsAutofill;
   StreamSubscription<String>? _smsSub;
   ProviderSubscription<bool>? _otpStepSub;
+  ProviderSubscription<bool>? _authSub;
   bool _smsListening = false;
   Timer? _ticker;
   String? _localError;
+  // OTP bosqichidagi mahalliy xabar (Telegram ochilmadi / buferda kod yo'q).
+  String? _otpNotice;
   String? _autoSubmittedCode;
   bool _suppressFailure = false;
   bool _completed = false;
@@ -60,10 +68,13 @@ class _PhoneScreenState extends ConsumerState<PhoneScreen>
     _smsAutofill = ref.read(smsAutofillServiceProvider);
     _smsSub = _smsAutofill.codes.listen(_applyAutofilledCode);
     // OTP bosqichiga kirganda SMS tinglash yoqiladi, chiqqanda o'chadi.
+    // Telegram kanalida SMS kutilmaydi — tinglash ham yo'q.
     // `fireImmediately`: modal to'g'ridan-to'g'ri OTP bosqichida ochilishi
     // mumkin (ilova fondan qaytganda yoki kod allaqachon yuborilgan bo'lsa).
     _otpStepSub = ref.listenManual<bool>(
-      authControllerProvider.select(_isOtpStep),
+      authControllerProvider.select(
+        (auth) => _isOtpStep(auth) && auth.channel == OtpChannel.sms,
+      ),
       (_, isOtpStep) => isOtpStep ? _startSmsAutofill() : _stopSmsAutofill(),
       fireImmediately: true,
     );
@@ -77,12 +88,24 @@ class _PhoneScreenState extends ConsumerState<PhoneScreen>
         _finishAuthenticated();
       }
     });
+    // Sessiya fonda tiklansa (sekin `me()` keyinroq kelsa) oyna "tekshirilmoqda"
+    // holatida qotib qolmasin.
+    _authSub = ref.listenManual<bool>(
+      authControllerProvider.select((auth) => auth.isAuthenticated),
+      (_, authenticated) {
+        if (!authenticated) return;
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (mounted) _finishAuthenticated();
+        });
+      },
+    );
   }
 
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
     _otpStepSub?.close();
+    _authSub?.close();
     unawaited(_smsSub?.cancel());
     unawaited(_smsAutofill.stop());
     _ticker?.cancel();
@@ -174,29 +197,105 @@ class _PhoneScreenState extends ConsumerState<PhoneScreen>
     return ms <= 0 ? 0 : ((ms + 999) ~/ 1000).clamp(0, 3600);
   }
 
-  Future<void> _sendCode() async {
+  /// Telefon maydonini tekshiradi; xato bo'lsa maydon ostida ko'rsatadi.
+  bool _validatePhoneInput() {
     final l10n = AppLocalizations.of(context);
     FocusScope.of(context).unfocus();
     if (_digits.length != UzbekPhone.localLength) {
       setState(() => _localError = l10n.authErrorInvalidPhone);
-      return;
+      return false;
     }
     if (!UzbekPhone.isValidLocal(_digits)) {
       setState(() => _localError = l10n.authPhoneInvalidOperator);
-      return;
+      return false;
     }
     setState(() {
       _localError = null;
+      _otpNotice = null;
       _suppressFailure = false;
     });
+    return true;
+  }
+
+  Future<void> _sendCode() async {
+    if (!_validatePhoneInput()) return;
     await ref.read(authControllerProvider.notifier).sendCode(_digits);
     if (!mounted) return;
     _syncCountdown();
     setState(() {});
   }
 
+  /// Telefon ekranidan: kodni Telegram'dagi @beshkashtan_bot orqali olish.
+  Future<void> _sendViaTelegram() async {
+    if (!_validatePhoneInput()) return;
+    final ok = await ref
+        .read(authControllerProvider.notifier)
+        .requestTelegramCode(_digits);
+    if (!mounted) return;
+    _syncCountdown();
+    if (ok) await _openTelegram();
+  }
+
+  /// «Telegram orqali kirish» (Android): raqam kiritish shart emas — raqamni
+  /// Telegram tasdiqlaydi. Natija `telegramLoginControllerProvider` da,
+  /// muvaffaqiyatda esa `_authSub` oynani yopadi.
+  Future<void> _startTelegramLogin() async {
+    FocusScope.of(context).unfocus();
+    setState(() {
+      _localError = null;
+      _otpNotice = null;
+      _suppressFailure = true;
+    });
+    await ref.read(telegramLoginControllerProvider.notifier).start();
+  }
+
+  /// SMS OTP ekranidan («SMS kelmadimi?») Telegram kanaliga o'tish.
+  Future<void> _switchToTelegram() async {
+    _codeController.clear();
+    _autoSubmittedCode = null;
+    setState(() {
+      _otpNotice = null;
+      _suppressFailure = false;
+    });
+    final ok = await ref
+        .read(authControllerProvider.notifier)
+        .requestTelegramCode();
+    if (!mounted) return;
+    _syncCountdown();
+    if (ok) await _openTelegram();
+  }
+
+  /// Kirish botini Telegram ilovasida ochadi (yo'q bo'lsa brauzer `t.me`
+  /// sahifasi Telegram'ni o'rnatishni taklif qiladi).
+  Future<void> _openTelegram() async {
+    final url = ref.read(authControllerProvider).telegramUrl;
+    if (url == null) return;
+    final failedText = AppLocalizations.of(context).authTelegramOpenFailed;
+    final launched = await ref.read(externalAppLauncherProvider)(url);
+    if (!mounted) return;
+    setState(() => _otpNotice = launched ? null : failedText);
+  }
+
+  /// Telegram'dagi «Kodni nusxalash» tugmasidan keyin: buferdagi 6 xonali
+  /// kodni maydonga qo'yadi va SMS autofill yo'li bilan avto-tasdiqlaydi.
+  Future<void> _pasteCode() async {
+    final emptyText = AppLocalizations.of(context).authOtpPasteEmpty;
+    final data = await Clipboard.getData(Clipboard.kTextPlain);
+    if (!mounted) return;
+    final code = extractOtpCode(data?.text);
+    if (code == null) {
+      setState(() => _otpNotice = emptyText);
+      return;
+    }
+    setState(() => _otpNotice = null);
+    _applyAutofilledCode(code);
+  }
+
   void _onCodeChanged(String value) {
-    setState(() => _suppressFailure = true);
+    setState(() {
+      _suppressFailure = true;
+      _otpNotice = null;
+    });
     final complete =
         value.length == OtpPolicy.codeLength &&
         RegExp(r'^\d+$').hasMatch(value);
@@ -209,6 +308,11 @@ class _PhoneScreenState extends ConsumerState<PhoneScreen>
     _autoSubmittedCode = value;
     unawaited(_verify(value));
   }
+
+  static bool _retryableVerifyFailure(ApiFailure? failure) =>
+      failure is NetworkFailure ||
+      failure is ServerFailure ||
+      failure is UnknownFailure;
 
   Future<void> _verify(String code) async {
     setState(() => _suppressFailure = false);
@@ -238,7 +342,10 @@ class _PhoneScreenState extends ConsumerState<PhoneScreen>
     // kelsa, allaqachon bekor qilingan kod avtomatik yuborilmasin.
     _stopSmsAutofill();
     _startSmsAutofill();
-    setState(() => _suppressFailure = false);
+    setState(() {
+      _suppressFailure = false;
+      _otpNotice = null;
+    });
     await ref.read(authControllerProvider.notifier).resendCode();
     _syncCountdown();
   }
@@ -250,6 +357,7 @@ class _PhoneScreenState extends ConsumerState<PhoneScreen>
     ref.read(authControllerProvider.notifier).editPhone();
     setState(() {
       _localError = null;
+      _otpNotice = null;
       _suppressFailure = false;
       _resendLeft = 0;
       _expiryLeft = 0;
@@ -258,6 +366,7 @@ class _PhoneScreenState extends ConsumerState<PhoneScreen>
 
   void _close() {
     _resetTransientAuth();
+    ref.read(telegramLoginControllerProvider.notifier).dismiss();
     ref.read(authPromptCoordinatorProvider).complete(false);
     if (widget.isModalPrompt) {
       context.pop(false);
@@ -277,6 +386,9 @@ class _PhoneScreenState extends ConsumerState<PhoneScreen>
   @override
   Widget build(BuildContext context) {
     final auth = ref.watch(authControllerProvider);
+    final telegramBusy = ref.watch(
+      telegramLoginControllerProvider.select((login) => login.isBusy),
+    );
     // Kod tasdiqlangach `phone` tozalanadi; oyna yopilguncha (savat merge)
     // telefon bosqichiga qaytib, ikki bosqich ustma-ust ko'rinmasin.
     final finishing = auth.isAuthenticated || _completed;
@@ -287,6 +399,7 @@ class _PhoneScreenState extends ConsumerState<PhoneScreen>
       onPopInvokedWithResult: (didPop, _) {
         if (didPop && !_completed) {
           _resetTransientAuth();
+          ref.read(telegramLoginControllerProvider.notifier).dismiss();
           ref.read(authPromptCoordinatorProvider).complete(false);
         }
       },
@@ -339,7 +452,8 @@ class _PhoneScreenState extends ConsumerState<PhoneScreen>
                                 tooltip: AppLocalizations.of(
                                   context,
                                 ).commonClose,
-                                onPressed: auth.isBusy || finishing
+                                onPressed:
+                                    auth.isBusy || telegramBusy || finishing
                                     ? null
                                     : _close,
                                 icon: const Icon(Icons.close),
@@ -367,54 +481,154 @@ class _PhoneScreenState extends ConsumerState<PhoneScreen>
     );
   }
 
+  bool _showNumber = false;
+  bool _botCode = false;
+
+  void _chooseNumber({required bool bot}) {
+    setState(() {
+      _showNumber = true;
+      _botCode = bot;
+      _localError = null;
+      _suppressFailure = true;
+    });
+  }
+
   Widget _buildPhoneStep(BuildContext context, AuthState auth) {
     final l10n = AppLocalizations.of(context);
     final theme = Theme.of(context);
     final failure = !_suppressFailure && auth.failure != null
         ? auth.failure!.localize(l10n)
         : null;
+    final telegramLogin = ref.watch(telegramLoginControllerProvider);
+    final oidc = ref.watch(telegramLoginBridgeProvider).isSupported;
+    final locked = auth.isSendingCode || telegramLogin.isBusy;
     return Column(
       key: const ValueKey('auth-phone-step'),
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Text(l10n.authRequiredTitle, style: theme.textTheme.headlineSmall),
-        const SizedBox(height: AppSpacing.sm),
+        Center(
+          child: ClipRRect(
+            borderRadius: BorderRadius.circular(18),
+            child: Image.asset(
+              'web/icons/Icon-192.png',
+              width: 64,
+              height: 64,
+              excludeFromSemantics: true,
+            ),
+          ),
+        ),
+        const SizedBox(height: 14),
+        Text(
+          l10n.authRequiredTitle,
+          textAlign: TextAlign.center,
+          style: theme.textTheme.headlineSmall?.copyWith(
+            fontWeight: FontWeight.w800,
+          ),
+        ),
+        const SizedBox(height: 6),
         Text(
           l10n.authRequiredSubtitle,
+          textAlign: TextAlign.center,
           style: theme.textTheme.bodyMedium?.copyWith(
             color: theme.colorScheme.onSurfaceVariant,
           ),
         ),
-        const SizedBox(height: AppSpacing.xl),
-        ConstrainedBox(
-          constraints: const BoxConstraints(minHeight: 58),
-          child: PhoneField(
+        const SizedBox(height: 22),
+        FilledButton.icon(
+          key: const ValueKey('auth-telegram-login'),
+          style: FilledButton.styleFrom(
+            backgroundColor: const Color(0xff0077b5),
+            foregroundColor: Colors.white,
+            minimumSize: const Size(0, 54),
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 14),
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(16),
+            ),
+          ),
+          onPressed: locked
+              ? null
+              : oidc
+              ? _startTelegramLogin
+              : () => _chooseNumber(bot: true),
+          icon: telegramLogin.isBusy
+              ? const SizedBox.square(
+                  dimension: 18,
+                  child: CircularProgressIndicator(
+                    strokeWidth: 2,
+                    color: Colors.white,
+                  ),
+                )
+              : const Icon(Icons.telegram_rounded, size: 26),
+          label: Text(l10n.authTelegramLogin, textAlign: TextAlign.center),
+        ),
+        if (oidc) _TelegramLoginStatus(telegramLogin),
+        Padding(
+          padding: const EdgeInsets.symmetric(vertical: 12),
+          child: Row(
+            children: [
+              const Expanded(child: Divider()),
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 12),
+                child: Text(l10n.authOr, style: theme.textTheme.labelMedium),
+              ),
+              const Expanded(child: Divider()),
+            ],
+          ),
+        ),
+        if (!_showNumber || _botCode)
+          OutlinedButton.icon(
+            key: const ValueKey('auth-by-phone'),
+            onPressed: locked ? null : () => _chooseNumber(bot: false),
+            icon: const Icon(Icons.phone_outlined, size: 20),
+            style: OutlinedButton.styleFrom(
+              minimumSize: const Size(0, 52),
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 12),
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(16),
+              ),
+            ),
+            label: Text(l10n.authByPhone, textAlign: TextAlign.center),
+          ),
+        if (_showNumber) ...[
+          if (_botCode) const SizedBox(height: 14),
+          Text(
+            _botCode ? l10n.authBotNumber : l10n.authPhoneTitle,
+            style: theme.textTheme.titleSmall,
+          ),
+          const SizedBox(height: 8),
+          PhoneField(
             controller: _phoneController,
             autofocus: true,
-            enabled: !auth.isSendingCode,
+            enabled: !locked,
             errorText: _localError ?? failure,
             onChanged: (_) => setState(() {
               _localError = null;
               _suppressFailure = true;
             }),
-            onSubmitted: _sendCode,
+            onSubmitted: _botCode ? _sendViaTelegram : _sendCode,
           ),
-        ),
-        const SizedBox(height: AppSpacing.xl),
-        SizedBox(
-          height: 52,
-          child: FilledButton(
-            key: const ValueKey('auth-prompt-continue'),
-            onPressed: auth.isSendingCode || !_phoneComplete ? null : _sendCode,
+          const SizedBox(height: 14),
+          FilledButton(
+            key: ValueKey(
+              _botCode ? 'auth-telegram-continue' : 'auth-prompt-continue',
+            ),
+            onPressed: locked || !_phoneComplete
+                ? null
+                : _botCode
+                ? _sendViaTelegram
+                : _sendCode,
             child: auth.isSendingCode
                 ? const SizedBox.square(
                     dimension: 20,
                     child: CircularProgressIndicator(strokeWidth: 2),
                   )
-                : Text(l10n.commonContinue),
+                : Text(
+                    _botCode ? l10n.authTelegramContinue : l10n.commonContinue,
+                    textAlign: TextAlign.center,
+                  ),
           ),
-        ),
+        ],
         const SizedBox(height: AppSpacing.md),
         // Play/huquqiy talab: kirishda foydalanish shartlariga rozilik.
         const _AuthConsentText(),
@@ -428,10 +642,18 @@ class _PhoneScreenState extends ConsumerState<PhoneScreen>
     final failure = !_suppressFailure && auth.failure != null
         ? auth.failure!.localize(l10n)
         : null;
+    final telegramLogin = ref.watch(telegramLoginControllerProvider);
+    final oidc = ref.watch(telegramLoginBridgeProvider).isSupported;
     // Muvaffaqiyatli kirishdan keyin oyna yopilguncha "tekshirilmoqda" holati.
     final verifying = auth.isVerifying || auth.isAuthenticated || _completed;
-    final locked = auth.isBusy || verifying;
-    final expired = auth.codeSentAt != null && _expiryLeft == 0;
+    final locked = auth.isBusy || verifying || telegramLogin.isBusy;
+    final telegram = auth.channel == OtpChannel.telegram;
+    // Telegram kodi bot yuborgan paytdan amal qiladi — taymer ko'rsatilmaydi.
+    final expired = !telegram && auth.codeSentAt != null && _expiryLeft == 0;
+    final phone = auth.phone == null ? '' : UzbekPhone.formatFull(auth.phone!);
+    final errorStyle = theme.textTheme.bodySmall?.copyWith(
+      color: theme.colorScheme.error,
+    );
     return Column(
       key: const ValueKey('auth-otp-step'),
       mainAxisSize: MainAxisSize.min,
@@ -440,9 +662,9 @@ class _PhoneScreenState extends ConsumerState<PhoneScreen>
         Text(l10n.authOtpTitle, style: theme.textTheme.headlineSmall),
         const SizedBox(height: AppSpacing.sm),
         Text(
-          l10n.authOtpSubtitle(
-            auth.phone == null ? '' : UzbekPhone.formatFull(auth.phone!),
-          ),
+          telegram
+              ? l10n.authOtpSubtitleTelegram(phone)
+              : l10n.authOtpSubtitle(phone),
           style: theme.textTheme.bodyMedium?.copyWith(
             color: theme.colorScheme.onSurfaceVariant,
           ),
@@ -462,48 +684,159 @@ class _PhoneScreenState extends ConsumerState<PhoneScreen>
               child: CircularProgressIndicator(strokeWidth: 2),
             ),
           )
-        else if (failure != null)
-          Text(
-            failure,
-            textAlign: TextAlign.center,
-            style: theme.textTheme.bodySmall?.copyWith(
-              color: theme.colorScheme.error,
+        else if (failure != null) ...[
+          Text(failure, textAlign: TextAlign.center, style: errorStyle),
+          // Tarmoq/server xatosi: AYNI kod bilan qayta yuborish (kod o'zgarmasa
+          // avtomatik yuborilmaydi va foydalanuvchi raqamni o'chirib qayta
+          // yozishi kerak bo'lardi).
+          if (_retryableVerifyFailure(auth.failure) &&
+              _codeController.text.length == OtpPolicy.codeLength)
+            TextButton(
+              key: const ValueKey('auth-otp-retry'),
+              onPressed: locked
+                  ? null
+                  : () => unawaited(_verify(_codeController.text)),
+              child: Text(l10n.commonRetry),
             ),
+        ] else if (_otpNotice != null)
+          Text(
+            _otpNotice!,
+            key: const ValueKey('auth-otp-notice'),
+            textAlign: TextAlign.center,
+            style: errorStyle,
           )
         else if (expired)
           Text(
             l10n.authOtpExpired,
             textAlign: TextAlign.center,
-            style: theme.textTheme.bodySmall?.copyWith(
-              color: theme.colorScheme.error,
-            ),
+            style: errorStyle,
           )
-        else if (_expiryLeft > 0)
+        else if (!telegram && _expiryLeft > 0)
           Text(
             l10n.authOtpExpiresIn(_expiryLeft),
             textAlign: TextAlign.center,
             style: theme.textTheme.bodySmall,
           ),
+        if (telegram) ...[
+          const SizedBox(height: AppSpacing.md),
+          FilledButton.tonalIcon(
+            key: const ValueKey('auth-telegram-open'),
+            onPressed: locked ? null : _openTelegram,
+            icon: const Icon(Icons.send_rounded, size: 18),
+            label: Text(l10n.authTelegramOpen),
+          ),
+          TextButton.icon(
+            key: const ValueKey('auth-otp-paste'),
+            onPressed: locked ? null : _pasteCode,
+            icon: const Icon(Icons.content_paste_rounded, size: 18),
+            label: Text(l10n.authOtpPaste),
+          ),
+        ],
         const SizedBox(height: AppSpacing.lg),
         TextButton(
           key: const ValueKey('auth-change-number'),
           onPressed: locked ? null : _editPhone,
           child: Text(l10n.authChangeNumber),
         ),
-        if (_resendLeft > 0)
-          Text(
-            l10n.authOtpResendIn(_resendLeft),
-            textAlign: TextAlign.center,
-            style: theme.textTheme.bodySmall,
-          )
-        else
+        if (telegram)
+          // Server cooldown'i SMS bilan umumiy: 429 bo'lsa `_sendTo` taymerni
+          // serverning `retry_after` qiymatiga qo'yadi.
           TextButton(
+            key: const ValueKey('auth-otp-sms'),
             onPressed: locked ? null : _resend,
-            child: Text(l10n.authOtpResend),
-          ),
+            child: Text(l10n.authOtpViaSms),
+          )
+        else ...[
+          if (_resendLeft > 0)
+            Text(
+              l10n.authOtpResendIn(_resendLeft),
+              textAlign: TextAlign.center,
+              style: theme.textTheme.bodySmall,
+            )
+          else
+            TextButton(
+              onPressed: locked ? null : _resend,
+              child: Text(l10n.authOtpResend),
+            ),
+          if (oidc) ...[
+            // Android: SMS kelmasa — kodsiz «Telegram orqali kirish».
+            TextButton(
+              key: const ValueKey('auth-otp-telegram-login'),
+              onPressed: locked ? null : _startTelegramLogin,
+              child: Text(l10n.authOtpTelegramLogin),
+            ),
+            _TelegramLoginStatus(telegramLogin),
+          ] else
+            TextButton(
+              key: const ValueKey('auth-otp-telegram'),
+              onPressed: locked ? null : _switchToTelegram,
+              child: Text(l10n.authOtpTelegramFallback),
+            ),
+        ],
       ],
     );
   }
+}
+
+/// «Telegram orqali kirish» holati: kutish izohi yoki xato.
+class _TelegramLoginStatus extends StatelessWidget {
+  const _TelegramLoginStatus(this.login);
+
+  final TelegramLoginState login;
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context);
+    final theme = Theme.of(context);
+    final (String? text, bool isError) = switch (login) {
+      TelegramLoginState(failure: final ApiFailure failure) => (
+        failure.localize(l10n),
+        true,
+      ),
+      TelegramLoginState(notice: TelegramLoginNotice.openFailed) => (
+        l10n.authTelegramOpenFailed,
+        true,
+      ),
+      TelegramLoginState(notice: TelegramLoginNotice.cancelled) => (
+        l10n.authTelegramLoginCancelled,
+        true,
+      ),
+      TelegramLoginState(phase: TelegramLoginPhase.waiting) => (
+        l10n.authTelegramLoginHint,
+        false,
+      ),
+      TelegramLoginState(phase: TelegramLoginPhase.completing) => (
+        l10n.authTelegramLoginCompleting,
+        false,
+      ),
+      _ => (null, false),
+    };
+    if (text == null || text.isEmpty) return const SizedBox.shrink();
+    return Padding(
+      padding: const EdgeInsets.only(top: AppSpacing.sm),
+      child: Text(
+        text,
+        key: const ValueKey('auth-telegram-login-status'),
+        textAlign: TextAlign.center,
+        style: theme.textTheme.bodySmall?.copyWith(
+          color: isError
+              ? theme.colorScheme.error
+              : theme.colorScheme.onSurfaceVariant,
+        ),
+      ),
+    );
+  }
+}
+
+/// Buferdagi matndan 6 xonali kodni ajratadi: «123456», «123 456» yoki
+/// butun xabar («...kirish kodi: 123456. ...»). Topilmasa `null`.
+@visibleForTesting
+String? extractOtpCode(String? text) {
+  if (text == null) return null;
+  final compact = text.replaceAll(RegExp(r'\s'), '');
+  if (RegExp(r'^\d{6}$').hasMatch(compact)) return compact;
+  final match = RegExp(r'(?<!\d)\d{6}(?!\d)').firstMatch(text);
+  return match?.group(0);
 }
 
 String _safeReturnTo(String? raw) {

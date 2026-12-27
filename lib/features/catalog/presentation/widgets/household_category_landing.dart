@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 
 import '../../../../core/localization/uzbek_transliterator.dart';
 import '../../../../core/ui/theme/app_dimens.dart';
+import '../../../../core/ui/widgets/ornament_loading.dart';
 import '../../../../generated/l10n/app_localizations.dart';
 import '../../data/product_models.dart';
 
@@ -38,7 +39,9 @@ class _VisualSpec {
 
   final HouseholdCategoryGroup group;
   final int order;
-  final String assetName;
+
+  /// Lokal rasm; `null` — admin yuklagan kategoriya rasmi (`image`) ishlatiladi.
+  final String? assetName;
 }
 
 const _assetRoot = 'assets/categories/household';
@@ -162,6 +165,92 @@ const Map<String, _VisualSpec> _visuals = {
     2,
     'assorted-goods.webp',
   ),
+  // Qayta tuzilgan bo'limlar (xaridor tilidagi nomlar). Tartibni server
+  // (`sort_order`) beradi; bu yerda faqat guruh va lokal rasm.
+  "uy-ro'zg'or va tozalik": _VisualSpec(
+    HouseholdCategoryGroup.kitchenLiving,
+    0,
+    'plastic-housewares.webp',
+  ),
+  'oshxona': _VisualSpec(
+    HouseholdCategoryGroup.kitchenLiving,
+    1,
+    'kitchenware.webp',
+  ),
+  'plyonka, paket va dasturxon': _VisualSpec(
+    HouseholdCategoryGroup.kitchenLiving,
+    2,
+    'bags-tablecloths.webp',
+  ),
+  'maktab va ofis': _VisualSpec(
+    HouseholdCategoryGroup.kitchenLiving,
+    3,
+    'stationery.webp',
+  ),
+  'kiyim va aksessuarlar': _VisualSpec(
+    HouseholdCategoryGroup.clothingCare,
+    0,
+    'clothing.webp',
+  ),
+  "go'zallik va sog'liq": _VisualSpec(
+    HouseholdCategoryGroup.clothingCare,
+    2,
+    'perfumery.webp',
+  ),
+  "qurilish va ta'mir": _VisualSpec(
+    HouseholdCategoryGroup.homeTools,
+    0,
+    'construction.webp',
+  ),
+  'santexnika va gaz': _VisualSpec(HouseholdCategoryGroup.homeTools, 1, null),
+  'elektr va yoritish': _VisualSpec(HouseholdCategoryGroup.homeTools, 2, null),
+  'asboblar': _VisualSpec(HouseholdCategoryGroup.homeTools, 3, 'tools.webp'),
+  "bog' va tomorqa": _VisualSpec(HouseholdCategoryGroup.homeTools, 4, null),
+  'benzoarra va trimmer': _VisualSpec(
+    HouseholdCategoryGroup.homeTools,
+    5,
+    'chainsaw-parts.webp',
+  ),
+  'elektronika': _VisualSpec(
+    HouseholdCategoryGroup.techTransport,
+    1,
+    'electronics.webp',
+  ),
+  'telefon aksessuarlari': _VisualSpec(
+    HouseholdCategoryGroup.techTransport,
+    2,
+    'phone-parts.webp',
+  ),
+  'avtotovarlar': _VisualSpec(
+    HouseholdCategoryGroup.techTransport,
+    3,
+    'car-accessories.webp',
+  ),
+  'velosiped va samokat': _VisualSpec(
+    HouseholdCategoryGroup.techTransport,
+    4,
+    'bicycle-parts.webp',
+  ),
+  "bolalar va o'yinchoqlar": _VisualSpec(
+    HouseholdCategoryGroup.kidsHobbyOther,
+    0,
+    'toys.webp',
+  ),
+  'sport va baliq ovi': _VisualSpec(
+    HouseholdCategoryGroup.kidsHobbyOther,
+    1,
+    'fishing-supplies.webp',
+  ),
+  "sovg'a va bayram": _VisualSpec(
+    HouseholdCategoryGroup.kidsHobbyOther,
+    2,
+    null,
+  ),
+  'boshqa tovarlar': _VisualSpec(
+    HouseholdCategoryGroup.kidsHobbyOther,
+    3,
+    'assorted-goods.webp',
+  ),
 };
 
 String normalizeHouseholdCategoryName(String value) =>
@@ -190,10 +279,15 @@ List<HouseholdCategorySection> buildHouseholdCategorySections(
     grouped.putIfAbsent(group, () => []).add((
       item: HouseholdCategoryItem(
         category: category,
-        assetPath: spec == null ? null : '$_assetRoot/${spec.assetName}',
+        assetPath: spec?.assetName == null
+            ? null
+            : '$_assetRoot/${spec!.assetName}',
         panelColor: _panelColors[spec?.assetName] ?? const Color(0xFFF1EFEC),
       ),
-      order: spec?.order ?? 1000,
+      // Server tartibi (admin/`sort_order`) ustun; berilmagan bo'lsa — lokal.
+      order: category.sortOrder > 0
+          ? category.sortOrder
+          : (spec?.order ?? 1000),
     ));
   }
 
@@ -249,66 +343,6 @@ class HouseholdCategoryLandingSliver extends StatelessWidget {
           key: ValueKey('household-section-${sections[index].group.name}'),
           section: sections[index],
           onCategoryTap: onCategoryTap,
-        ),
-      ),
-    );
-  }
-}
-
-class HouseholdCategoryLandingSkeleton extends StatelessWidget {
-  const HouseholdCategoryLandingSkeleton({super.key});
-
-  @override
-  Widget build(BuildContext context) {
-    final color = Theme.of(context).colorScheme.surfaceContainerHighest;
-    return SliverPadding(
-      padding: const EdgeInsets.all(16),
-      sliver: SliverList.separated(
-        itemCount: 3,
-        separatorBuilder: (_, _) => const SizedBox(height: 32),
-        itemBuilder: (_, section) => Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Container(width: 210, height: 24, color: color),
-            const SizedBox(height: 12),
-            for (var row = 0; row < 2; row++) ...[
-              if (row > 0) const SizedBox(height: 12),
-              Row(
-                children: [
-                  for (var column = 0; column < 2; column++) ...[
-                    if (column > 0) const SizedBox(width: 12),
-                    Expanded(
-                      child: ClipRRect(
-                        key: ValueKey(
-                          'household-skeleton-$section-$row-$column',
-                        ),
-                        borderRadius: BorderRadius.circular(20),
-                        child: Column(
-                          children: [
-                            AspectRatio(
-                              aspectRatio: 4 / 3,
-                              child: ColoredBox(color: color),
-                            ),
-                            Container(
-                              height: 62,
-                              color: color.withValues(alpha: 0.55),
-                              padding: const EdgeInsets.all(12),
-                              alignment: Alignment.centerLeft,
-                              child: Container(
-                                width: 88,
-                                height: 15,
-                                color: color,
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                    ),
-                  ],
-                ],
-              ),
-            ],
-          ],
         ),
       ),
     );
@@ -454,7 +488,9 @@ class _CategoryCard extends StatelessWidget {
           children: [
             AspectRatio(
               aspectRatio: 4 / 3,
-              child: ExcludeSemantics(child: _CategoryImage(item: item)),
+              child: ExcludeSemantics(
+                child: HouseholdCategoryImage(item: item),
+              ),
             ),
             SizedBox(
               height: captionHeight,
@@ -479,8 +515,13 @@ class _CategoryCard extends StatelessWidget {
   );
 }
 
-class _CategoryImage extends StatelessWidget {
-  const _CategoryImage({required this.item});
+class HouseholdCategoryImage extends StatelessWidget {
+  const HouseholdCategoryImage({
+    required this.item,
+    this.cacheWidth = 768,
+    super.key,
+  });
+  final int cacheWidth;
 
   final HouseholdCategoryItem item;
 
@@ -491,7 +532,7 @@ class _CategoryImage extends StatelessWidget {
       return Image.asset(
         local,
         fit: BoxFit.cover,
-        cacheWidth: 768,
+        cacheWidth: cacheWidth,
         errorBuilder: (_, _, _) => _remoteOrFallback(context),
       );
     }
@@ -504,8 +545,13 @@ class _CategoryImage extends StatelessWidget {
       return CachedNetworkImage(
         imageUrl: remote,
         fit: BoxFit.cover,
-        memCacheWidth: 768,
-        placeholder: (_, _) => _fallback(context),
+        memCacheWidth: cacheWidth,
+        fadeOutDuration: Duration.zero,
+        placeholderFadeInDuration: Duration.zero,
+        placeholder: (_, _) => ColoredBox(
+          color: item.panelColor,
+          child: const OrnamentLoading.image(),
+        ),
         errorWidget: (_, _, _) => _fallback(context),
       );
     }

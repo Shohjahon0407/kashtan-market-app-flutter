@@ -99,6 +99,114 @@ abstract class AppLocalizations {
     Locale('ru'),
   ];
 
+  /// No description provided for @catalogFilters.
+  ///
+  /// In uz, this message translates to:
+  /// **'Filtrlar'**
+  String get catalogFilters;
+
+  /// No description provided for @orderCheckPending.
+  ///
+  /// In uz, this message translates to:
+  /// **'Buyurtmani tekshirish'**
+  String get orderCheckPending;
+
+  /// No description provided for @orderDamaged.
+  ///
+  /// In uz, this message translates to:
+  /// **'Oldingi urinishni tiklab bo‘lmadi. Yangi xariddan oldin buyurtmalaringizni tekshiring.'**
+  String get orderDamaged;
+
+  /// No description provided for @orderChecked.
+  ///
+  /// In uz, this message translates to:
+  /// **'Buyurtmalarni tekshirdim'**
+  String get orderChecked;
+
+  /// No description provided for @orderAgain.
+  ///
+  /// In uz, this message translates to:
+  /// **'Qayta buyurtma'**
+  String get orderAgain;
+
+  /// No description provided for @orderAddAvailable.
+  ///
+  /// In uz, this message translates to:
+  /// **'Tanlanganlarni savatga qo‘shish'**
+  String get orderAddAvailable;
+
+  /// No description provided for @orderRecheck.
+  ///
+  /// In uz, this message translates to:
+  /// **'Narx yoki qoldiq o‘zgardi. Qayta tekshiring.'**
+  String get orderRecheck;
+
+  /// No description provided for @orderReselect.
+  ///
+  /// In uz, this message translates to:
+  /// **'Qayta tanlang'**
+  String get orderReselect;
+
+  /// No description provided for @orderLastSync.
+  ///
+  /// In uz, this message translates to:
+  /// **'Oxirgi yangilanish'**
+  String get orderLastSync;
+
+  /// No description provided for @orderStale.
+  ///
+  /// In uz, this message translates to:
+  /// **'Yangilanmadi. Eski ma’lumot ko‘rsatilmoqda.'**
+  String get orderStale;
+
+  /// No description provided for @searchAvailable.
+  ///
+  /// In uz, this message translates to:
+  /// **'Faqat mavjud'**
+  String get searchAvailable;
+
+  /// No description provided for @searchPopular.
+  ///
+  /// In uz, this message translates to:
+  /// **'Ommabop qidiruvlar'**
+  String get searchPopular;
+
+  /// No description provided for @paymeCheckFailed.
+  ///
+  /// In uz, this message translates to:
+  /// **'Payme holatini tekshirib bo‘lmadi'**
+  String get paymeCheckFailed;
+
+  /// No description provided for @homeMarinade.
+  ///
+  /// In uz, this message translates to:
+  /// **'Marinovka'**
+  String get homeMarinade;
+
+  /// No description provided for @homeNoStores.
+  ///
+  /// In uz, this message translates to:
+  /// **'Hozircha ochiq do‘kon yo‘q'**
+  String get homeNoStores;
+
+  /// No description provided for @shashlikSubtitle.
+  ///
+  /// In uz, this message translates to:
+  /// **'Pishirishga tayyor marinadlangan mahsulotlar'**
+  String get shashlikSubtitle;
+
+  /// No description provided for @shashlikSearchHint.
+  ///
+  /// In uz, this message translates to:
+  /// **'Shashlik, ko‘mir yoki boshqa mahsulot'**
+  String get shashlikSearchHint;
+
+  /// No description provided for @shashlikKg.
+  ///
+  /// In uz, this message translates to:
+  /// **'kg'**
+  String get shashlikKg;
+
   /// No description provided for @shashlikCartUpdated.
   ///
   /// In uz, this message translates to:
@@ -150,7 +258,7 @@ abstract class AppLocalizations {
   /// No description provided for @cartItemsLine.
   ///
   /// In uz, this message translates to:
-  /// **'{count} ta tovar'**
+  /// **'{count} ta mahsulot'**
   String cartItemsLine(int count);
 
   /// No description provided for @cartDiscount.
@@ -228,7 +336,7 @@ abstract class AppLocalizations {
   /// No description provided for @checkoutPickupStoreLabel.
   ///
   /// In uz, this message translates to:
-  /// **'Do\'kondan olib ketish'**
+  /// **'Do‘kondan olib ketish'**
   String get checkoutPickupStoreLabel;
 
   /// No description provided for @checkoutQuoteCalculating.
@@ -264,25 +372,31 @@ abstract class AppLocalizations {
   /// No description provided for @checkoutRecipientReset.
   ///
   /// In uz, this message translates to:
-  /// **'O\'zimga'**
+  /// **'O‘zimga'**
   String get checkoutRecipientReset;
 
   /// No description provided for @checkoutRecipientPhoneInvalid.
   ///
   /// In uz, this message translates to:
-  /// **'Telefon raqamini to\'g\'ri kiriting'**
+  /// **'Telefon raqamini to‘g‘ri kiriting'**
   String get checkoutRecipientPhoneInvalid;
+
+  /// No description provided for @checkoutRecipientNameRequired.
+  ///
+  /// In uz, this message translates to:
+  /// **'Oluvchining ismini kiriting'**
+  String get checkoutRecipientNameRequired;
 
   /// No description provided for @checkoutPickupReadyHint.
   ///
   /// In uz, this message translates to:
-  /// **'Tayyor bo\'lgach xabar beramiz'**
+  /// **'Tayyor bo‘lgach xabar beramiz'**
   String get checkoutPickupReadyHint;
 
   /// No description provided for @checkoutPaymentType.
   ///
   /// In uz, this message translates to:
-  /// **'To\'lov turi'**
+  /// **'To‘lov turi'**
   String get checkoutPaymentType;
 
   /// No description provided for @checkoutOrderSummary.
@@ -294,13 +408,13 @@ abstract class AppLocalizations {
   /// No description provided for @checkoutPayOnReceive.
   ///
   /// In uz, this message translates to:
-  /// **'Olinganda to\'lanadi'**
+  /// **'Olinganda to‘lanadi'**
   String get checkoutPayOnReceive;
 
   /// No description provided for @checkoutPayOnReceiveCaption.
   ///
   /// In uz, this message translates to:
-  /// **'Kuryerga yoki do\'konda naqd pul bilan'**
+  /// **'Kuryerga yoki do‘konda naqd pul bilan'**
   String get checkoutPayOnReceiveCaption;
 
   /// No description provided for @checkoutPayOnlineCaption.
@@ -312,7 +426,7 @@ abstract class AppLocalizations {
   /// No description provided for @checkoutPayWithPayme.
   ///
   /// In uz, this message translates to:
-  /// **'Payme orqali to\'lash'**
+  /// **'Payme orqali to‘lash'**
   String get checkoutPayWithPayme;
 
   /// No description provided for @checkoutDeliveryFree.
@@ -392,6 +506,24 @@ abstract class AppLocalizations {
   /// In uz, this message translates to:
   /// **'Tanlangan miqdor hozircha mavjud emas. Miqdorni kamaytiring.'**
   String get cartStockUnavailable;
+
+  /// No description provided for @cartStockAvailableOnly.
+  ///
+  /// In uz, this message translates to:
+  /// **'Omborda faqat {count} ta qoldi'**
+  String cartStockAvailableOnly(int count);
+
+  /// No description provided for @cartWeightLimit.
+  ///
+  /// In uz, this message translates to:
+  /// **'Bir buyurtmada ko‘pi bilan {kg} kg go‘sht olish mumkin'**
+  String cartWeightLimit(String kg);
+
+  /// No description provided for @cartQuantityLimit.
+  ///
+  /// In uz, this message translates to:
+  /// **'Bitta mahsulotdan ko‘pi bilan {count} ta qo‘shish mumkin'**
+  String cartQuantityLimit(int count);
 
   /// No description provided for @cartProductsTitle.
   ///
@@ -531,6 +663,72 @@ abstract class AppLocalizations {
   /// **'Nuqtani yashil doira ichida tanlang. Hududdan tashqaridagi manzilni tasdiqlab bo‘lmaydi.'**
   String get addressRadiusLimit;
 
+  /// No description provided for @mapLocateMe.
+  ///
+  /// In uz, this message translates to:
+  /// **'Joylashuvim'**
+  String get mapLocateMe;
+
+  /// No description provided for @mapChooseHere.
+  ///
+  /// In uz, this message translates to:
+  /// **'Shu joyni tanlash'**
+  String get mapChooseHere;
+
+  /// No description provided for @mapAddressDetails.
+  ///
+  /// In uz, this message translates to:
+  /// **'Manzil tafsilotlari'**
+  String get mapAddressDetails;
+
+  /// No description provided for @mapMoveHint.
+  ///
+  /// In uz, this message translates to:
+  /// **'Xaritani suring yoki kerakli joyni bosing'**
+  String get mapMoveHint;
+
+  /// No description provided for @promoTitle.
+  ///
+  /// In uz, this message translates to:
+  /// **'Bepul yetkazishlarim'**
+  String get promoTitle;
+
+  /// No description provided for @promoGuest.
+  ///
+  /// In uz, this message translates to:
+  /// **'Ilk {count} ta buyurtmada yetkazish bepul'**
+  String promoGuest(int count);
+
+  /// No description provided for @promoLeft.
+  ///
+  /// In uz, this message translates to:
+  /// **'{limit} tadan {count} ta bepul yetkazish qoldi'**
+  String promoLeft(int limit, int count);
+
+  /// No description provided for @promoRules.
+  ///
+  /// In uz, this message translates to:
+  /// **'Barcha do‘konlar uchun umumiy. Mahsulotlar pulli. Bir qurilmada faqat birinchi tasdiqlangan akkaunt uchun.'**
+  String get promoRules;
+
+  /// No description provided for @promoDiscount.
+  ///
+  /// In uz, this message translates to:
+  /// **'Yetkazish chegirmasi'**
+  String get promoDiscount;
+
+  /// No description provided for @promoSaved.
+  ///
+  /// In uz, this message translates to:
+  /// **'Tejaysiz: {amount} · Keyin qoladi: {count} ta'**
+  String promoSaved(String amount, int count);
+
+  /// No description provided for @promoChanged.
+  ///
+  /// In uz, this message translates to:
+  /// **'Yetkazish narxi o‘zgardi. Jami summani qayta tekshiring.'**
+  String get promoChanged;
+
   /// No description provided for @addressAddTitle.
   ///
   /// In uz, this message translates to:
@@ -588,13 +786,13 @@ abstract class AppLocalizations {
   /// No description provided for @addressCourierNote.
   ///
   /// In uz, this message translates to:
-  /// **'Kuryer uchun mo‘ljal yoki izoh (ixtiyoriy)'**
+  /// **'Manzilga izoh (ixtiyoriy)'**
   String get addressCourierNote;
 
   /// No description provided for @addressCourierNoteHint.
   ///
   /// In uz, this message translates to:
-  /// **'Masalan: magazin orqasidagi darvoza, domofon kodi 124'**
+  /// **'Masalan: do‘kon orqasidagi darvoza, domofon kodi 124'**
   String get addressCourierNoteHint;
 
   /// No description provided for @addressConfirmPoint.
@@ -741,6 +939,18 @@ abstract class AppLocalizations {
   /// **'Piyozsiz bo‘lsin'**
   String get checkoutNoteNoOnion;
 
+  /// No description provided for @checkoutNotePickupPlaceholder.
+  ///
+  /// In uz, this message translates to:
+  /// **'Masalan, qachon olib ketishingiz yoki buyurtma bo‘yicha izoh...'**
+  String get checkoutNotePickupPlaceholder;
+
+  /// No description provided for @checkoutNoteCallWhenReady.
+  ///
+  /// In uz, this message translates to:
+  /// **'Tayyor bo‘lganda qo‘ng‘iroq qiling'**
+  String get checkoutNoteCallWhenReady;
+
   /// No description provided for @checkoutCostBreakdown.
   ///
   /// In uz, this message translates to:
@@ -764,6 +974,12 @@ abstract class AppLocalizations {
   /// In uz, this message translates to:
   /// **'Tasdiqlashdan oldin manzil va buyurtmani tekshiring'**
   String get checkoutReviewHint;
+
+  /// No description provided for @checkoutReviewHintPickup.
+  ///
+  /// In uz, this message translates to:
+  /// **'Tasdiqlashdan oldin filial va buyurtmani tekshiring'**
+  String get checkoutReviewHintPickup;
 
   /// No description provided for @checkoutHelpTitle.
   ///
@@ -795,10 +1011,16 @@ abstract class AppLocalizations {
   /// **'Rasmsizlarni ko‘rsatish'**
   String get catalogImagelessShow;
 
+  /// No description provided for @catalogUnavailableShow.
+  ///
+  /// In uz, this message translates to:
+  /// **'Sotuvda yo‘q mahsulotlarni ko‘rsatish'**
+  String get catalogUnavailableShow;
+
   /// No description provided for @addressLocationUnavailable.
   ///
   /// In uz, this message translates to:
-  /// **'Lokatsiyani aniqlab bo‘lmadi. GPS’ni tekshiring yoki xaritada nuqtani qo‘lda tanlang.'**
+  /// **'Joylashuvni aniqlab bo‘lmadi. GPS’ni tekshiring yoki xaritada nuqtani qo‘lda tanlang.'**
   String get addressLocationUnavailable;
 
   /// Ilova nomi
@@ -816,7 +1038,7 @@ abstract class AppLocalizations {
   /// No description provided for @commonFieldRequired.
   ///
   /// In uz, this message translates to:
-  /// **'Bu maydonni to\'ldiring'**
+  /// **'Bu maydonni to‘ldiring'**
   String get commonFieldRequired;
 
   /// No description provided for @commonCancel.
@@ -861,10 +1083,16 @@ abstract class AppLocalizations {
   /// **'Yuklanmoqda...'**
   String get commonLoading;
 
+  /// No description provided for @commonLoadingSlow.
+  ///
+  /// In uz, this message translates to:
+  /// **'Biroz ko‘proq vaqt ketyapti…'**
+  String get commonLoadingSlow;
+
   /// No description provided for @commonEmpty.
   ///
   /// In uz, this message translates to:
-  /// **'Hozircha bo\'sh'**
+  /// **'Hozircha bo‘sh'**
   String get commonEmpty;
 
   /// No description provided for @commonYes.
@@ -876,7 +1104,7 @@ abstract class AppLocalizations {
   /// No description provided for @commonNo.
   ///
   /// In uz, this message translates to:
-  /// **'Yo\'q'**
+  /// **'Yo‘q'**
   String get commonNo;
 
   /// No description provided for @offlineBanner.
@@ -930,7 +1158,7 @@ abstract class AppLocalizations {
   /// No description provided for @errorThrottled.
   ///
   /// In uz, this message translates to:
-  /// **'Juda ko\'p urinish. Biroz kuting.'**
+  /// **'Juda ko‘p urinish. Biroz kuting.'**
   String get errorThrottled;
 
   /// No description provided for @errorNotFound.
@@ -942,7 +1170,7 @@ abstract class AppLocalizations {
   /// No description provided for @errorForbidden.
   ///
   /// In uz, this message translates to:
-  /// **'Bu amalga ruxsat yo\'q.'**
+  /// **'Bu amalga ruxsat yo‘q.'**
   String get errorForbidden;
 
   /// No description provided for @authPhoneTitle.
@@ -960,14 +1188,32 @@ abstract class AppLocalizations {
   /// No description provided for @authRequiredTitle.
   ///
   /// In uz, this message translates to:
-  /// **'Avval ilovaga kiring'**
+  /// **'Xush kelibsiz!'**
   String get authRequiredTitle;
 
   /// No description provided for @authRequiredSubtitle.
   ///
   /// In uz, this message translates to:
-  /// **'Davom etish uchun telefon raqamingizni kiriting'**
+  /// **'Kirish usulini tanlang'**
   String get authRequiredSubtitle;
+
+  /// No description provided for @authByPhone.
+  ///
+  /// In uz, this message translates to:
+  /// **'Telefon raqami orqali kirish'**
+  String get authByPhone;
+
+  /// No description provided for @authOr.
+  ///
+  /// In uz, this message translates to:
+  /// **'yoki'**
+  String get authOr;
+
+  /// No description provided for @authBotNumber.
+  ///
+  /// In uz, this message translates to:
+  /// **'Botdan kod olish uchun raqamingizni kiriting'**
+  String get authBotNumber;
 
   /// No description provided for @authPhoneHint.
   ///
@@ -1056,13 +1302,13 @@ abstract class AppLocalizations {
   /// No description provided for @authErrorOtpHourLimit.
   ///
   /// In uz, this message translates to:
-  /// **'Bir soatda 9 martadan ko\'p kod so\'rab bo\'lmaydi.'**
+  /// **'Bir soatda 9 martadan ko‘p kod so‘rab bo‘lmaydi.'**
   String get authErrorOtpHourLimit;
 
   /// No description provided for @authErrorOtpInvalid.
   ///
   /// In uz, this message translates to:
-  /// **'Kod noto\'g\'ri. Qaytadan tekshiring.'**
+  /// **'Kod noto‘g‘ri. Qaytadan tekshiring.'**
   String get authErrorOtpInvalid;
 
   /// No description provided for @authErrorOtpExpired.
@@ -1080,13 +1326,13 @@ abstract class AppLocalizations {
   /// No description provided for @authErrorSmsFailed.
   ///
   /// In uz, this message translates to:
-  /// **'SMS yuborilmadi. Birozdan so\'ng urinib ko\'ring.'**
+  /// **'SMS yuborilmadi. Birozdan so‘ng urinib ko‘ring.'**
   String get authErrorSmsFailed;
 
   /// No description provided for @authErrorInvalidPhone.
   ///
   /// In uz, this message translates to:
-  /// **'Telefon raqam noto\'g\'ri.'**
+  /// **'Telefon raqam noto‘g‘ri.'**
   String get authErrorInvalidPhone;
 
   /// No description provided for @onboardingNameTitle.
@@ -1098,7 +1344,7 @@ abstract class AppLocalizations {
   /// No description provided for @onboardingNameSubtitle.
   ///
   /// In uz, this message translates to:
-  /// **'Buyurtmalarda ko\'rsatiladi'**
+  /// **'Buyurtmalarda ko‘rsatiladi'**
   String get onboardingNameSubtitle;
 
   /// No description provided for @onboardingLocationTitle.
@@ -1140,8 +1386,110 @@ abstract class AppLocalizations {
   /// No description provided for @storeMeat.
   ///
   /// In uz, this message translates to:
-  /// **'Go\'sht mahsulotlari'**
+  /// **'Go‘sht mahsulotlari'**
   String get storeMeat;
+
+  /// No description provided for @storeMeatAssortment.
+  ///
+  /// In uz, this message translates to:
+  /// **'Mol, qo‘y va ot go‘shti, qazi'**
+  String get storeMeatAssortment;
+
+  /// No description provided for @meatShop.
+  ///
+  /// In uz, this message translates to:
+  /// **'Go‘sht do‘koni'**
+  String get meatShop;
+
+  /// No description provided for @meatSearch.
+  ///
+  /// In uz, this message translates to:
+  /// **'Go‘sht va qazi qidiring'**
+  String get meatSearch;
+
+  /// No description provided for @meatBeef.
+  ///
+  /// In uz, this message translates to:
+  /// **'Mol'**
+  String get meatBeef;
+
+  /// No description provided for @meatLamb.
+  ///
+  /// In uz, this message translates to:
+  /// **'Qo‘y'**
+  String get meatLamb;
+
+  /// No description provided for @meatHorse.
+  ///
+  /// In uz, this message translates to:
+  /// **'Ot'**
+  String get meatHorse;
+
+  /// No description provided for @meatLiver.
+  ///
+  /// In uz, this message translates to:
+  /// **'Jigar'**
+  String get meatLiver;
+
+  /// No description provided for @meatOther.
+  ///
+  /// In uz, this message translates to:
+  /// **'Boshqa'**
+  String get meatOther;
+
+  /// No description provided for @meatChooseWeight.
+  ///
+  /// In uz, this message translates to:
+  /// **'Vazn tanlash'**
+  String get meatChooseWeight;
+
+  /// No description provided for @meatChooseCount.
+  ///
+  /// In uz, this message translates to:
+  /// **'Miqdor tanlash'**
+  String get meatChooseCount;
+
+  /// No description provided for @meatWeight.
+  ///
+  /// In uz, this message translates to:
+  /// **'Vazn'**
+  String get meatWeight;
+
+  /// No description provided for @meatGram.
+  ///
+  /// In uz, this message translates to:
+  /// **'g'**
+  String get meatGram;
+
+  /// No description provided for @meatKg.
+  ///
+  /// In uz, this message translates to:
+  /// **'kg'**
+  String get meatKg;
+
+  /// No description provided for @meatRemaining.
+  ///
+  /// In uz, this message translates to:
+  /// **'Yana {kg} kg qo‘shish mumkin'**
+  String meatRemaining(String kg);
+
+  /// No description provided for @meatLimitReached.
+  ///
+  /// In uz, this message translates to:
+  /// **'Vazn chegarasiga yetdingiz'**
+  String get meatLimitReached;
+
+  /// No description provided for @meatOrderWeight.
+  ///
+  /// In uz, this message translates to:
+  /// **'Buyurtma vazni'**
+  String get meatOrderWeight;
+
+  /// No description provided for @meatOverLimit.
+  ///
+  /// In uz, this message translates to:
+  /// **'Vaznni {kg} kg ga kamaytiring'**
+  String meatOverLimit(String kg);
 
   /// No description provided for @meatProductLamb.
   ///
@@ -1296,8 +1644,14 @@ abstract class AppLocalizations {
   /// No description provided for @shashlikQuantityInvalid.
   ///
   /// In uz, this message translates to:
-  /// **'1 dan 999 999 gacha butun son kiriting'**
-  String get shashlikQuantityInvalid;
+  /// **'1 dan {max} gacha butun son kiriting'**
+  String shashlikQuantityInvalid(int max);
+
+  /// No description provided for @meatWeightLimitHint.
+  ///
+  /// In uz, this message translates to:
+  /// **'Bir buyurtmada ko‘pi bilan {kg} kg'**
+  String meatWeightLimitHint(String kg);
 
   /// No description provided for @shashlikAddToCart.
   ///
@@ -1344,7 +1698,7 @@ abstract class AppLocalizations {
   /// No description provided for @cartEmpty.
   ///
   /// In uz, this message translates to:
-  /// **'Savat bo\'sh'**
+  /// **'Savat bo‘sh'**
   String get cartEmpty;
 
   /// No description provided for @cartEmptyNow.
@@ -1392,13 +1746,13 @@ abstract class AppLocalizations {
   /// No description provided for @cartEmptyStore.
   ///
   /// In uz, this message translates to:
-  /// **'savat bo\'sh'**
+  /// **'Savat bo‘sh'**
   String get cartEmptyStore;
 
   /// No description provided for @cartMainSubtitle.
   ///
   /// In uz, this message translates to:
-  /// **'Har bir do\'kon alohida yetkazadi — buyurtmalar ham alohida beriladi'**
+  /// **'Har bir do‘kon alohida yetkazadi — buyurtmalar ham alohida beriladi'**
   String get cartMainSubtitle;
 
   /// No description provided for @cartItemsCount.
@@ -1440,7 +1794,7 @@ abstract class AppLocalizations {
   /// No description provided for @ordersEmpty.
   ///
   /// In uz, this message translates to:
-  /// **'Hozircha buyurtma yo\'q'**
+  /// **'Hozircha buyurtma yo‘q'**
   String get ordersEmpty;
 
   /// No description provided for @profileTitle.
@@ -1464,19 +1818,19 @@ abstract class AppLocalizations {
   /// No description provided for @profileDeleteAccount.
   ///
   /// In uz, this message translates to:
-  /// **'Hisobni o\'chirish'**
+  /// **'Hisobni o‘chirish'**
   String get profileDeleteAccount;
 
   /// No description provided for @profileDeleteAccountTitle.
   ///
   /// In uz, this message translates to:
-  /// **'Hisobni butunlay o\'chirish'**
+  /// **'Hisobni butunlay o‘chirish'**
   String get profileDeleteAccountTitle;
 
   /// No description provided for @profileDeleteAccountWarning.
   ///
   /// In uz, this message translates to:
-  /// **'Ismingiz, telefon raqamingiz, manzillaringiz, savatingiz, sevimlilaringiz va sharhlaringiz o\'chiriladi. Bu amalni qaytarib bo\'lmaydi. Tasdiqlash uchun telefoningizga SMS kod yuboramiz.'**
+  /// **'Ismingiz, telefon raqamingiz, manzillaringiz, savatingiz, sevimlilaringiz va sharhlaringiz o‘chiriladi. Bu amalni qaytarib bo‘lmaydi. Tasdiqlash uchun telefoningizga SMS kod yuboramiz.'**
   String get profileDeleteAccountWarning;
 
   /// No description provided for @profileDeleteAccountSendCode.
@@ -1488,13 +1842,13 @@ abstract class AppLocalizations {
   /// No description provided for @profileDeleteAccountCodeHint.
   ///
   /// In uz, this message translates to:
-  /// **'Telefoningizga yuborilgan kodni kiriting. Kod tasdiqlangach hisob darhol o\'chiriladi.'**
+  /// **'Telefoningizga yuborilgan kodni kiriting. Kod tasdiqlangach hisob darhol o‘chiriladi.'**
   String get profileDeleteAccountCodeHint;
 
   /// No description provided for @profileDeleteAccountConfirm.
   ///
   /// In uz, this message translates to:
-  /// **'Butunlay o\'chirish'**
+  /// **'Butunlay o‘chirish'**
   String get profileDeleteAccountConfirm;
 
   /// No description provided for @profileLanguage.
@@ -1508,6 +1862,24 @@ abstract class AppLocalizations {
   /// In uz, this message translates to:
   /// **'Manzillar'**
   String get profileAddresses;
+
+  /// No description provided for @profileSectionAccount.
+  ///
+  /// In uz, this message translates to:
+  /// **'Hisob'**
+  String get profileSectionAccount;
+
+  /// No description provided for @profileSectionHelp.
+  ///
+  /// In uz, this message translates to:
+  /// **'Yordam'**
+  String get profileSectionHelp;
+
+  /// No description provided for @profileSectionLegal.
+  ///
+  /// In uz, this message translates to:
+  /// **'Huquqiy ma’lumot'**
+  String get profileSectionLegal;
 
   /// No description provided for @profileNotifications.
   ///
@@ -1524,7 +1896,7 @@ abstract class AppLocalizations {
   /// No description provided for @languageUz.
   ///
   /// In uz, this message translates to:
-  /// **'O\'zbekcha'**
+  /// **'O‘zbekcha'**
   String get languageUz;
 
   /// No description provided for @languageUzCyrl.
@@ -1554,7 +1926,7 @@ abstract class AppLocalizations {
   /// No description provided for @devFetch.
   ///
   /// In uz, this message translates to:
-  /// **'So\'rov yuborish'**
+  /// **'So‘rov yuborish'**
   String get devFetch;
 
   /// No description provided for @devApiLang.
@@ -1584,19 +1956,19 @@ abstract class AppLocalizations {
   /// No description provided for @errorThrottledSeconds.
   ///
   /// In uz, this message translates to:
-  /// **'Juda ko\'p urinish. {seconds} soniyadan keyin urinib ko\'ring.'**
+  /// **'Juda ko‘p urinish. {seconds} soniyadan keyin urinib ko‘ring.'**
   String errorThrottledSeconds(int seconds);
 
   /// No description provided for @authChangeNumber.
   ///
   /// In uz, this message translates to:
-  /// **'Raqamni o\'zgartirish'**
+  /// **'Raqamni o‘zgartirish'**
   String get authChangeNumber;
 
   /// No description provided for @authOtpHint.
   ///
   /// In uz, this message translates to:
-  /// **'SMS\'dagi 6 xonali kod'**
+  /// **'SMS’dagi 6 xonali kod'**
   String get authOtpHint;
 
   /// No description provided for @authOtpExpired.
@@ -1610,6 +1982,120 @@ abstract class AppLocalizations {
   /// In uz, this message translates to:
   /// **'Bunday operator kodi mavjud emas.'**
   String get authPhoneInvalidOperator;
+
+  /// No description provided for @authTelegramContinue.
+  ///
+  /// In uz, this message translates to:
+  /// **'Telegram orqali kod olish'**
+  String get authTelegramContinue;
+
+  /// No description provided for @authOtpTelegramFallback.
+  ///
+  /// In uz, this message translates to:
+  /// **'SMS kelmadimi? Telegram orqali oling'**
+  String get authOtpTelegramFallback;
+
+  /// No description provided for @authOtpSubtitleTelegram.
+  ///
+  /// In uz, this message translates to:
+  /// **'{phone} uchun kod Telegram’dagi Besh Kashtan botiga keladi: botda «Start» tugmasini bosing va kodni shu yerga kiriting.'**
+  String authOtpSubtitleTelegram(String phone);
+
+  /// No description provided for @authTelegramOpen.
+  ///
+  /// In uz, this message translates to:
+  /// **'Telegram’ni ochish'**
+  String get authTelegramOpen;
+
+  /// No description provided for @authOtpPaste.
+  ///
+  /// In uz, this message translates to:
+  /// **'Kodni qo‘yish'**
+  String get authOtpPaste;
+
+  /// No description provided for @authOtpPasteEmpty.
+  ///
+  /// In uz, this message translates to:
+  /// **'Nusxalangan 6 xonali kod topilmadi.'**
+  String get authOtpPasteEmpty;
+
+  /// No description provided for @authOtpViaSms.
+  ///
+  /// In uz, this message translates to:
+  /// **'Kodni SMS orqali olish'**
+  String get authOtpViaSms;
+
+  /// No description provided for @authErrorTelegramUnavailable.
+  ///
+  /// In uz, this message translates to:
+  /// **'Telegram orqali kirish hozir ishlamayapti. Kodni SMS orqali oling.'**
+  String get authErrorTelegramUnavailable;
+
+  /// No description provided for @authTelegramOpenFailed.
+  ///
+  /// In uz, this message translates to:
+  /// **'Telegram ochilmadi. U o‘rnatilganini tekshiring yoki kodni SMS orqali oling.'**
+  String get authTelegramOpenFailed;
+
+  /// No description provided for @authTelegramLogin.
+  ///
+  /// In uz, this message translates to:
+  /// **'Telegram orqali kirish'**
+  String get authTelegramLogin;
+
+  /// No description provided for @authOtpTelegramLogin.
+  ///
+  /// In uz, this message translates to:
+  /// **'SMS kelmadimi? Telegram orqali kiring'**
+  String get authOtpTelegramLogin;
+
+  /// No description provided for @authTelegramLoginHint.
+  ///
+  /// In uz, this message translates to:
+  /// **'Telegram’da kirishni tasdiqlang va raqamingizni ulashishga ruxsat bering.'**
+  String get authTelegramLoginHint;
+
+  /// No description provided for @authTelegramLoginCompleting.
+  ///
+  /// In uz, this message translates to:
+  /// **'Kirilmoqda…'**
+  String get authTelegramLoginCompleting;
+
+  /// No description provided for @authTelegramLoginCancelled.
+  ///
+  /// In uz, this message translates to:
+  /// **'Telegram’da kirish tasdiqlanmadi. Qaytadan urinib ko‘ring yoki SMS orqali kiring.'**
+  String get authTelegramLoginCancelled;
+
+  /// No description provided for @authErrorTelegramLoginExpired.
+  ///
+  /// In uz, this message translates to:
+  /// **'Kirish muddati tugadi. «Telegram orqali kirish»ni qayta bosing.'**
+  String get authErrorTelegramLoginExpired;
+
+  /// No description provided for @authErrorTelegramLoginFailed.
+  ///
+  /// In uz, this message translates to:
+  /// **'Telegram orqali kirib bo‘lmadi. Qaytadan urinib ko‘ring yoki SMS orqali kiring.'**
+  String get authErrorTelegramLoginFailed;
+
+  /// No description provided for @authErrorTelegramPhoneRequired.
+  ///
+  /// In uz, this message translates to:
+  /// **'Telegram raqamingizni bermadi. Qaytadan urinib, raqamni ulashishga ruxsat bering yoki SMS orqali kiring.'**
+  String get authErrorTelegramPhoneRequired;
+
+  /// No description provided for @authErrorTelegramPhoneNotUz.
+  ///
+  /// In uz, this message translates to:
+  /// **'Telegram’dagi raqamingiz O‘zbekiston raqami emas. SMS orqali kiring.'**
+  String get authErrorTelegramPhoneNotUz;
+
+  /// No description provided for @authErrorAccountBlocked.
+  ///
+  /// In uz, this message translates to:
+  /// **'Bu hisob bloklangan. Qo‘llab-quvvatlash xizmatiga murojaat qiling.'**
+  String get authErrorAccountBlocked;
 
   /// No description provided for @homeGreeting.
   ///
@@ -1635,11 +2121,113 @@ abstract class AppLocalizations {
   /// **'Manzil tanlanmagan'**
   String get homeAddressNotSelected;
 
+  /// No description provided for @homeReturn.
+  ///
+  /// In uz, this message translates to:
+  /// **'Bosh sahifaga qaytish'**
+  String get homeReturn;
+
+  /// No description provided for @homeMeatLabel.
+  ///
+  /// In uz, this message translates to:
+  /// **'Go‘sht'**
+  String get homeMeatLabel;
+
+  /// No description provided for @homeSearchHint.
+  ///
+  /// In uz, this message translates to:
+  /// **'Mahsulot yoki taom qidiring'**
+  String get homeSearchHint;
+
+  /// No description provided for @homeTrackOrder.
+  ///
+  /// In uz, this message translates to:
+  /// **'Buyurtmani kuzatish'**
+  String get homeTrackOrder;
+
   /// No description provided for @homeStoresTitle.
   ///
   /// In uz, this message translates to:
-  /// **'Do\'konlar'**
+  /// **'Do‘konlar'**
   String get homeStoresTitle;
+
+  /// No description provided for @homePreparedGrill.
+  ///
+  /// In uz, this message translates to:
+  /// **'Tayyor shashlik'**
+  String get homePreparedGrill;
+
+  /// No description provided for @homeHouseholdBrand.
+  ///
+  /// In uz, this message translates to:
+  /// **'Xozmak'**
+  String get homeHouseholdBrand;
+
+  /// No description provided for @homeMarinadeCaption.
+  ///
+  /// In uz, this message translates to:
+  /// **'Mangal uchun'**
+  String get homeMarinadeCaption;
+
+  /// No description provided for @homePreparedMeals.
+  ///
+  /// In uz, this message translates to:
+  /// **'Tayyor taomlar'**
+  String get homePreparedMeals;
+
+  /// No description provided for @homeHouseholdDescription.
+  ///
+  /// In uz, this message translates to:
+  /// **'Xozmak · Kundalik buyumlar'**
+  String get homeHouseholdDescription;
+
+  /// No description provided for @homeShashlikTitle.
+  ///
+  /// In uz, this message translates to:
+  /// **'Shashlik marinovka'**
+  String get homeShashlikTitle;
+
+  /// No description provided for @homeShashlikDescription.
+  ///
+  /// In uz, this message translates to:
+  /// **'Mangalda pishirishga tayyor'**
+  String get homeShashlikDescription;
+
+  /// No description provided for @homeOfiyatTitle.
+  ///
+  /// In uz, this message translates to:
+  /// **'Ofiyat restorani'**
+  String get homeOfiyatTitle;
+
+  /// No description provided for @homeOfiyatSubtitle.
+  ///
+  /// In uz, this message translates to:
+  /// **'Milliy taomlar'**
+  String get homeOfiyatSubtitle;
+
+  /// No description provided for @homeOfiyatOrderAction.
+  ///
+  /// In uz, this message translates to:
+  /// **'Menyuni ochish'**
+  String get homeOfiyatOrderAction;
+
+  /// No description provided for @homeGrocerySubtitle.
+  ///
+  /// In uz, this message translates to:
+  /// **'Kundalik mahsulotlar'**
+  String get homeGrocerySubtitle;
+
+  /// No description provided for @homeHouseholdSubtitle.
+  ///
+  /// In uz, this message translates to:
+  /// **'Uy-ro‘zg‘or mollari'**
+  String get homeHouseholdSubtitle;
+
+  /// No description provided for @homeShashlikSubtitle.
+  ///
+  /// In uz, this message translates to:
+  /// **'Pishirishga tayyor'**
+  String get homeShashlikSubtitle;
 
   /// No description provided for @homeMissingProductAction.
   ///
@@ -1687,7 +2275,7 @@ abstract class AppLocalizations {
   ///
   /// In uz, this message translates to:
   /// **'Natijalar {count}'**
-  String searchResultsCount(int count);
+  String searchResultsCount(String count);
 
   /// No description provided for @searchMissingTitle.
   ///
@@ -1698,13 +2286,13 @@ abstract class AppLocalizations {
   /// No description provided for @searchMissingSubtitle.
   ///
   /// In uz, this message translates to:
-  /// **'Yo\'q tovar buyurtmasi bering — matn, rasm yoki ovoz'**
+  /// **'Kerakli mahsulotni so‘rang — matn, rasm yoki ovoz orqali'**
   String get searchMissingSubtitle;
 
   /// No description provided for @storeComingSoon.
   ///
   /// In uz, this message translates to:
-  /// **'Bu bo\'lim keyingi bosqichda quriladi'**
+  /// **'Bu bo‘lim keyingi bosqichda quriladi'**
   String get storeComingSoon;
 
   /// No description provided for @profileSheetTitle.
@@ -1722,7 +2310,7 @@ abstract class AppLocalizations {
   /// No description provided for @profileChooseStore.
   ///
   /// In uz, this message translates to:
-  /// **'Do\'konni tanlang'**
+  /// **'Do‘konni tanlang'**
   String get profileChooseStore;
 
   /// No description provided for @notificationsComingSoon.
@@ -1734,7 +2322,7 @@ abstract class AppLocalizations {
   /// No description provided for @commonDelete.
   ///
   /// In uz, this message translates to:
-  /// **'O\'chirish'**
+  /// **'O‘chirish'**
   String get commonDelete;
 
   /// No description provided for @commonEdit.
@@ -1752,7 +2340,7 @@ abstract class AppLocalizations {
   /// No description provided for @commonAdd.
   ///
   /// In uz, this message translates to:
-  /// **'Qo\'shish'**
+  /// **'Qo‘shish'**
   String get commonAdd;
 
   /// No description provided for @navHome.
@@ -1812,13 +2400,13 @@ abstract class AppLocalizations {
   /// No description provided for @catalogEmpty.
   ///
   /// In uz, this message translates to:
-  /// **'Bu do\'konda hozircha mahsulot yo\'q'**
+  /// **'Bu do‘konda hozircha mahsulot yo‘q'**
   String get catalogEmpty;
 
   /// No description provided for @catalogSearchHint.
   ///
   /// In uz, this message translates to:
-  /// **'Shu do\'kondan qidiring'**
+  /// **'Shu do‘kondan qidiring'**
   String get catalogSearchHint;
 
   /// No description provided for @catalogCategoryFilter.
@@ -1832,6 +2420,78 @@ abstract class AppLocalizations {
   /// In uz, this message translates to:
   /// **'Xozmakdan qidirish'**
   String get householdSearchHint;
+
+  /// No description provided for @catalogSort.
+  ///
+  /// In uz, this message translates to:
+  /// **'Saralash'**
+  String get catalogSort;
+
+  /// No description provided for @catalogStandard.
+  ///
+  /// In uz, this message translates to:
+  /// **'Odatiy tartib'**
+  String get catalogStandard;
+
+  /// No description provided for @catalogCheapest.
+  ///
+  /// In uz, this message translates to:
+  /// **'Avval arzonlari'**
+  String get catalogCheapest;
+
+  /// No description provided for @catalogExpensive.
+  ///
+  /// In uz, this message translates to:
+  /// **'Avval qimmatlari'**
+  String get catalogExpensive;
+
+  /// No description provided for @catalogBestRated.
+  ///
+  /// In uz, this message translates to:
+  /// **'Yuqori baholangan'**
+  String get catalogBestRated;
+
+  /// No description provided for @catalogPrice.
+  ///
+  /// In uz, this message translates to:
+  /// **'Narx'**
+  String get catalogPrice;
+
+  /// No description provided for @catalogPriceMin.
+  ///
+  /// In uz, this message translates to:
+  /// **'Eng kam'**
+  String get catalogPriceMin;
+
+  /// No description provided for @catalogPriceMax.
+  ///
+  /// In uz, this message translates to:
+  /// **'Eng ko‘p'**
+  String get catalogPriceMax;
+
+  /// No description provided for @catalogInvalidRange.
+  ///
+  /// In uz, this message translates to:
+  /// **'Eng kam narx eng yuqori narxdan oshmasligi kerak'**
+  String get catalogInvalidRange;
+
+  /// No description provided for @catalogReset.
+  ///
+  /// In uz, this message translates to:
+  /// **'Filtrlarni tozalash'**
+  String get catalogReset;
+
+  /// No description provided for @catalogApply.
+  ///
+  /// In uz, this message translates to:
+  /// **'Qo‘llash'**
+  String get catalogApply;
+
+  /// No description provided for @catalogExplore.
+  ///
+  /// In uz, this message translates to:
+  /// **'Ko‘rish'**
+  String get catalogExplore;
 
   /// No description provided for @householdCategorySearchHint.
   ///
@@ -1875,6 +2535,66 @@ abstract class AppLocalizations {
   /// **'Taomlar'**
   String get restaurantCartDishes;
 
+  /// No description provided for @restaurantPriceList.
+  ///
+  /// In uz, this message translates to:
+  /// **'Narxlar'**
+  String get restaurantPriceList;
+
+  /// No description provided for @restaurantGrid.
+  ///
+  /// In uz, this message translates to:
+  /// **'Kartalar'**
+  String get restaurantGrid;
+
+  /// No description provided for @restaurantOnlyAvailable.
+  ///
+  /// In uz, this message translates to:
+  /// **'Faqat mavjud taomlar'**
+  String get restaurantOnlyAvailable;
+
+  /// No description provided for @restaurantRecent.
+  ///
+  /// In uz, this message translates to:
+  /// **'Oxirgi qidiruvlar'**
+  String get restaurantRecent;
+
+  /// No description provided for @restaurantPair.
+  ///
+  /// In uz, this message translates to:
+  /// **'Birga mazaliroq'**
+  String get restaurantPair;
+
+  /// No description provided for @restaurantSizeReset.
+  ///
+  /// In uz, this message translates to:
+  /// **'O‘lcham o‘zgardi. Qo‘shimchalarni qayta tanlang.'**
+  String get restaurantSizeReset;
+
+  /// No description provided for @restaurantMore.
+  ///
+  /// In uz, this message translates to:
+  /// **'Yana'**
+  String get restaurantMore;
+
+  /// No description provided for @restaurantClearHistory.
+  ///
+  /// In uz, this message translates to:
+  /// **'Tozalash'**
+  String get restaurantClearHistory;
+
+  /// No description provided for @restaurantLess.
+  ///
+  /// In uz, this message translates to:
+  /// **'Yig‘ish'**
+  String get restaurantLess;
+
+  /// No description provided for @restaurantPopularSearch.
+  ///
+  /// In uz, this message translates to:
+  /// **'Ko‘p tanlanadigan taomlar'**
+  String get restaurantPopularSearch;
+
   /// No description provided for @restaurantMenuTab.
   ///
   /// In uz, this message translates to:
@@ -1914,7 +2634,7 @@ abstract class AppLocalizations {
   /// No description provided for @restaurantCategorySoup.
   ///
   /// In uz, this message translates to:
-  /// **'Sho\'rvalar'**
+  /// **'Sho‘rvalar'**
   String get restaurantCategorySoup;
 
   /// No description provided for @restaurantCategoryMains.
@@ -2004,7 +2724,7 @@ abstract class AppLocalizations {
   /// No description provided for @restaurantPaymentCash.
   ///
   /// In uz, this message translates to:
-  /// **'To\'lov naqd pulda'**
+  /// **'To‘lov naqd pulda'**
   String get restaurantPaymentCash;
 
   /// No description provided for @restaurantLoginToOrder.
@@ -2046,13 +2766,13 @@ abstract class AppLocalizations {
   /// No description provided for @favoritesEmpty.
   ///
   /// In uz, this message translates to:
-  /// **'Bu do\'konda sevimli mahsulot yo\'q'**
+  /// **'Bu do‘konda sevimli mahsulot yo‘q'**
   String get favoritesEmpty;
 
   /// No description provided for @productUnavailable.
   ///
   /// In uz, this message translates to:
-  /// **'Hozir xarid qilib bo\'lmaydi'**
+  /// **'Hozir xarid qilib bo‘lmaydi'**
   String get productUnavailable;
 
   /// No description provided for @productSoldOut.
@@ -2066,6 +2786,24 @@ abstract class AppLocalizations {
   /// In uz, this message translates to:
   /// **'Bu taom hozircha tugagan.'**
   String get productSoldOutDetail;
+
+  /// No description provided for @productOutOfStockDetail.
+  ///
+  /// In uz, this message translates to:
+  /// **'Bu mahsulot omborda qolmagan.'**
+  String get productOutOfStockDetail;
+
+  /// No description provided for @productStockLeft.
+  ///
+  /// In uz, this message translates to:
+  /// **'Qoldiq: {count} ta'**
+  String productStockLeft(int count);
+
+  /// No description provided for @productInStock.
+  ///
+  /// In uz, this message translates to:
+  /// **'Omborda: {count} ta'**
+  String productInStock(int count);
 
   /// No description provided for @paymeAwaitingPayment.
   ///
@@ -2088,49 +2826,55 @@ abstract class AppLocalizations {
   /// No description provided for @paymePayButton.
   ///
   /// In uz, this message translates to:
-  /// **'Payme orqali to\'lash'**
+  /// **'Payme orqali to‘lash'**
   String get paymePayButton;
 
   /// No description provided for @paymeCheckPayment.
   ///
   /// In uz, this message translates to:
-  /// **'To\'lovni tekshirish'**
+  /// **'To‘lovni tekshirish'**
   String get paymeCheckPayment;
 
   /// No description provided for @paymeUnavailable.
   ///
   /// In uz, this message translates to:
-  /// **'Payme orqali to\'lov xizmati vaqtincha mavjud emas'**
+  /// **'Payme orqali to‘lov xizmati vaqtincha mavjud emas'**
   String get paymeUnavailable;
+
+  /// No description provided for @cartStoreConflict.
+  ///
+  /// In uz, this message translates to:
+  /// **'Savatda boshqa do‘kon mahsulotlari bor. Avval savatni tozalang, keyin qayta qo‘shing.'**
+  String get cartStoreConflict;
 
   /// No description provided for @paymePaymentPaid.
   ///
   /// In uz, this message translates to:
-  /// **'To\'lov amalga oshirildi'**
+  /// **'To‘lov amalga oshirildi'**
   String get paymePaymentPaid;
 
   /// No description provided for @paymePaymentPending.
   ///
   /// In uz, this message translates to:
-  /// **'To\'lov hali tasdiqlanmadi. Birozdan so\'ng qayta tekshiring'**
+  /// **'To‘lov hali tasdiqlanmadi. Birozdan so‘ng qayta tekshiring'**
   String get paymePaymentPending;
 
   /// No description provided for @paymePaymentFailed.
   ///
   /// In uz, this message translates to:
-  /// **'To\'lov amalga oshmadi. Qayta urinib ko\'ring'**
+  /// **'To‘lov amalga oshmadi. Qayta urinib ko‘ring'**
   String get paymePaymentFailed;
 
   /// No description provided for @paymePaymentCancelled.
   ///
   /// In uz, this message translates to:
-  /// **'To\'lov bekor qilindi'**
+  /// **'To‘lov bekor qilindi'**
   String get paymePaymentCancelled;
 
   /// No description provided for @paymeLinkOpenFailed.
   ///
   /// In uz, this message translates to:
-  /// **'To\'lov sahifasini ochib bo\'lmadi'**
+  /// **'To‘lov sahifasini ochib bo‘lmadi'**
   String get paymeLinkOpenFailed;
 
   /// No description provided for @productInReview.
@@ -2142,7 +2886,7 @@ abstract class AppLocalizations {
   /// No description provided for @productInReviewDetail.
   ///
   /// In uz, this message translates to:
-  /// **'Bu mahsulot tekshiruvda. Hozircha sotib olib bo\'lmaydi.'**
+  /// **'Bu mahsulot tekshiruvda. Hozircha sotib olib bo‘lmaydi.'**
   String get productInReviewDetail;
 
   /// No description provided for @reportProductButton.
@@ -2160,7 +2904,7 @@ abstract class AppLocalizations {
   /// No description provided for @reportProductConfirmBody.
   ///
   /// In uz, this message translates to:
-  /// **'Rasmi yoki kategoriyasi noto\'g\'ri mahsulot tekshiruvga yuboriladi va tuzatilguncha sotuvdan vaqtincha olinadi.'**
+  /// **'Rasmi yoki kategoriyasi noto‘g‘ri mahsulot tekshiruvga yuboriladi va tuzatilguncha sotuvdan vaqtincha olinadi.'**
   String get reportProductConfirmBody;
 
   /// No description provided for @reportProductConfirmAction.
@@ -2184,7 +2928,7 @@ abstract class AppLocalizations {
   /// No description provided for @productAddToCart.
   ///
   /// In uz, this message translates to:
-  /// **'Savatga qo\'shish'**
+  /// **'Savatga qo‘shish'**
   String get productAddToCart;
 
   /// No description provided for @productBuy.
@@ -2202,13 +2946,13 @@ abstract class AppLocalizations {
   /// No description provided for @productGoToCart.
   ///
   /// In uz, this message translates to:
-  /// **'Savatga o\'tish'**
+  /// **'Savatga o‘tish'**
   String get productGoToCart;
 
   /// No description provided for @productAdded.
   ///
   /// In uz, this message translates to:
-  /// **'Tovar savatga qo\'shildi'**
+  /// **'Mahsulot savatga qo‘shildi'**
   String get productAdded;
 
   /// No description provided for @productImageCount.
@@ -2226,13 +2970,25 @@ abstract class AppLocalizations {
   /// No description provided for @productRelated.
   ///
   /// In uz, this message translates to:
-  /// **'O\'xshash mahsulotlar'**
+  /// **'O‘xshash mahsulotlar'**
   String get productRelated;
+
+  /// No description provided for @productShare.
+  ///
+  /// In uz, this message translates to:
+  /// **'Ulashish'**
+  String get productShare;
+
+  /// No description provided for @productShareNotFound.
+  ///
+  /// In uz, this message translates to:
+  /// **'Mahsulot topilmadi yoki sotuvdan olingan.'**
+  String get productShareNotFound;
 
   /// No description provided for @homeForYou.
   ///
   /// In uz, this message translates to:
-  /// **'Siz uchun'**
+  /// **'Siz uchun taomlar'**
   String get homeForYou;
 
   /// No description provided for @homeForYouSubtitle.
@@ -2244,7 +3000,7 @@ abstract class AppLocalizations {
   /// No description provided for @catalogSimilarTo.
   ///
   /// In uz, this message translates to:
-  /// **'«{name}»ga o\'xshashlar'**
+  /// **'«{name}»ga o‘xshashlar'**
   String catalogSimilarTo(String name);
 
   /// No description provided for @productVariant.
@@ -2256,7 +3012,7 @@ abstract class AppLocalizations {
   /// No description provided for @productAddons.
   ///
   /// In uz, this message translates to:
-  /// **'Qo\'shimchalar'**
+  /// **'Qo‘shimchalar'**
   String get productAddons;
 
   /// No description provided for @productRequired.
@@ -2268,7 +3024,7 @@ abstract class AppLocalizations {
   /// No description provided for @productChooseMin.
   ///
   /// In uz, this message translates to:
-  /// **'Kamida ko\'rsatilgan miqdorni tanlang'**
+  /// **'Kamida ko‘rsatilgan miqdorni tanlang'**
   String get productChooseMin;
 
   /// No description provided for @productChooseMax.
@@ -2298,13 +3054,13 @@ abstract class AppLocalizations {
   /// No description provided for @cartClearConfirm.
   ///
   /// In uz, this message translates to:
-  /// **'Savatdagi barcha mahsulotlar o\'chirilsinmi?'**
+  /// **'Savatdagi barcha mahsulotlar o‘chirilsinmi?'**
   String get cartClearConfirm;
 
   /// No description provided for @cartEmptyHint.
   ///
   /// In uz, this message translates to:
-  /// **'Mahsulotlar bo\'limidan savatga qo\'shing'**
+  /// **'Mahsulotlar bo‘limidan savatga qo‘shing'**
   String get cartEmptyHint;
 
   /// No description provided for @cartVariant.
@@ -2316,7 +3072,7 @@ abstract class AppLocalizations {
   /// No description provided for @cartAddons.
   ///
   /// In uz, this message translates to:
-  /// **'Qo\'shimchalar'**
+  /// **'Qo‘shimchalar'**
   String get cartAddons;
 
   /// No description provided for @cartIncreaseQuantity.
@@ -2382,13 +3138,13 @@ abstract class AppLocalizations {
   /// No description provided for @checkoutLocationPromptHint.
   ///
   /// In uz, this message translates to:
-  /// **'Har bir buyurtma uchun yangi joylashuv qo\'shing yoki saqlangan manzilni qayta tanlang.'**
+  /// **'Har bir buyurtma uchun yangi joylashuv qo‘shing yoki saqlangan manzilni qayta tanlang.'**
   String get checkoutLocationPromptHint;
 
   /// No description provided for @checkoutAddNewLocation.
   ///
   /// In uz, this message translates to:
-  /// **'Yangi joylashuv qo\'shish'**
+  /// **'Yangi joylashuv qo‘shish'**
   String get checkoutAddNewLocation;
 
   /// No description provided for @checkoutSavedLocations.
@@ -2400,7 +3156,7 @@ abstract class AppLocalizations {
   /// No description provided for @checkoutChooseOrChangeAddress.
   ///
   /// In uz, this message translates to:
-  /// **'Manzilni tanlash yoki o\'zgartirish'**
+  /// **'Manzilni tanlash yoki o‘zgartirish'**
   String get checkoutChooseOrChangeAddress;
 
   /// No description provided for @checkoutBranch.
@@ -2418,7 +3174,7 @@ abstract class AppLocalizations {
   /// No description provided for @checkoutMixedStorePickup.
   ///
   /// In uz, this message translates to:
-  /// **'Savatdagi mahsulotlar turli jismoniy do\'konlardan. Olib ketish mavjud emas; yetkazib berishni tanlang yoki savatni ajrating.'**
+  /// **'Savatdagi mahsulotlar turli jismoniy do‘konlardan. Olib ketish mavjud emas; yetkazib berishni tanlang yoki savatni ajrating.'**
   String get checkoutMixedStorePickup;
 
   /// No description provided for @checkoutEstimateUnavailable.
@@ -2436,7 +3192,7 @@ abstract class AppLocalizations {
   /// No description provided for @checkoutPaymentMethod.
   ///
   /// In uz, this message translates to:
-  /// **'To\'lov usuli'**
+  /// **'To‘lov usuli'**
   String get checkoutPaymentMethod;
 
   /// No description provided for @checkoutPayPayme.
@@ -2454,7 +3210,7 @@ abstract class AppLocalizations {
   /// No description provided for @checkoutPayCashStore.
   ///
   /// In uz, this message translates to:
-  /// **'Do\'konda naqd'**
+  /// **'Do‘konda naqd'**
   String get checkoutPayCashStore;
 
   /// No description provided for @checkoutNote.
@@ -2472,7 +3228,7 @@ abstract class AppLocalizations {
   /// No description provided for @checkoutEmptyCart.
   ///
   /// In uz, this message translates to:
-  /// **'Buyurtma berish uchun savat bo\'sh'**
+  /// **'Buyurtma berish uchun savat bo‘sh'**
   String get checkoutEmptyCart;
 
   /// No description provided for @addressTitle.
@@ -2508,7 +3264,7 @@ abstract class AppLocalizations {
   /// No description provided for @addressStreet.
   ///
   /// In uz, this message translates to:
-  /// **'Ko\'cha'**
+  /// **'Ko‘cha'**
   String get addressStreet;
 
   /// No description provided for @addressHouse.
@@ -2526,7 +3282,7 @@ abstract class AppLocalizations {
   /// No description provided for @addressLandmark.
   ///
   /// In uz, this message translates to:
-  /// **'Mo\'ljal'**
+  /// **'Mo‘ljal'**
   String get addressLandmark;
 
   /// No description provided for @addressSetDefault.
@@ -2562,19 +3318,19 @@ abstract class AppLocalizations {
   /// No description provided for @addressLocationDenied.
   ///
   /// In uz, this message translates to:
-  /// **'Lokatsiya ruxsati berilmadi. Nuqtani xaritada qo\'lda tanlang.'**
+  /// **'Joylashuv ruxsati berilmadi. Nuqtani xaritada qo‘lda tanlang.'**
   String get addressLocationDenied;
 
   /// No description provided for @addressLocationRequired.
   ///
   /// In uz, this message translates to:
-  /// **'Xaritada lokatsiyani tanlang'**
+  /// **'Xaritada joylashuvni tanlang'**
   String get addressLocationRequired;
 
   /// No description provided for @addressesEmpty.
   ///
   /// In uz, this message translates to:
-  /// **'Hozircha manzil qo\'shilmagan'**
+  /// **'Hozircha manzil qo‘shilmagan'**
   String get addressesEmpty;
 
   /// No description provided for @addressDefaultLabel.
@@ -2583,10 +3339,64 @@ abstract class AppLocalizations {
   /// **'Asosiy'**
   String get addressDefaultLabel;
 
+  /// No description provided for @orderOverdueTitle.
+  ///
+  /// In uz, this message translates to:
+  /// **'Buyurtma kechikyapti'**
+  String get orderOverdueTitle;
+
+  /// No description provided for @orderOverdueHint.
+  ///
+  /// In uz, this message translates to:
+  /// **'Kechikish uchun uzr so‘raymiz. Savolingiz bo‘lsa, yordamga yozing.'**
+  String get orderOverdueHint;
+
+  /// No description provided for @orderCancelReason.
+  ///
+  /// In uz, this message translates to:
+  /// **'Sabab: {reason}'**
+  String orderCancelReason(String reason);
+
+  /// No description provided for @cartDeliveryFeePending.
+  ///
+  /// In uz, this message translates to:
+  /// **'Manzil tanlangach hisoblanadi'**
+  String get cartDeliveryFeePending;
+
+  /// No description provided for @storeOpenNow.
+  ///
+  /// In uz, this message translates to:
+  /// **'Ochiq'**
+  String get storeOpenNow;
+
+  /// No description provided for @storeOpenUntil.
+  ///
+  /// In uz, this message translates to:
+  /// **'Ochiq · {time} gacha'**
+  String storeOpenUntil(String time);
+
+  /// No description provided for @storeClosedNow.
+  ///
+  /// In uz, this message translates to:
+  /// **'Hozir yopiq'**
+  String get storeClosedNow;
+
+  /// No description provided for @storeClosedOpensAt.
+  ///
+  /// In uz, this message translates to:
+  /// **'Yopiq · {time} da ochiladi'**
+  String storeClosedOpensAt(String time);
+
+  /// No description provided for @storeClosedOpensTomorrow.
+  ///
+  /// In uz, this message translates to:
+  /// **'Yopiq · ertaga {time} da ochiladi'**
+  String storeClosedOpensTomorrow(String time);
+
   /// No description provided for @ordersToday.
   ///
   /// In uz, this message translates to:
-  /// **'Bugungi'**
+  /// **'Faol va bugungi'**
   String get ordersToday;
 
   /// No description provided for @ordersHistory.
@@ -2598,25 +3408,25 @@ abstract class AppLocalizations {
   /// No description provided for @ordersTodayEmpty.
   ///
   /// In uz, this message translates to:
-  /// **'Bugun buyurtmalar yo\'q'**
+  /// **'Faol buyurtmalar yo‘q'**
   String get ordersTodayEmpty;
 
   /// No description provided for @ordersHistoryEmpty.
   ///
   /// In uz, this message translates to:
-  /// **'Buyurtmalar tarixi bo\'sh'**
+  /// **'Buyurtmalar tarixi bo‘sh'**
   String get ordersHistoryEmpty;
 
   /// No description provided for @ordersMoreProducts.
   ///
   /// In uz, this message translates to:
   /// **'+{count} ta mahsulot'**
-  String ordersMoreProducts(Object count);
+  String ordersMoreProducts(int count);
 
   /// No description provided for @ordersLoadMore.
   ///
   /// In uz, this message translates to:
-  /// **'Yana ko\'rsatish'**
+  /// **'Yana ko‘rsatish'**
   String get ordersLoadMore;
 
   /// No description provided for @ordersRecommendedTitle.
@@ -2682,13 +3492,13 @@ abstract class AppLocalizations {
   /// No description provided for @unsupportedStoreTitle.
   ///
   /// In uz, this message translates to:
-  /// **'Noma\'lum do\'kon'**
+  /// **'Noma’lum do‘kon'**
   String get unsupportedStoreTitle;
 
   /// No description provided for @unsupportedStoreMessage.
   ///
   /// In uz, this message translates to:
-  /// **'Bu do\'kon turi ilova tomonidan qo\'llanmaydi.'**
+  /// **'Bu do‘kon turi ilovada qo‘llab-quvvatlanmaydi.'**
   String get unsupportedStoreMessage;
 
   /// No description provided for @unsupportedStoreBack.
@@ -2724,13 +3534,13 @@ abstract class AppLocalizations {
   /// No description provided for @supportMissingProductTitle.
   ///
   /// In uz, this message translates to:
-  /// **'Yo\'q tovarlar uchun zakaz berish'**
+  /// **'Topilmagan mahsulotni so‘rash'**
   String get supportMissingProductTitle;
 
   /// No description provided for @supportMissingProductSubtitle.
   ///
   /// In uz, this message translates to:
-  /// **'Appda topilmagan mahsulotni bizga ayting'**
+  /// **'Ilovada topilmagan mahsulotni bizga ayting'**
   String get supportMissingProductSubtitle;
 
   /// No description provided for @supportMissingProductHint.
@@ -2748,13 +3558,13 @@ abstract class AppLocalizations {
   /// No description provided for @supportSuggestionHint.
   ///
   /// In uz, this message translates to:
-  /// **'Ilovani yaxshilash bo\'yicha taklifingizni yozing'**
+  /// **'Ilovani yaxshilash bo‘yicha taklifingizni yozing'**
   String get supportSuggestionHint;
 
   /// No description provided for @supportHelpTitle.
   ///
   /// In uz, this message translates to:
-  /// **'Yordam so\'rash'**
+  /// **'Yordam so‘rash'**
   String get supportHelpTitle;
 
   /// No description provided for @supportHelpHint.
@@ -2766,7 +3576,7 @@ abstract class AppLocalizations {
   /// No description provided for @supportStoreLabel.
   ///
   /// In uz, this message translates to:
-  /// **'Do\'kon'**
+  /// **'Do‘kon'**
   String get supportStoreLabel;
 
   /// No description provided for @supportMessageLabel.
@@ -2778,7 +3588,7 @@ abstract class AppLocalizations {
   /// No description provided for @supportAddImage.
   ///
   /// In uz, this message translates to:
-  /// **'Rasm qo\'shish'**
+  /// **'Rasm qo‘shish'**
   String get supportAddImage;
 
   /// No description provided for @supportTakePhoto.
@@ -2802,7 +3612,7 @@ abstract class AppLocalizations {
   /// No description provided for @supportStopRecording.
   ///
   /// In uz, this message translates to:
-  /// **'To\'xtatish'**
+  /// **'To‘xtatish'**
   String get supportStopRecording;
 
   /// No description provided for @supportRecording.
@@ -2820,13 +3630,13 @@ abstract class AppLocalizations {
   /// No description provided for @supportRecordingFailed.
   ///
   /// In uz, this message translates to:
-  /// **'Ovoz yozib bo\'lmadi. Qayta urinib ko\'ring.'**
+  /// **'Ovoz yozib bo‘lmadi. Qayta urinib ko‘ring.'**
   String get supportRecordingFailed;
 
   /// No description provided for @supportMediaReadFailed.
   ///
   /// In uz, this message translates to:
-  /// **'Faylni o\'qib bo\'lmadi.'**
+  /// **'Faylni o‘qib bo‘lmadi.'**
   String get supportMediaReadFailed;
 
   /// No description provided for @supportImageTooLarge.
@@ -2850,7 +3660,7 @@ abstract class AppLocalizations {
   /// No description provided for @supportSelectStore.
   ///
   /// In uz, this message translates to:
-  /// **'Yo\'q tovar uchun do\'konni tanlang.'**
+  /// **'Mahsulot qaysi do‘kondan kerakligini tanlang.'**
   String get supportSelectStore;
 
   /// No description provided for @supportSend.
@@ -2892,7 +3702,7 @@ abstract class AppLocalizations {
   /// No description provided for @supportStatusInProgress.
   ///
   /// In uz, this message translates to:
-  /// **'Ko\'rib chiqilmoqda'**
+  /// **'Ko‘rib chiqilmoqda'**
   String get supportStatusInProgress;
 
   /// No description provided for @supportStatusClosed.
@@ -2910,13 +3720,13 @@ abstract class AppLocalizations {
   /// No description provided for @supportContactNeededTitle.
   ///
   /// In uz, this message translates to:
-  /// **'Kontakt ma\'lumoti'**
+  /// **'Kontakt ma’lumoti'**
   String get supportContactNeededTitle;
 
   /// No description provided for @supportContactNeededSubtitle.
   ///
   /// In uz, this message translates to:
-  /// **'Admin siz bilan bog\'lanishi uchun ism va familiyangizni kiriting.'**
+  /// **'Admin siz bilan bog‘lanishi uchun ism va familiyangizni kiriting.'**
   String get supportContactNeededSubtitle;
 
   /// No description provided for @supportFirstName.
@@ -2934,13 +3744,13 @@ abstract class AppLocalizations {
   /// No description provided for @supportRequestProductAction.
   ///
   /// In uz, this message translates to:
-  /// **'Shu mahsulotga zakaz berish'**
+  /// **'Shu mahsulotni so‘rash'**
   String get supportRequestProductAction;
 
   /// No description provided for @supportRemoveAttachment.
   ///
   /// In uz, this message translates to:
-  /// **'Biriktirmani o\'chirish'**
+  /// **'Biriktirmani o‘chirish'**
   String get supportRemoveAttachment;
 
   /// No description provided for @supportImageAttached.
@@ -2958,19 +3768,19 @@ abstract class AppLocalizations {
   /// No description provided for @supportOneAttachment.
   ///
   /// In uz, this message translates to:
-  /// **'1 ta fayl'**
+  /// **'Ko‘pi bilan 1 ta'**
   String get supportOneAttachment;
 
   /// No description provided for @supportChooseStoreQuestion.
   ///
   /// In uz, this message translates to:
-  /// **'Qaysi do\'kondan?'**
+  /// **'Qaysi do‘kondan?'**
   String get supportChooseStoreQuestion;
 
   /// No description provided for @supportResponseHint.
   ///
   /// In uz, this message translates to:
-  /// **'Operator murojaatingizni ko\'rib chiqadi'**
+  /// **'Operator murojaatingizni ko‘rib chiqadi'**
   String get supportResponseHint;
 
   /// No description provided for @videoFeedTitle.
@@ -2982,7 +3792,7 @@ abstract class AppLocalizations {
   /// No description provided for @videoProductView.
   ///
   /// In uz, this message translates to:
-  /// **'Mahsulotni ko\'rish'**
+  /// **'Mahsulotni ko‘rish'**
   String get videoProductView;
 
   /// No description provided for @videoCommentsTitle.
@@ -3006,13 +3816,13 @@ abstract class AppLocalizations {
   /// No description provided for @videoCommentsEmpty.
   ///
   /// In uz, this message translates to:
-  /// **'Hali izoh yo\'q'**
+  /// **'Hali izoh yo‘q'**
   String get videoCommentsEmpty;
 
   /// No description provided for @videoLoadError.
   ///
   /// In uz, this message translates to:
-  /// **'Videolarni yuklab bo\'lmadi.'**
+  /// **'Videolarni yuklab bo‘lmadi.'**
   String get videoLoadError;
 
   /// No description provided for @videoLike.
@@ -3030,13 +3840,13 @@ abstract class AppLocalizations {
   /// No description provided for @videoMute.
   ///
   /// In uz, this message translates to:
-  /// **'Ovozni o\'chirish'**
+  /// **'Ovozni o‘chirish'**
   String get videoMute;
 
   /// No description provided for @videoGoToStore.
   ///
   /// In uz, this message translates to:
-  /// **'Do\'konga o\'tish'**
+  /// **'Do‘konga o‘tish'**
   String get videoGoToStore;
 
   /// No description provided for @videoProductsTitle.
@@ -3048,13 +3858,13 @@ abstract class AppLocalizations {
   /// No description provided for @videoSeeAllProducts.
   ///
   /// In uz, this message translates to:
-  /// **'Barchasini ko\'rish'**
+  /// **'Barchasini ko‘rish'**
   String get videoSeeAllProducts;
 
   /// No description provided for @videoProductsLoadError.
   ///
   /// In uz, this message translates to:
-  /// **'Mahsulotlarni yuklab bo\'lmadi.'**
+  /// **'Mahsulotlarni yuklab bo‘lmadi.'**
   String get videoProductsLoadError;
 
   /// No description provided for @videoYou.
@@ -3072,7 +3882,7 @@ abstract class AppLocalizations {
   /// No description provided for @orderStatusDelivering.
   ///
   /// In uz, this message translates to:
-  /// **'Kuryer yo\'lda'**
+  /// **'Kuryer yo‘lda'**
   String get orderStatusDelivering;
 
   /// No description provided for @orderStageAwaiting.
@@ -3084,7 +3894,7 @@ abstract class AppLocalizations {
   /// No description provided for @orderStageAwaitingHint.
   ///
   /// In uz, this message translates to:
-  /// **'Kuryer buyurtmangizni ko\'rib chiqmoqda'**
+  /// **'Kuryer buyurtmangizni ko‘rib chiqmoqda'**
   String get orderStageAwaitingHint;
 
   /// No description provided for @orderStagePreparing.
@@ -3096,13 +3906,13 @@ abstract class AppLocalizations {
   /// No description provided for @orderStagePreparingHint.
   ///
   /// In uz, this message translates to:
-  /// **'Kuryer do\'konga yo\'l oldi'**
+  /// **'Kuryer do‘konga yo‘l oldi'**
   String get orderStagePreparingHint;
 
   /// No description provided for @orderStageOnWay.
   ///
   /// In uz, this message translates to:
-  /// **'Kuryer siz tomon yo\'lga chiqdi'**
+  /// **'Kuryer siz tomon yo‘lga chiqdi'**
   String get orderStageOnWay;
 
   /// No description provided for @orderStageOnWayHint.
@@ -3168,7 +3978,7 @@ abstract class AppLocalizations {
   /// No description provided for @orderPaymentMethodLabel.
   ///
   /// In uz, this message translates to:
-  /// **'To\'lov usuli'**
+  /// **'To‘lov usuli'**
   String get orderPaymentMethodLabel;
 
   /// No description provided for @orderPaymentCash.
@@ -3276,7 +4086,7 @@ abstract class AppLocalizations {
   /// No description provided for @orderCallCourier.
   ///
   /// In uz, this message translates to:
-  /// **'Qo\'ng\'iroq qilish'**
+  /// **'Qo‘ng‘iroq qilish'**
   String get orderCallCourier;
 
   /// No description provided for @orderCopyPhone.
@@ -3294,31 +4104,31 @@ abstract class AppLocalizations {
   /// No description provided for @orderLocationUpdated.
   ///
   /// In uz, this message translates to:
-  /// **'Lokatsiya {seconds} soniya oldin yangilandi'**
+  /// **'Joylashuv {seconds} soniya oldin yangilandi'**
   String orderLocationUpdated(Object seconds);
 
   /// No description provided for @orderLocationDelayed.
   ///
   /// In uz, this message translates to:
-  /// **'Lokatsiya yangilanishi kechikmoqda'**
+  /// **'Joylashuv yangilanishi kechikmoqda'**
   String get orderLocationDelayed;
 
   /// No description provided for @orderLocationUnavailable.
   ///
   /// In uz, this message translates to:
-  /// **'Kuryer lokatsiyasi vaqtincha mavjud emas'**
+  /// **'Kuryer joylashuvi vaqtincha mavjud emas'**
   String get orderLocationUnavailable;
 
   /// No description provided for @orderRouteUnavailable.
   ///
   /// In uz, this message translates to:
-  /// **'Yo\'l ma\'lumoti olinmadi. Kuryerning joriy nuqtasi ko\'rsatilmoqda.'**
+  /// **'Yo‘l ma’lumoti olinmadi. Kuryerning joriy nuqtasi ko‘rsatilmoqda.'**
   String get orderRouteUnavailable;
 
   /// No description provided for @orderMapEta.
   ///
   /// In uz, this message translates to:
-  /// **'Xarita bo\'yicha: {minutes} daqiqa'**
+  /// **'Xarita bo‘yicha: {minutes} daqiqa'**
   String orderMapEta(Object minutes);
 
   /// No description provided for @orderVehicle.
@@ -3336,13 +4146,13 @@ abstract class AppLocalizations {
   /// No description provided for @notificationsEmpty.
   ///
   /// In uz, this message translates to:
-  /// **'Hozircha bildirishnoma yo\'q'**
+  /// **'Hozircha bildirishnoma yo‘q'**
   String get notificationsEmpty;
 
   /// No description provided for @notificationsReadAll.
   ///
   /// In uz, this message translates to:
-  /// **'Barchasini o\'qish'**
+  /// **'Barchasini o‘qish'**
   String get notificationsReadAll;
 
   /// No description provided for @notificationOpen.
@@ -3360,7 +4170,7 @@ abstract class AppLocalizations {
   /// No description provided for @productReviewsEmpty.
   ///
   /// In uz, this message translates to:
-  /// **'Hozircha izohlar yo\'q'**
+  /// **'Hozircha izohlar yo‘q'**
   String get productReviewsEmpty;
 
   /// No description provided for @productReviewWrite.
@@ -3392,6 +4202,18 @@ abstract class AppLocalizations {
   /// In uz, this message translates to:
   /// **'Yuborish'**
   String get productReviewSubmit;
+
+  /// No description provided for @productPhotoZoom.
+  ///
+  /// In uz, this message translates to:
+  /// **'Rasmni kattalashtirish'**
+  String get productPhotoZoom;
+
+  /// No description provided for @productReviewStarLabel.
+  ///
+  /// In uz, this message translates to:
+  /// **'{count} yulduz'**
+  String productReviewStarLabel(int count);
 
   /// No description provided for @productReviewSuccess.
   ///
@@ -3426,7 +4248,7 @@ abstract class AppLocalizations {
   /// No description provided for @ugcPolicyConsent.
   ///
   /// In uz, this message translates to:
-  /// **'Foydalanish shartlari va hamjamiyat qoidalarini o\'qidim va qabul qilaman'**
+  /// **'Foydalanish shartlari va hamjamiyat qoidalarini o‘qidim va qabul qilaman'**
   String get ugcPolicyConsent;
 
   /// No description provided for @ugcAccept.
@@ -3480,7 +4302,7 @@ abstract class AppLocalizations {
   /// No description provided for @ugcReportDetails.
   ///
   /// In uz, this message translates to:
-  /// **'Qo\'shimcha ma\'lumot (ixtiyoriy)'**
+  /// **'Qo‘shimcha ma’lumot (ixtiyoriy)'**
   String get ugcReportDetails;
 
   /// No description provided for @ugcReasonSpam.
@@ -3492,7 +4314,7 @@ abstract class AppLocalizations {
   /// No description provided for @ugcReasonAbuse.
   ///
   /// In uz, this message translates to:
-  /// **'Haqorat yoki ta\'qib'**
+  /// **'Haqorat yoki ta’qib'**
   String get ugcReasonAbuse;
 
   /// No description provided for @ugcReasonInappropriate.
@@ -3528,7 +4350,7 @@ abstract class AppLocalizations {
   /// No description provided for @ugcUserBlocked.
   ///
   /// In uz, this message translates to:
-  /// **'Foydalanuvchi bloklandi. Uning izohlari sizga ko\'rinmaydi.'**
+  /// **'Foydalanuvchi bloklandi. Uning izohlari sizga ko‘rinmaydi.'**
   String get ugcUserBlocked;
 
   /// No description provided for @ugcBlockedUsers.
@@ -3540,13 +4362,13 @@ abstract class AppLocalizations {
   /// No description provided for @ugcBlockedUsersEmpty.
   ///
   /// In uz, this message translates to:
-  /// **'Bloklangan foydalanuvchilar yo\'q'**
+  /// **'Bloklangan foydalanuvchilar yo‘q'**
   String get ugcBlockedUsersEmpty;
 
   /// No description provided for @ugcBlockConfirmation.
   ///
   /// In uz, this message translates to:
-  /// **'{name} foydalanuvchisini bloklaysizmi? Uning public izoh va sharhlari sizga ko\'rinmaydi.'**
+  /// **'{name} foydalanuvchisini bloklaysizmi? Uning ommaviy izoh va sharhlari sizga ko‘rinmaydi.'**
   String ugcBlockConfirmation(String name);
 
   /// No description provided for @checkoutDeliveryMapTitle.
@@ -3600,13 +4422,13 @@ abstract class AppLocalizations {
   /// No description provided for @checkoutGpsDenied.
   ///
   /// In uz, this message translates to:
-  /// **'Lokatsiya ruxsati berilmadi. Yetkazish manzilini qo‘lda tanlashingiz mumkin.'**
+  /// **'Joylashuv ruxsati berilmadi. Yetkazish manzilini qo‘lda tanlashingiz mumkin.'**
   String get checkoutGpsDenied;
 
   /// No description provided for @checkoutGpsDeniedForever.
   ///
   /// In uz, this message translates to:
-  /// **'Lokatsiya ruxsatini telefon sozlamalaridan yoqing yoki manzilni qo‘lda tanlang.'**
+  /// **'Joylashuv ruxsatini telefon sozlamalaridan yoqing yoki manzilni qo‘lda tanlang.'**
   String get checkoutGpsDeniedForever;
 
   /// No description provided for @checkoutGpsDisabled.
@@ -3630,7 +4452,7 @@ abstract class AppLocalizations {
   /// No description provided for @checkoutGpsApproximate.
   ///
   /// In uz, this message translates to:
-  /// **'Joylashuv taxminiy. Telefoningizda aniq lokatsiyani yoqing yoki GPS’ni qayta tekshiring.'**
+  /// **'Joylashuv taxminiy. Telefoningizda aniq joylashuvni yoqing yoki GPS’ni qayta tekshiring.'**
   String get checkoutGpsApproximate;
 
   /// No description provided for @checkoutGpsSettings.
@@ -3734,6 +4556,66 @@ abstract class AppLocalizations {
   /// In uz, this message translates to:
   /// **'Har bir do‘kondagi savatingiz va tanlovlaringiz saqlanadi.'**
   String get storeSwitchKeepsCart;
+
+  /// No description provided for @addressPinnedOnMap.
+  ///
+  /// In uz, this message translates to:
+  /// **'Xaritada belgilangan joy'**
+  String get addressPinnedOnMap;
+
+  /// No description provided for @addressDistanceFromStore.
+  ///
+  /// In uz, this message translates to:
+  /// **'do‘kondan {distance}'**
+  String addressDistanceFromStore(String distance);
+
+  /// O'lchamli taom kartasi: eng arzon o'lcham narxi
+  ///
+  /// In uz, this message translates to:
+  /// **'{price}dan'**
+  String dishPriceFrom(String price);
+
+  /// No description provided for @dishSizeCount.
+  ///
+  /// In uz, this message translates to:
+  /// **'{count, plural, other {{count} o‘lcham}}'**
+  String dishSizeCount(int count);
+
+  /// No description provided for @dishSizeTitle.
+  ///
+  /// In uz, this message translates to:
+  /// **'O‘lcham'**
+  String get dishSizeTitle;
+
+  /// No description provided for @dishServingGrams.
+  ///
+  /// In uz, this message translates to:
+  /// **'≈ {grams} g'**
+  String dishServingGrams(int grams);
+
+  /// No description provided for @distanceKm.
+  ///
+  /// In uz, this message translates to:
+  /// **'{value} km'**
+  String distanceKm(String value);
+
+  /// No description provided for @distanceMeters.
+  ///
+  /// In uz, this message translates to:
+  /// **'{value} m'**
+  String distanceMeters(int value);
+
+  /// No description provided for @orderStageStorePreparingHint.
+  ///
+  /// In uz, this message translates to:
+  /// **'Do‘kon buyurtmangizni yig‘moqda'**
+  String get orderStageStorePreparingHint;
+
+  /// Ilova ochilganda chiqadigan reklama kartasidagi tugma
+  ///
+  /// In uz, this message translates to:
+  /// **'Xaridlarga'**
+  String get launchStoryCta;
 }
 
 class _AppLocalizationsDelegate

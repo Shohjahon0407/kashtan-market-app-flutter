@@ -126,6 +126,7 @@ class _AppUpdateBootstrapState extends ConsumerState<AppUpdateBootstrap>
     isAppReady: widget.isAppReady,
     onFinished: () {
       _introFinished = true;
+      ref.read(startupIntroFinishedProvider.notifier).markFinished();
       _schedule();
     },
     child: widget.child,

@@ -47,6 +47,75 @@ ProductSummary restaurantDish(
   ),
 );
 
+/// Bir guruh o'lchami (fixture): taom, o'lcham nomi, gramm.
+typedef SizeMember = ({ProductSummary dish, String label, int? grams});
+
+SizeMember sizeMember(ProductSummary dish, String label, {int? grams}) =>
+    (dish: dish, label: label, grams: grams);
+
+/// Taomlarni o'lcham guruhiga birlashtiradi (backend `size_group` kabi):
+/// har a'zo nusxasida bir xil guruh, faqat `label` o'ziniki.
+List<ProductSummary> sizeGroupDishes(
+  String groupId,
+  String name,
+  List<SizeMember> members, {
+  String? defaultId,
+}) {
+  final sizes = [
+    for (final member in members)
+      SizeOption(
+        productId: member.dish.id,
+        label: member.label,
+        price: member.dish.price,
+        servingGrams: member.grams,
+        isDefault: member.dish.id == (defaultId ?? members.first.dish.id),
+        isSoldOut: member.dish.isSoldOut,
+        isPurchasable: member.dish.isPurchasable,
+      ),
+  ];
+  final orderable = sizes.where((size) => size.isOrderable).toList();
+  final prices = [
+    for (final size in orderable.isEmpty ? sizes : orderable)
+      double.parse(size.price),
+  ]..sort();
+  String money(double value) => value.toStringAsFixed(2);
+  final group = SizeGroup(
+    id: groupId,
+    name: name,
+    label: '',
+    defaultProductId: defaultId ?? members.first.dish.id,
+    priceMin: money(prices.first),
+    priceMax: money(prices.last),
+    sizes: sizes,
+  );
+  return [
+    for (final member in members)
+      _withSize(member.dish, group.withLabel(member.label), member.grams),
+  ];
+}
+
+ProductSummary _withSize(ProductSummary dish, SizeGroup group, int? grams) =>
+    ProductSummary(
+      id: dish.id,
+      name: dish.name,
+      description: dish.description,
+      price: dish.price,
+      oldPrice: dish.oldPrice,
+      imageUrl: dish.imageUrl,
+      unit: dish.unit,
+      isPurchasable: dish.isPurchasable,
+      isSoldOut: dish.isSoldOut,
+      inReview: dish.inReview,
+      storeTypeWire: dish.storeTypeWire,
+      variants: dish.variants,
+      category: dish.category,
+      store: dish.store,
+      sortOrder: dish.sortOrder,
+      requiresConfigurationFromApi: dish.requiresConfigurationFromApi,
+      servingGrams: grams,
+      sizeGroup: group,
+    );
+
 /// Restoran "Top taomlar" banneri (landing `top_banners`).
 StoreBanner restaurantBanner(
   String productId, {
@@ -110,10 +179,19 @@ class FakeRestaurantCatalogApi extends Fake implements CatalogApi {
   /// Berilsa detail shu Completer tugaguncha kutadi.
   final Map<String, Completer<void>> pendingDetails = {};
   int menuCalls = 0;
+  Completer<void>? nextPage;
+  List<ProductSummary>? preview;
 
   @override
-  Future<List<ProductSummary>> fetchRestaurantMenu() async {
+  Future<List<ProductSummary>> fetchRestaurantMenu({
+    void Function(List<ProductSummary>)? onPreview,
+  }) async {
     menuCalls++;
+    if (preview != null) {
+      await Future<void>.value();
+      onPreview?.call(preview!);
+      await nextPage?.future;
+    }
     return dishes;
   }
 
