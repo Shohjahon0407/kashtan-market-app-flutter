@@ -1215,7 +1215,11 @@ class _MeatFavorite extends ConsumerWidget {
       onPressed: busy
           ? null
           : () async {
-              if (await requireAuthentication(context, ref) &&
+              if (await requireAuthentication(
+                    context,
+                    ref,
+                    reason: 'favorites',
+                  ) &&
                   context.mounted) {
                 await ref
                     .read(favoritesControllerProvider.notifier)

@@ -3,10 +3,12 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 
 import '../../../core/localization/failure_l10n.dart';
 import '../../../core/network/api_failure.dart';
 import '../../../core/routing/back_navigation.dart';
+import '../../../core/routing/routes.dart';
 import '../../../core/store_scope/store_type.dart';
 import '../../../core/ui/formatters/uzs.dart';
 import '../../../core/ui/theme/app_dimens.dart';
@@ -244,7 +246,22 @@ class _RestaurantDishBodyState extends ConsumerState<RestaurantDishBody> {
       if (onAdded != null) {
         onAdded();
       } else {
-        showProductAddedSnackBar(context);
+        // Havoladan ochilgan sahifa: savatga yo'lni xabarning o'zi beradi.
+        final router = GoRouter.maybeOf(context);
+        showProductAddedSnackBar(
+          context,
+          onOpenCart: router == null
+              ? null
+              : () {
+                  _tracker.recordTap(
+                    'added_cart',
+                    storeType: StoreType.restaurant,
+                  );
+                  AppBackCoordinator.of(
+                    router,
+                  ).go(Routes.storeCart(StoreType.restaurant.wire));
+                },
+        );
       }
       return;
     }

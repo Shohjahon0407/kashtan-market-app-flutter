@@ -53,6 +53,15 @@ final _importantOrdersChannel = AndroidNotificationChannel(
   vibrationPattern: _importantOrdersVibration,
 );
 
+/// Reklama xabarlari (taom tayyor, aksiya): mijoz telefon sozlamasida shu
+/// kanalni o'chirsa ham buyurtma xabarlari kelaveradi.
+const _offersChannel = AndroidNotificationChannel(
+  'offers',
+  'Takliflar',
+  description: 'Yangi taomlar va aksiyalar haqida xabarlar',
+  importance: Importance.high,
+);
+
 /// Registers the data-only FCM background callback.
 ///
 /// Call once after `WidgetsFlutterBinding.ensureInitialized()` and before
@@ -503,6 +512,7 @@ class CustomerLocalNotifications {
           >();
       await android?.createNotificationChannel(_ordersChannel);
       await android?.createNotificationChannel(_importantOrdersChannel);
+      await android?.createNotificationChannel(_offersChannel);
       _initialized = true;
     } on Object {
       debugPrint('Local notifications are unavailable on this platform.');

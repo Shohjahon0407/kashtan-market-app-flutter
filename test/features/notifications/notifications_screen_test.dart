@@ -1,5 +1,6 @@
 import 'package:beshkashtan_customer/core/localization/locale_controller.dart';
 import 'package:beshkashtan_customer/core/network/paginated.dart';
+import 'package:beshkashtan_customer/core/routing/routes.dart';
 import 'package:beshkashtan_customer/features/notifications/data/notification_models.dart';
 import 'package:beshkashtan_customer/features/notifications/data/notifications_api.dart';
 import 'package:beshkashtan_customer/features/notifications/domain/notifications_controller.dart';
@@ -9,6 +10,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:go_router/go_router.dart';
 import 'package:mocktail/mocktail.dart';
 
 class _MockNotificationsApi extends Mock implements NotificationsApi {}
@@ -86,6 +88,66 @@ void main() {
     await tester.pumpAndSettle();
 
     verify(() => api.markRead('notification-1', lang: 'uz')).called(1);
+  });
+
+  testWidgets('reklama xabari bosilganda mahsulot sahifasi ochiladi', (
+    tester,
+  ) async {
+    final api = _MockNotificationsApi();
+    final offer = CustomerNotification(
+      id: 'offer-1',
+      title: 'Abetga nima yeyishni bilmayapsizmi?',
+      body: 'Bizda issiq osh pishdi',
+      type: 'promo',
+      eventKey: 'campaign',
+      isRead: false,
+      createdAt: DateTime(2026, 12, 27, 12),
+      storeTypeWire: 'restaurant',
+      data: const {'product_id': 'product-1', 'store_type': 'restaurant'},
+    );
+    when(() => api.fetch()).thenAnswer(
+      (_) async => OffsetPage(items: [offer], count: 1, nextUrl: null),
+    );
+    when(() => api.unreadCount()).thenAnswer((_) async => 1);
+    when(
+      () => api.markRead('offer-1', lang: 'uz'),
+    ).thenAnswer((_) async => offer.copyWith(isRead: true));
+    final target = Routes.productDetail('restaurant', 'product-1');
+    final router = GoRouter(
+      routes: [
+        GoRoute(path: '/', builder: (_, _) => const NotificationsScreen()),
+        GoRoute(path: target, builder: (_, _) => const Text('mahsulot')),
+      ],
+    );
+    addTearDown(router.dispose);
+
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          apiLangProvider.overrideWithValue('uz'),
+          notificationsApiProvider.overrideWithValue(api),
+        ],
+        child: MaterialApp.router(
+          routerConfig: router,
+          locale: const Locale('uz'),
+          supportedLocales: const [Locale('uz')],
+          localizationsDelegates: const [
+            AppLocalizations.delegate,
+            GlobalMaterialLocalizations.delegate,
+            GlobalCupertinoLocalizations.delegate,
+            GlobalWidgetsLocalizations.delegate,
+          ],
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.byIcon(Icons.local_offer_outlined), findsOneWidget);
+
+    await tester.tap(find.text('Bizda issiq osh pishdi'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('mahsulot'), findsOneWidget);
+    verify(() => api.markRead('offer-1', lang: 'uz')).called(1);
   });
 
   testWidgets('empty state lokalizatsiya bilan chiqadi', (tester) async {

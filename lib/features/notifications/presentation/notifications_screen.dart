@@ -192,7 +192,21 @@ class _NotificationsScreenState extends ConsumerState<NotificationsScreen> {
             }),
       );
     }
-    if (!mounted || !item.hasRelatedOrder || _opening) return;
+    if (!mounted || _opening) return;
+    if (item.opensProduct) {
+      final storeType = StoreType.fromWire(item.storeTypeWire!);
+      if (storeType == null) return;
+      _opening = true;
+      try {
+        await context.push(
+          Routes.productDetail(storeType.wire, item.productId!),
+        );
+      } finally {
+        _opening = false;
+      }
+      return;
+    }
+    if (!item.hasRelatedOrder) return;
     _opening = true;
     try {
       var storeType = StoreType.fromWire(item.storeTypeWire ?? '');
@@ -306,7 +320,8 @@ class _NotificationTile extends StatelessWidget {
                   ],
                 ),
               ),
-              if (notification.hasRelatedOrder) ...[
+              if (notification.hasRelatedOrder ||
+                  notification.opensProduct) ...[
                 const SizedBox(width: AppSpacing.xs),
                 const Padding(
                   padding: EdgeInsets.only(top: AppSpacing.md),
@@ -335,6 +350,7 @@ class _NotificationTile extends StatelessWidget {
     'order_out_for_delivery' => Icons.delivery_dining_outlined,
     'order_delivered' || 'order_completed' => Icons.task_alt,
     'order_cancelled' => Icons.cancel_outlined,
+    'campaign' => Icons.local_offer_outlined,
     _ =>
       notification.type == 'order' || notification.type == 'order_update'
           ? Icons.receipt_long_outlined

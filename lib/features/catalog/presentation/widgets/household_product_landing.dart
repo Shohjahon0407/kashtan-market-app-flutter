@@ -333,6 +333,7 @@ class _MiniProductCard extends ConsumerWidget {
                                 if (!await requireAuthentication(
                                       context,
                                       ref,
+                                      reason: 'favorites',
                                     ) ||
                                     !context.mounted) {
                                   return;

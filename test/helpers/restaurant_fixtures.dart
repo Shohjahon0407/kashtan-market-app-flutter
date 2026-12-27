@@ -309,8 +309,11 @@ class FakeRestaurantCartApi extends Fake implements CartApi {
   @override
   Future<void> clear(String storeType) async => lines.clear();
 
+  /// Kirgandan keyin mehmon savati akkauntga qo'shilishi.
+  Future<bool> Function()? onMerge;
+
   @override
-  Future<bool> mergeGuestCart() async => false;
+  Future<bool> mergeGuestCart() async => await onMerge?.call() ?? false;
 }
 
 int _minor(String value) {

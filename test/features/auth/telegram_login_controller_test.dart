@@ -39,6 +39,19 @@ class _FakeBridge implements TelegramLoginBridge {
     'FB8F7AF2566110302266727B71731F65E1AA6E10E9621183784A73EAF609BC05',
   ];
 
+  /// Ilova ichidagi kirish oynasi (iOS); standartda yo‘q (Android).
+  TelegramWebLoginResult webResult = const TelegramWebLoginUnavailable();
+  final webCalls = <(Uri, Uri)>[];
+
+  @override
+  Future<TelegramWebLoginResult> webLogin({
+    required Uri authUrl,
+    required Uri redirectUri,
+  }) async {
+    webCalls.add((authUrl, redirectUri));
+    return webResult;
+  }
+
   void emit(String url) => _controller.add(Uri.parse(url));
 
   Future<void> close() => _controller.close();
@@ -165,6 +178,80 @@ void main() {
     expect(launched, [_start.authUrl]);
     expect(login().phase, TelegramLoginPhase.waiting);
   });
+
+  group('Telegram o‘rnatilmagan, ilova ichidagi kirish oynasi (iOS)', () {
+    Future<void> startWith(TelegramWebLoginResult result) async {
+      await setUpContainer();
+      launchResult = false;
+      bridge.webResult = result;
+      await controller().start();
+    }
+
+    test('Telegram ochilsa oyna ochilmaydi', () async {
+      await setUpContainer();
+
+      await controller().start();
+
+      expect(bridge.webCalls, isEmpty);
+    });
+
+    test('tasdiqlansa kiradi, brauzer ochilmaydi', () async {
+      await startWith(
+        TelegramWebLoginRedirected(
+          Uri.parse('$_redirect?code=web-code&state=$_state'),
+        ),
+      );
+
+      expect(bridge.webCalls, [(_start.authUrl, _start.redirectUri)]);
+      expect(launched, [_tgLink]);
+      verify(
+        () => api.completeTelegramLogin(loginState: _state, code: 'web-code'),
+      ).called(1);
+      expect(container.read(authControllerProvider).isAuthenticated, isTrue);
+      expect(login().phase, TelegramLoginPhase.idle);
+    });
+
+    test('mijoz yopsa: bekor qilindi, urinish o‘chiriladi', () async {
+      await startWith(const TelegramWebLoginCancelled());
+
+      expect(login().notice, TelegramLoginNotice.cancelled);
+      expect(login().isBusy, isFalse);
+      expect(launched, [_tgLink]);
+      expect(prefs.getString(_pendingKey), isNull);
+    });
+
+    test('boshqa urinish havolasi: xato, tugma qulflanib qolmaydi', () async {
+      await startWith(
+        TelegramWebLoginRedirected(
+          Uri.parse('$_redirect?code=x&state=ffffffffffffffffffffffffffffffff'),
+        ),
+      );
+
+      expect(login().isBusy, isFalse);
+      expect(
+        (login().failure! as AuthCodeFailure).code,
+        AuthErrorCode.telegramLoginFailed,
+      );
+    });
+  });
+
+  test(
+    'yo‘li bo‘sh qaytish manzili `/` bilan kelsa ham qabul qilinadi',
+    () async {
+      const root = 'https://app1234567890-login.tg.dev';
+      await setUpContainer(
+        initialPrefs: {
+          _pendingKey: jsonEncode({'state': _state, 'redirect_uri': root}),
+        },
+      );
+
+      await controller().handleRedirect(Uri.parse('$root/?code=ios-code'));
+
+      verify(
+        () => api.completeTelegramLogin(loginState: _state, code: 'ios-code'),
+      ).called(1);
+    },
+  );
 
   test('Telegram ochilmadi: xabar, urinish o‘chiriladi', () async {
     await setUpContainer();

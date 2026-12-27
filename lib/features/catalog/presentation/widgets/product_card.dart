@@ -327,6 +327,7 @@ class ProductCard extends ConsumerWidget {
                                     if (!await requireAuthentication(
                                       context,
                                       ref,
+                                      reason: 'favorites',
                                     )) {
                                       return;
                                     }
@@ -506,7 +507,10 @@ class ProductCard extends ConsumerWidget {
   }
 
   Future<void> _confirmAndReport(BuildContext context, WidgetRef ref) async {
-    if (!await requireAuthentication(context, ref) || !context.mounted) return;
+    if (!await requireAuthentication(context, ref, reason: 'report') ||
+        !context.mounted) {
+      return;
+    }
     final l10n = AppLocalizations.of(context);
     final confirmed = await showDialog<bool>(
       context: context,
@@ -1073,14 +1077,27 @@ void retryCartLoad(BuildContext context, WidgetRef ref, StoreType storeType) {
     );
 }
 
-void showProductAddedSnackBar(BuildContext context) {
+/// [onOpenCart] berilsa xabarda «Savatga o'tish» tugmasi bo'ladi (sahifada
+/// savatga boshqa yo'l ko'rinmasa).
+void showProductAddedSnackBar(
+  BuildContext context, {
+  VoidCallback? onOpenCart,
+}) {
   final l10n = AppLocalizations.of(context);
   final colors = Theme.of(context).colorScheme;
   ScaffoldMessenger.of(context)
     ..hideCurrentSnackBar()
     ..showSnackBar(
       SnackBar(
-        duration: const Duration(seconds: 2),
+        duration: Duration(seconds: onOpenCart == null ? 2 : 4),
+        // Tugmali xabar ham o'zi yopiladi.
+        persist: false,
+        action: onOpenCart == null
+            ? null
+            : SnackBarAction(
+                label: l10n.productAddedOpenCart,
+                onPressed: onOpenCart,
+              ),
         content: Row(
           mainAxisSize: MainAxisSize.min,
           children: [

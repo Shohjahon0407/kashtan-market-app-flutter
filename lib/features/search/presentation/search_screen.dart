@@ -518,8 +518,12 @@ class _SearchBody extends ConsumerWidget {
           ),
           sliver: SliverToBoxAdapter(
             child: _MissingResultCta(
-              onTap: () =>
-                  pushAuthenticated(context, ref, Routes.missingProductRequest),
+              onTap: () => pushAuthenticated(
+                context,
+                ref,
+                Routes.missingProductRequest,
+                reason: 'request',
+              ),
             ),
           ),
         ),

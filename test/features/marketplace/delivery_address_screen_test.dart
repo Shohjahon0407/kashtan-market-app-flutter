@@ -20,6 +20,7 @@ import 'package:beshkashtan_customer/features/checkout/presentation/address_form
 import 'package:beshkashtan_customer/features/checkout/presentation/delivery_address_navigation.dart';
 import 'package:beshkashtan_customer/features/checkout/presentation/delivery_address_screen.dart';
 import 'package:beshkashtan_customer/features/checkout/presentation/widgets/checkout_delivery_map.dart';
+import 'package:beshkashtan_customer/features/recommendations/domain/interaction_tracker.dart';
 import 'package:beshkashtan_customer/generated/l10n/app_localizations.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -27,6 +28,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:geolocator/geolocator.dart';
 import 'package:latlong2/latlong.dart';
 import 'package:mocktail/mocktail.dart';
+
+import '../../helpers/fake_recommendations_api.dart';
 
 class _Api extends Mock implements CheckoutApi {}
 
@@ -96,8 +99,9 @@ class _Cart extends CartController {
 
 class _Addresses extends AddressesController {
   static List<UserAddress> items = [];
+  static Completer<List<UserAddress>>? loading;
   @override
-  Future<List<UserAddress>> build() async => items;
+  Future<List<UserAddress>> build() async => loading?.future ?? items;
   @override
   Future<void> refresh() async => state = AsyncData(List.of(items));
   @override
@@ -173,6 +177,7 @@ Future<void> _mount(
     ProviderScope(
       overrides: [
         accountScopeProvider.overrideWithValue('user-test'),
+        recommendationsApiProvider.overrideWithValue(FakeRecommendationsApi()),
         apiLangProvider.overrideWithValue('uz'),
         checkoutApiProvider.overrideWithValue(api),
         addressesControllerProvider.overrideWith(_Addresses.new),
@@ -273,6 +278,14 @@ Future<void> _mount(
 FilledButton _confirm(WidgetTester tester) => tester.widget<FilledButton>(
   find.byKey(const ValueKey('delivery-address-confirm')),
 );
+List<Map<String, Object?>> _events(WidgetTester tester) =>
+    ProviderScope.containerOf(
+      tester.element(find.byType(DeliveryAddressScreen, skipOffstage: false)),
+    ).read(interactionTrackerProvider).pending;
+List<Object?> _taps(WidgetTester tester) => [
+  for (final event in _events(tester))
+    if (event['name'] == 'tap') (event['props']! as Map)['button'],
+];
 Future<void> _choose(WidgetTester tester, String id) async {
   final card = find.byKey(ValueKey('checkout-address-option-$id'));
   await _scrollTo(tester, card);
@@ -789,28 +802,72 @@ void main() {
   );
 
   testWidgets(
-    'empty list uses add-on-map primary action, existing list uses outlined add',
+    'empty list opens the map at once; back leaves add-on-map action',
     (tester) async {
       await _mount(tester, addresses: const []);
+      expect(find.byType(AddressFormScreen), findsOneWidget);
+
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
+      // Xarita faqat bir marta o'zi ochiladi: qaytgan odam shu yerda qoladi.
+      expect(find.byType(AddressFormScreen), findsNothing);
       expect(
         find.text('Bu buyurtma uchun yetkazish manzilini qo‘shing.'),
         findsOneWidget,
       );
       expect(find.byType(OutlinedButton), findsNothing);
       expect(_confirm(tester).onPressed, isNull);
-    },
-  );
+      expect(_taps(tester), isEmpty);
 
-  testWidgets(
-    'new address returns to chooser as draft, not directly to checkout',
-    (tester) async {
-      await _mount(tester, addresses: const []);
       await _scrollTo(
         tester,
         find.byKey(const ValueKey('checkout-add-new-location')),
       );
       await tester.tap(find.byKey(const ValueKey('checkout-add-new-location')));
       await tester.pumpAndSettle();
+      expect(find.byType(AddressFormScreen), findsOneWidget);
+      expect(_taps(tester), ['address_add']);
+    },
+  );
+
+  testWidgets('saved addresses never open the map on their own', (
+    tester,
+  ) async {
+    await _mount(tester);
+    expect(find.byType(AddressFormScreen), findsNothing);
+    expect(_confirm(tester).onPressed, isNotNull);
+  });
+
+  testWidgets('map waits for the list and is not opened on a load failure', (
+    tester,
+  ) async {
+    final loading = Completer<List<UserAddress>>();
+    _Addresses.loading = loading;
+    addTearDown(() => _Addresses.loading = null);
+    await _mount(tester, addresses: const [], settle: false);
+    expect(find.byType(AddressFormScreen), findsNothing);
+    loading.completeError(const NetworkFailure());
+    await tester.pumpAndSettle();
+    expect(find.byType(AddressFormScreen), findsNothing);
+  });
+
+  testWidgets('saved last address removed elsewhere does not open the map', (
+    tester,
+  ) async {
+    await _mount(tester);
+    final container = ProviderScope.containerOf(
+      tester.element(find.byType(DeliveryAddressScreen)),
+    );
+    _Addresses.items = const [];
+    await container.read(addressesControllerProvider.notifier).refresh();
+    await tester.pumpAndSettle();
+    expect(find.byType(AddressFormScreen), findsNothing);
+  });
+
+  testWidgets(
+    'new address returns to chooser as draft, not directly to checkout',
+    (tester) async {
+      await _mount(tester, addresses: const []);
       await tester.tap(find.byKey(const ValueKey('address-choose')));
       await tester.pumpAndSettle();
       expect(find.text('Manzilni saqlash'), findsOneWidget);
@@ -822,6 +879,14 @@ void main() {
         findsOneWidget,
       );
       expect(_confirm(tester).onPressed, isNotNull);
+      // Faqat tugma nomi yoziladi — manzil matni ham, nuqta ham emas.
+      expect(_taps(tester), ['address_save']);
+      expect(
+        [for (final event in _events(tester)) event['props']],
+        [
+          {'button': 'address_save', 'store_type': 'household'},
+        ],
+      );
     },
   );
 

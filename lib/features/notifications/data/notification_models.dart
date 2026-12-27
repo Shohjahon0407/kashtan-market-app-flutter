@@ -1,5 +1,7 @@
 import '../../../core/network/json_read.dart';
 
+bool _hasText(String? value) => value != null && value.isNotEmpty;
+
 /// Customer notification returned by `/notifications/`.
 ///
 /// [data] is intentionally preserved: lifecycle notifications can gain new
@@ -60,6 +62,11 @@ class CustomerNotification {
       relatedOrderId!.isNotEmpty &&
       storeTypeWire != null &&
       storeTypeWire!.isNotEmpty;
+
+  /// Reklama xabari ochadigan mahsulot (`event_key: campaign`).
+  String? get productId => JsonRead.nullableString(data['product_id']);
+
+  bool get opensProduct => _hasText(productId) && _hasText(storeTypeWire);
 
   bool get hasRelatedOrder =>
       relatedOrderId != null && relatedOrderId!.isNotEmpty;
@@ -140,6 +147,13 @@ class CustomerPushMessage {
       orderId!.isNotEmpty &&
       storeTypeWire != null &&
       storeTypeWire!.isNotEmpty;
+
+  String? get notificationId =>
+      JsonRead.nullableString(data['notification_id']);
+
+  String? get productId => JsonRead.nullableString(data['product_id']);
+
+  bool get opensProduct => _hasText(productId) && _hasText(storeTypeWire);
 
   bool get hasOrderTarget => orderId != null && orderId!.isNotEmpty;
 

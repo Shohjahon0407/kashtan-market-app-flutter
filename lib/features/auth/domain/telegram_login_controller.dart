@@ -115,8 +115,34 @@ class TelegramLoginController extends Notifier<TelegramLoginState> {
           /* Web fallback. */
         }
       }
-      if (!opened && ref.mounted && appLink != login.authUrl) {
-        opened = await launch(login.authUrl);
+      if (!opened && ref.mounted) {
+        // Telegram o‘rnatilmagan. iPhone’da kirish ilova ichidagi tizim
+        // oynasida tugaydi (Safari’ga chiqarib yuborilmaydi).
+        final web = await bridge.webLogin(
+          authUrl: login.authUrl,
+          redirectUri: login.redirectUri,
+        );
+        if (!ref.mounted) return;
+        switch (web) {
+          case TelegramWebLoginRedirected(:final uri):
+            await handleRedirect(uri);
+            // Havola bu urinishniki bo‘lmasa holat «boshlanmoqda»da qolmasin.
+            if (ref.mounted && state.phase == TelegramLoginPhase.starting) {
+              state = const TelegramLoginState(
+                failure: AuthCodeFailure('', AuthErrorCode.telegramLoginFailed),
+              );
+            }
+            return;
+          case TelegramWebLoginCancelled():
+            await _clearPending();
+            if (!ref.mounted) return;
+            state = const TelegramLoginState(
+              notice: TelegramLoginNotice.cancelled,
+            );
+            return;
+          case TelegramWebLoginUnavailable():
+            if (appLink != login.authUrl) opened = await launch(login.authUrl);
+        }
       }
       if (!ref.mounted) return;
       if (!opened) {
@@ -199,7 +225,10 @@ class TelegramLoginController extends Notifier<TelegramLoginState> {
   static bool _sameEndpoint(Uri uri, Uri expected) =>
       uri.scheme == expected.scheme &&
       uri.host == expected.host &&
-      uri.path == expected.path;
+      _path(uri) == _path(expected);
+
+  /// `https://x` va `https://x/` — bitta manzil (iOS’da yo‘l bo‘sh).
+  static String _path(Uri uri) => uri.path.isEmpty ? '/' : uri.path;
 
   Future<void> _savePending(TelegramLoginStart login) => ref
       .read(prefsStoreProvider)

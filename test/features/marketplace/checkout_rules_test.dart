@@ -267,4 +267,109 @@ void main() {
     // Mixed-store carts keep the disabled option with its explanation.
     expect(show(mixed, const []), isTrue);
   });
+
+  group('buyurtma tugmasi nega yopiq', () {
+    CartData withMinimum(
+      String subtotal, {
+      bool orderable = true,
+      String? code,
+    }) => CartData(
+      id: 'cart-1',
+      storeTypeWire: 'household',
+      items: [
+        CartItem(
+          id: 'item-1',
+          product: product('p1', 's1'),
+          quantity: 1,
+          selectedAddons: const [],
+          note: '',
+          subtotal: subtotal,
+          isOrderable: orderable,
+          unavailableReasonCode: code,
+        ),
+      ],
+      totalItems: 1,
+      totalQuantity: 1,
+      subtotal: subtotal,
+      minimumDeliveryOrderAmount: '20000',
+    );
+    DeliveryEstimate quote({
+      bool available = true,
+      String price = '5000',
+      String? original,
+      String reason = '',
+    }) => DeliveryEstimate(
+      available: available,
+      detail: '',
+      deliveryPrice: available ? price : null,
+      originalFee: original,
+      reasonCode: reason,
+    );
+    String? reason(
+      CartData cart,
+      DeliveryEstimate? estimate, {
+      FulfillmentType fulfillment = FulfillmentType.delivery,
+    }) => CheckoutRules.blockedReason(
+      cart: cart,
+      fulfillment: fulfillment,
+      estimate: estimate,
+    );
+
+    test('to‘siq bo‘lmasa yoki narx hali noma’lum bo‘lsa — null', () {
+      expect(reason(withMinimum('15000'), quote()), isNull);
+      expect(reason(withMinimum('1000'), null), isNull);
+    });
+
+    test('minimal summa server hisoblaganidek: yetkazish narxi bilan', () {
+      expect(
+        reason(withMinimum('14999'), quote()),
+        'minimum_delivery_order_not_met',
+      );
+      // Bepul yetkazishda ham asl narx hisobga olinadi.
+      expect(
+        reason(withMinimum('15000'), quote(price: '0', original: '5000')),
+        isNull,
+      );
+    });
+
+    test('manzilga yetkazib bo‘lmasa server sababi yoziladi', () {
+      expect(
+        reason(
+          withMinimum('50000'),
+          quote(available: false, reason: 'outside_delivery_radius'),
+        ),
+        'outside_delivery_radius',
+      );
+      expect(
+        reason(withMinimum('50000'), quote(available: false)),
+        'delivery_unavailable',
+      );
+    });
+
+    test('sotuvda yo‘q mahsulot hamma sababdan oldin', () {
+      final far = quote(available: false, reason: 'outside_delivery_radius');
+      expect(
+        reason(
+          withMinimum('1000', orderable: false, code: 'out_of_stock'),
+          far,
+        ),
+        'out_of_stock',
+      );
+      expect(
+        reason(withMinimum('1000', orderable: false), null),
+        'product_unavailable',
+      );
+    });
+
+    test('olib ketishda manzil va minimal summa so‘ralmaydi', () {
+      expect(
+        reason(
+          withMinimum('1000'),
+          quote(available: false, reason: 'outside_delivery_radius'),
+          fulfillment: FulfillmentType.pickup,
+        ),
+        isNull,
+      );
+    });
+  });
 }

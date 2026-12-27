@@ -70,6 +70,31 @@ abstract final class CheckoutRules {
     return '${total ~/ BigInt.from(100)}.${(total % BigInt.from(100)).toString().padLeft(2, '0')}';
   }
 
+  /// Buyurtma tugmasi nega yopiq — «Faollik» hisoboti uchun. Nomlar
+  /// serverning `reason_code`lari bilan bir xil. `null` — to'siq yo'q yoki
+  /// narx hali noma'lum.
+  static String? blockedReason({
+    required CartData cart,
+    required FulfillmentType fulfillment,
+    required DeliveryEstimate? estimate,
+  }) {
+    final unavailable = cart.items.where((i) => !i.isOrderable).firstOrNull;
+    if (unavailable != null) {
+      return unavailable.unavailableReasonCode ?? 'product_unavailable';
+    }
+    if (fulfillment != FulfillmentType.delivery || estimate == null) {
+      return null;
+    }
+    if (!estimate.available) {
+      return estimate.reasonCode.isEmpty
+          ? 'delivery_unavailable'
+          : estimate.reasonCode;
+    }
+    return cart.meetsDeliveryMinimumIncluding(estimate.minimumFee)
+        ? null
+        : 'minimum_delivery_order_not_met';
+  }
+
   static bool canSubmit({
     required FulfillmentType fulfillmentType,
     required String? addressId,

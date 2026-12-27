@@ -4,5 +4,10 @@
 <dict>
 	<key>aps-environment</key>
 	<string>$(APS_ENVIRONMENT)</string>
+	<key>com.apple.developer.associated-domains</key>
+	<array>
+		<string>applinks:app4166504865-login.tg.dev</string>
+		<string>webcredentials:app4166504865-login.tg.dev</string>
+	</array>
 </dict>
 </plist>

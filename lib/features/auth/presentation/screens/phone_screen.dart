@@ -18,6 +18,8 @@ import '../../../../core/routing/auth_gate.dart';
 import '../../../../core/routing/routes.dart';
 import '../../../../core/ui/theme/app_dimens.dart';
 import '../../../../generated/l10n/app_localizations.dart';
+import '../../../checkout/domain/free_delivery.dart';
+import '../../../recommendations/domain/interaction_tracker.dart';
 import '../../data/auth_models.dart';
 import '../../domain/auth_controller.dart';
 import '../../domain/auth_state.dart';
@@ -240,6 +242,7 @@ class _PhoneScreenState extends ConsumerState<PhoneScreen>
   /// Telegram tasdiqlaydi. Natija `telegramLoginControllerProvider` da,
   /// muvaffaqiyatda esa `_authSub` oynani yopadi.
   Future<void> _startTelegramLogin() async {
+    ref.read(interactionTrackerProvider).recordTap('login_telegram');
     FocusScope.of(context).unfocus();
     setState(() {
       _localError = null;
@@ -485,6 +488,9 @@ class _PhoneScreenState extends ConsumerState<PhoneScreen>
   bool _botCode = false;
 
   void _chooseNumber({required bool bot}) {
+    ref
+        .read(interactionTrackerProvider)
+        .recordTap(bot ? 'login_telegram' : 'login_phone');
     setState(() {
       _showNumber = true;
       _botCode = bot;
@@ -502,6 +508,11 @@ class _PhoneScreenState extends ConsumerState<PhoneScreen>
     final telegramLogin = ref.watch(telegramLoginControllerProvider);
     final oidc = ref.watch(telegramLoginBridgeProvider).isSupported;
     final locked = auth.isSendingCode || telegramLogin.isBusy;
+    // Telefonda katta harf tanlangan bo'lsa izoh kirish tugmalarini ekrandan
+    // pastga surib yuborardi — u holda tugmalardan keyin turadi.
+    // Raqam yozilayotganda esa umuman yo'q: klaviatura ochiq paytda u «Davom
+    // etish» tugmasini yashirib qo'yardi.
+    final largeText = MediaQuery.textScalerOf(context).scale(10) > 12.5;
     return Column(
       key: const ValueKey('auth-phone-step'),
       mainAxisSize: MainAxisSize.min,
@@ -527,6 +538,10 @@ class _PhoneScreenState extends ConsumerState<PhoneScreen>
           ),
         ),
         const SizedBox(height: 6),
+        if (!largeText && !_showNumber) ...[
+          const _WhyLogin(),
+          const SizedBox(height: 14),
+        ],
         Text(
           l10n.authRequiredSubtitle,
           textAlign: TextAlign.center,
@@ -534,7 +549,7 @@ class _PhoneScreenState extends ConsumerState<PhoneScreen>
             color: theme.colorScheme.onSurfaceVariant,
           ),
         ),
-        const SizedBox(height: 22),
+        const SizedBox(height: 14),
         FilledButton.icon(
           key: const ValueKey('auth-telegram-login'),
           style: FilledButton.styleFrom(
@@ -630,6 +645,10 @@ class _PhoneScreenState extends ConsumerState<PhoneScreen>
           ),
         ],
         const SizedBox(height: AppSpacing.md),
+        if (largeText && !_showNumber) ...[
+          const _WhyLogin(),
+          const SizedBox(height: AppSpacing.md),
+        ],
         // Play/huquqiy talab: kirishda foydalanish shartlariga rozilik.
         const _AuthConsentText(),
       ],
@@ -849,6 +868,41 @@ String _safeReturnTo(String? raw) {
     return Routes.home;
   }
   return uri.toString();
+}
+
+/// Kirish nega kerakligi va (aksiya yoqilgan bo'lsa) bepul yetkazish.
+class _WhyLogin extends ConsumerWidget {
+  const _WhyLogin();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final l10n = AppLocalizations.of(context);
+    final theme = Theme.of(context);
+    final promo = ref.watch(allowanceProvider).asData?.value;
+    return Column(
+      children: [
+        Text(
+          l10n.authWhyNeeded,
+          key: const ValueKey('auth-why'),
+          textAlign: TextAlign.center,
+          style: theme.textTheme.bodyMedium,
+        ),
+        if (promo != null && promo.guest && promo.left > 0)
+          Padding(
+            padding: const EdgeInsets.only(top: 4),
+            child: Text(
+              l10n.promoGuest(promo.limit),
+              key: const ValueKey('auth-free-delivery'),
+              textAlign: TextAlign.center,
+              style: theme.textTheme.bodyMedium?.copyWith(
+                color: theme.colorScheme.primary,
+                fontWeight: FontWeight.w700,
+              ),
+            ),
+          ),
+      ],
+    );
+  }
 }
 
 /// "Davom etish orqali ... rozilik bildirasiz" — Shartlar va Maxfiylik

@@ -618,6 +618,10 @@ class AppLocalizationsUz extends AppLocalizations {
   String get authRequiredSubtitle => 'Kirish usulini tanlang';
 
   @override
+  String get authWhyNeeded =>
+      'Raqamingiz buyurtmani yetkazish va siz bilan bog‘lanish uchun kerak.';
+
+  @override
   String get authByPhone => 'Telefon raqami orqali kirish';
 
   @override
@@ -1593,6 +1597,9 @@ class AppLocalizationsUz extends AppLocalizations {
   String get productAdded => 'Mahsulot savatga qo‘shildi';
 
   @override
+  String get productAddedOpenCart => 'Savatga o‘tish';
+
+  @override
   String productImageCount(int count) {
     return '$count ta rasm';
   }
@@ -1841,6 +1848,11 @@ class AppLocalizationsUz extends AppLocalizations {
 
   @override
   String get ordersHistoryEmpty => 'Buyurtmalar tarixi bo‘sh';
+
+  @override
+  String ordersCartWaiting(int count) {
+    return 'Savatda $count ta mahsulot — buyurtma hali berilmagan';
+  }
 
   @override
   String ordersMoreProducts(int count) {
@@ -3131,6 +3143,10 @@ class AppLocalizationsUzCyrl extends AppLocalizationsUz {
   String get authRequiredSubtitle => 'Кириш усулини танланг';
 
   @override
+  String get authWhyNeeded =>
+      'Рақамингиз буюртмани етказиш ва сиз билан боғланиш учун керак.';
+
+  @override
   String get authByPhone => 'Телефон рақами орқали кириш';
 
   @override
@@ -4105,6 +4121,9 @@ class AppLocalizationsUzCyrl extends AppLocalizationsUz {
   String get productAdded => 'Маҳсулот саватга қўшилди';
 
   @override
+  String get productAddedOpenCart => 'Саватга ўтиш';
+
+  @override
   String productImageCount(int count) {
     return '$count та расм';
   }
@@ -4351,6 +4370,11 @@ class AppLocalizationsUzCyrl extends AppLocalizationsUz {
 
   @override
   String get ordersHistoryEmpty => 'Буюртмалар тарихи бўш';
+
+  @override
+  String ordersCartWaiting(int count) {
+    return 'Саватда $count та маҳсулот — буюртма ҳали берилмаган';
+  }
 
   @override
   String ordersMoreProducts(int count) {

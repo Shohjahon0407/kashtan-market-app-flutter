@@ -193,7 +193,12 @@ class _HomeHeader extends ConsumerWidget {
       label: l10n.profileAddresses,
       child: InkWell(
         key: const ValueKey('home-address-button'),
-        onTap: () => pushAuthenticated(context, ref, Routes.addresses),
+        onTap: () => pushAuthenticated(
+          context,
+          ref,
+          Routes.addresses,
+          reason: 'address',
+        ),
         borderRadius: BorderRadius.circular(AppRadius.sm),
         focusColor: HomePalette.accent.withValues(alpha: 0.12),
         child: ConstrainedBox(

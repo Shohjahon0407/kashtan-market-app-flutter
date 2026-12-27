@@ -189,7 +189,10 @@ class OrderDraftController extends Notifier<OrderDraftState> {
       final cart = next.value;
       if (cart == null || !_stable(cart)) return;
       if (cart.cart.items.isEmpty) {
-        clear();
+        // Kirgandan keyin akkaunt savati mehmon savati qo'shilguncha bo'sh
+        // keladi. Tayyorlash ketayotgan bo'lsa bo'sh savatni uning o'zi
+        // tekshiradi — bu yerda tozalansa u yarim yo'lda uzilib qolardi.
+        if (!state.preparing) clear();
         return;
       }
       if (state.pickupBranchId != null &&
@@ -392,6 +395,9 @@ class OrderDraftController extends Notifier<OrderDraftState> {
     required bool useSavedAddress,
   }) async {
     final epoch = _epoch;
+    final hadItems = _cartIs(empty: false);
+    // Mehmon savati akkauntga qo'shildi va savat serverdan keldi.
+    var synced = false;
     _lastPrepared = null;
     state = state.copyWith(
       preparing: true,
@@ -445,10 +451,8 @@ class OrderDraftController extends Notifier<OrderDraftState> {
         );
         return false;
       }
-      if (cart.cart.items.isEmpty) {
-        clear();
-        return false;
-      }
+      synced = true;
+      if (cart.cart.items.isEmpty) return false; // `finally` tozalaydi
       if (state.fulfillment == FulfillmentType.pickup) {
         if (CheckoutRules.pickupAllowed(cart.cart)) {
           _rememberPrepared();
@@ -459,7 +463,7 @@ class OrderDraftController extends Notifier<OrderDraftState> {
       if (state.selection == null && !useSavedAddress) return true;
       addressSync ??= _syncAddresses();
       final addressError = await addressSync;
-      if (!_current(epoch)) return false;
+      if (!_current(epoch) || _cartIs(empty: true)) return false;
       if (addressError != null) {
         state = state.copyWith(failure: () => _asFailure(addressError));
         return false;
@@ -501,6 +505,7 @@ class OrderDraftController extends Notifier<OrderDraftState> {
       if (!_current(epoch)) return false;
       final addresses = ref.read(addressesControllerProvider).value ?? const [];
       final latestCart = ref.read(cartControllerProvider(storeType)).value;
+      if (_cartIs(empty: true)) return false;
       final ready =
           latestCart != null &&
           _stable(latestCart) &&
@@ -513,8 +518,29 @@ class OrderDraftController extends Notifier<OrderDraftState> {
       }
       return false;
     } finally {
-      if (_current(epoch)) state = state.copyWith(preparing: false);
+      if (_current(epoch)) {
+        // Tayyorlash davomida savat bo'shagan: oluvchi, to'lov turi va xato
+        // keyingi savatga o'tmasin. Mehmon savati hali qo'shilmagan bo'lsa
+        // (merge xatosi) bo'sh savat vaqtinchalik — qoralama saqlanadi.
+        if ((synced || hadItems) && _cartIs(empty: true)) {
+          clear();
+        } else {
+          state = state.copyWith(preparing: false);
+        }
+      }
     }
+  }
+
+  /// Server tasdiqlagan savat bo'shmi (yoki aksincha to'lami). Yuklanayotgan,
+  /// xato bergan yoki o'zgarishi saqlanmagan savatga ikkalasi ham `false`.
+  bool _cartIs({required bool empty}) {
+    final value = ref.read(cartControllerProvider(storeType));
+    final cart = value.value;
+    return !value.isLoading &&
+        !value.hasError &&
+        cart != null &&
+        _stable(cart) &&
+        cart.cart.items.isEmpty == empty;
   }
 
   Future<void> acceptAddress(DeliveryAddressSelection selection) async {
@@ -625,7 +651,10 @@ class OrderDraftController extends Notifier<OrderDraftState> {
             latitude: address.latitude!,
             longitude: address.longitude!,
           );
-      if (!_quoteIsCurrent(epoch, revision, key)) return;
+      if (!_quoteIsCurrent(epoch, revision, key)) {
+        _dropQuote(epoch, revision);
+        return;
+      }
       state = state.copyWith(
         selection: () => DeliveryAddressSelection(
           address: address,
@@ -646,12 +675,24 @@ class OrderDraftController extends Notifier<OrderDraftState> {
             : null,
       );
     } on Object catch (error) {
-      if (!_quoteIsCurrent(epoch, revision, key)) return;
+      if (!_quoteIsCurrent(epoch, revision, key)) {
+        _dropQuote(epoch, revision);
+        return;
+      }
       state = state.copyWith(
         estimating: false,
         failure: () => _asFailure(error),
       );
     }
+  }
+
+  /// Javob kelguncha savat o'zgargan (saqlanmagan o'chirish), yangi so'rov esa
+  /// yo'q: "hisoblanmoqda" holati osilib qolmasin, savatning keyingi javobi
+  /// narxni qayta so'rasin.
+  void _dropQuote(int epoch, int revision) {
+    if (!_current(epoch) || revision != _quoteRevision) return;
+    _requestedKey = null;
+    state = state.copyWith(estimating: false);
   }
 
   bool _quoteIsCurrent(int epoch, int revision, String key) {

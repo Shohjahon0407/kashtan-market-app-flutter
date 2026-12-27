@@ -220,6 +220,7 @@
   "authPhoneSubtitle": "Kirish uchun raqamingizni kiriting",
   "authRequiredTitle": "Xush kelibsiz!",
   "authRequiredSubtitle": "Kirish usulini tanlang",
+  "authWhyNeeded": "Raqamingiz buyurtmani yetkazish va siz bilan bog‘lanish uchun kerak.",
   "authByPhone": "Telefon raqami orqali kirish",
   "authOr": "yoki",
   "authBotNumber": "Botdan kod olish uchun raqamingizni kiriting",
@@ -652,6 +653,7 @@
   "productAddShort": "Savatga",
   "productGoToCart": "Savatga o‘tish",
   "productAdded": "Mahsulot savatga qo‘shildi",
+  "productAddedOpenCart": "Savatga o‘tish",
   "productImageCount": "{count} ta rasm",
   "@productImageCount": {
     "placeholders": {
@@ -747,6 +749,8 @@
   "ordersHistory": "Tarix",
   "ordersTodayEmpty": "Faol buyurtmalar yo‘q",
   "ordersHistoryEmpty": "Buyurtmalar tarixi bo‘sh",
+  "ordersCartWaiting": "Savatda {count} ta mahsulot — buyurtma hali berilmagan",
+  "@ordersCartWaiting": {"placeholders":{"count":{"type":"int"}}},
   "ordersMoreProducts": "+{count} ta mahsulot",
   "ordersLoadMore": "Yana ko‘rsatish",
   "ordersRecommendedTitle": "Sizga yoqishi mumkin",

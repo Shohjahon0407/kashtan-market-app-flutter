@@ -245,6 +245,9 @@ void main() {
             catalogApiProvider.overrideWithValue(catalogApi),
             productLinkBridgeProvider.overrideWithValue(bridge),
             appRouterProvider.overrideWithValue(router),
+            recommendationsApiProvider.overrideWithValue(
+              FakeRecommendationsApi(),
+            ),
           ],
           child: MaterialApp.router(
             routerConfig: router,
@@ -259,6 +262,14 @@ void main() {
       await tester.pumpAndSettle();
     }
 
+    /// «Faollik»ka yozilgan `link_open` hodisalarining props'lari.
+    List<Object?> linkOpens(WidgetTester tester) => [
+      for (final event in ProviderScope.containerOf(
+        tester.element(find.byType(SharedProductBootstrap)),
+      ).read(interactionTrackerProvider).pending)
+        if (event['name'] == 'link_open') event['props'],
+    ];
+
     testWidgets('havola joriy ekran ustiga mahsulotni ochadi', (tester) async {
       await pump(tester);
       when(
@@ -269,10 +280,26 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(find.text('PRODUCT meat $_id'), findsOneWidget);
+      expect(linkOpens(tester), [
+        {'product_id': _id, 'via': 'app_link'},
+      ]);
       // Push: «orqaga» mijoz turgan joyga qaytaradi.
       router.pop();
       await tester.pumpAndSettle();
       expect(find.text('HOME'), findsOneWidget);
+    });
+
+    testWidgets('havola mahsulot javobidan keyin yoziladi', (tester) async {
+      await pump(tester);
+      final answer = Completer<ProductDetail>();
+      when(() => catalogApi.fetchDetail(_id)).thenAnswer((_) => answer.future);
+      bridge.links.add(_id);
+      await tester.pumpAndSettle();
+      // Shu orada `resumed` kelib, yangi tashrif boshlanadi.
+      expect(linkOpens(tester), isEmpty);
+      answer.complete(_detail(_id));
+      await tester.pumpAndSettle();
+      expect(linkOpens(tester), hasLength(1));
     });
 
     testWidgets('uuid bo‘lmagan qiymat serverga yuborilmaydi', (tester) async {
@@ -283,6 +310,7 @@ void main() {
 
       verifyNever(() => catalogApi.fetchDetail(any()));
       expect(find.text('HOME'), findsOneWidget);
+      expect(linkOpens(tester), isEmpty);
     });
 
     testWidgets('sessiya tekshirilayotganda kutadi, keyin ochadi', (
@@ -297,12 +325,14 @@ void main() {
       await tester.pumpAndSettle();
       verifyNever(() => catalogApi.fetchDetail(any()));
       expect(find.text('SPLASH'), findsOneWidget);
+      expect(linkOpens(tester), isEmpty);
 
       auth.finishCheck();
       router.go('/');
       await tester.pumpAndSettle();
 
       expect(find.text('PRODUCT household $_id'), findsOneWidget);
+      expect(linkOpens(tester), hasLength(1));
     });
 
     testWidgets('o‘rnatishdan keyin install referrer mahsulotni ochadi', (
@@ -318,6 +348,9 @@ void main() {
 
       expect(find.text('PRODUCT grocery $_otherId'), findsOneWidget);
       expect(bridge.referrerReads, 1);
+      expect(linkOpens(tester), [
+        {'product_id': _otherId, 'via': 'install'},
+      ]);
     });
 
     testWidgets('topilmagan mahsulot: xabar chiqadi, ekran o‘zgarmaydi', (
@@ -336,6 +369,8 @@ void main() {
         findsOneWidget,
       );
       expect(find.text('HOME'), findsOneWidget);
+      // Odam havoladan kirgani mahsulot topilmasa ham yoziladi.
+      expect(linkOpens(tester), hasLength(1));
     });
   });
 }

@@ -170,9 +170,14 @@ class InteractionTracker {
   static const _maxSeen = 4000;
   static const minInterval = Duration(seconds: 15);
   static const _searchMergeWindow = Duration(seconds: 20);
+
+  /// Mehmon navbatidan akkauntga faqat shuncha yangi hodisalar o'tadi.
+  static const _guestEventsAge = Duration(days: 7);
+  static const _guestOwner = 'guest';
   final String owner;
   final bool Function()? isCurrent;
-  String get _prefsKey => 'reco.event_queue.v2.$owner';
+  static String _keyOf(String owner) => 'reco.event_queue.v2.$owner';
+  String get _prefsKey => _keyOf(owner);
 
   final Future<void> Function(List<Map<String, Object?>>) _send;
 
@@ -410,6 +415,14 @@ class InteractionTracker {
     _maybeFlush();
   }
 
+  /// Buyurtma yo'lidagi asosiy tugma bosildi. [button] nomlari admin
+  /// paneldagi «Faollik»da o'zbekcha ko'rsatiladi (`cart_login`,
+  /// `order_submit`…) — yangi nom qo'shilsa, u yerga ham qo'shiladi.
+  void recordTap(String button, {StoreType? storeType}) => recordAction(
+    'tap',
+    props: {'button': button, 'store_type': ?storeType?.wire},
+  );
+
   static bool _isImpression(Map<String, Object?> event) =>
       event['type'] == 'impression';
 
@@ -491,19 +504,44 @@ class InteractionTracker {
   }
 
   void _restore() {
-    final raw = _prefs?.getString(_prefsKey);
-    if (raw == null || raw.isEmpty) return;
+    _queue.addAll(_saved(_prefsKey));
+    if (owner != _guestOwner) _adoptGuestQueue();
+    while (_queue.length > maxQueue + maxImpressions + maxActivity) {
+      _queue.removeAt(0);
+    }
+  }
+
+  List<Map<String, Object?>> _saved(String key) {
+    final raw = _prefs?.getString(key);
+    if (raw == null || raw.isEmpty) return const [];
     try {
       final decoded = jsonDecode(raw);
-      if (decoded is! List) return;
-      for (final item in decoded) {
-        if (item is Map) _queue.add(Map<String, Object?>.from(item));
-      }
-      while (_queue.length > maxQueue + maxImpressions + maxActivity) {
-        _queue.removeAt(0);
-      }
+      if (decoded is! List) return const [];
+      return [
+        for (final item in decoded)
+          if (item is Map) Map<String, Object?>.from(item),
+      ];
     } on Object {
-      unawaited(_prefs?.remove(_prefsKey));
+      unawaited(_prefs?.remove(key));
+      return const [];
     }
+  }
+
+  /// Ilova ochilib, saqlangan sessiya tekshirilguncha (va kirishdan oldin)
+  /// hodisalar mehmon navbatiga tushadi. Kirgan foydalanuvchida u navbat
+  /// boshqa yuborilmasdi — `session_start` har ochilishda yo'qolardi.
+  void _adoptGuestQueue() {
+    final key = _keyOf(_guestOwner);
+    final guest = _saved(key);
+    if (guest.isEmpty) return;
+    final oldest = _clock().toUtc().subtract(_guestEventsAge);
+    _queue.addAll(
+      guest.where((event) {
+        final at = DateTime.tryParse('${event['at']}');
+        return at != null && !at.isBefore(oldest);
+      }),
+    );
+    unawaited(_prefs?.remove(key));
+    _persist();
   }
 }

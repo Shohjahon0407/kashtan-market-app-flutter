@@ -1197,6 +1197,12 @@ abstract class AppLocalizations {
   /// **'Kirish usulini tanlang'**
   String get authRequiredSubtitle;
 
+  /// No description provided for @authWhyNeeded.
+  ///
+  /// In uz, this message translates to:
+  /// **'Raqamingiz buyurtmani yetkazish va siz bilan bog‘lanish uchun kerak.'**
+  String get authWhyNeeded;
+
   /// No description provided for @authByPhone.
   ///
   /// In uz, this message translates to:
@@ -2955,6 +2961,12 @@ abstract class AppLocalizations {
   /// **'Mahsulot savatga qo‘shildi'**
   String get productAdded;
 
+  /// No description provided for @productAddedOpenCart.
+  ///
+  /// In uz, this message translates to:
+  /// **'Savatga o‘tish'**
+  String get productAddedOpenCart;
+
   /// No description provided for @productImageCount.
   ///
   /// In uz, this message translates to:
@@ -3416,6 +3428,12 @@ abstract class AppLocalizations {
   /// In uz, this message translates to:
   /// **'Buyurtmalar tarixi bo‘sh'**
   String get ordersHistoryEmpty;
+
+  /// No description provided for @ordersCartWaiting.
+  ///
+  /// In uz, this message translates to:
+  /// **'Savatda {count} ta mahsulot — buyurtma hali berilmagan'**
+  String ordersCartWaiting(int count);
 
   /// No description provided for @ordersMoreProducts.
   ///

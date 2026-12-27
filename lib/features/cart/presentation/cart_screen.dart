@@ -34,6 +34,7 @@ import '../../checkout/domain/addresses_controller.dart';
 import '../../checkout/domain/checkout_rules.dart';
 import '../../checkout/domain/order_draft_controller.dart';
 import '../../checkout/presentation/address_display.dart';
+import '../../checkout/presentation/checkout_blocked_reporter.dart';
 import '../../checkout/presentation/delivery_address_navigation.dart';
 import '../../checkout/presentation/delivery_estimate_message.dart';
 import '../../checkout/presentation/widgets/delivery_minimum_progress.dart';
@@ -42,6 +43,7 @@ import '../../favorites/domain/favorites_controller.dart';
 import '../../home/data/home_models.dart';
 import '../../home/domain/home_controller.dart';
 import '../../home/presentation/home_palette.dart';
+import '../../recommendations/domain/interaction_tracker.dart';
 import '../data/cart_models.dart';
 import '../domain/cart_controller.dart';
 import '../domain/cart_recommendations_provider.dart';
@@ -162,6 +164,13 @@ class _StoreCartOverview extends ConsumerWidget {
     final cart = ref.watch(cartControllerProvider(store.type));
     final data = cart.value?.cart;
     final l10n = AppLocalizations.of(context);
+    void open() {
+      ref
+          .read(interactionTrackerProvider)
+          .recordTap('cart_store', storeType: store.type);
+      unawaited(context.push<void>(Routes.storeCart(store.type.wire)));
+    }
+
     return Material(
       color: Colors.white,
       elevation: 2,
@@ -171,97 +180,113 @@ class _StoreCartOverview extends ConsumerWidget {
       clipBehavior: Clip.antiAlias,
       child: InkWell(
         key: ValueKey('open-store-cart-${store.type.wire}'),
-        onTap: () => context.push<void>(Routes.storeCart(store.type.wire)),
+        onTap: open,
         child: Padding(
           padding: const EdgeInsets.all(16),
-          child: Row(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              // Bosh sahifadagidek do'kon rasmi (avval hamma do'konda bir xil
-              // umumiy ikonka edi).
-              ClipRRect(
-                borderRadius: BorderRadius.circular(14),
-                child: Image.asset(
-                  'assets/stores/${store.type.wire}.webp',
-                  width: 52,
-                  height: 52,
-                  fit: BoxFit.cover,
-                  cacheWidth: (52 * MediaQuery.devicePixelRatioOf(context))
-                      .round(),
-                  errorBuilder: (_, _, _) => Container(
-                    width: 52,
-                    height: 52,
-                    color: AppColors.lightSunken,
-                    child: const Icon(Icons.storefront_outlined),
-                  ),
-                ),
-              ),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      store.label,
-                      style: Theme.of(context).textTheme.titleSmall?.copyWith(
-                        fontWeight: FontWeight.w800,
+              Row(
+                children: [
+                  // Bosh sahifadagidek do'kon rasmi (avval hamma do'konda bir xil
+                  // umumiy ikonka edi).
+                  ClipRRect(
+                    borderRadius: BorderRadius.circular(14),
+                    child: Image.asset(
+                      'assets/stores/${store.type.wire}.webp',
+                      width: 52,
+                      height: 52,
+                      fit: BoxFit.cover,
+                      cacheWidth: (52 * MediaQuery.devicePixelRatioOf(context))
+                          .round(),
+                      errorBuilder: (_, _, _) => Container(
+                        width: 52,
+                        height: 52,
+                        color: AppColors.lightSunken,
+                        child: const Icon(Icons.storefront_outlined),
                       ),
                     ),
-                    const SizedBox(height: 5),
-                    if (data != null)
-                      Text(
-                        data.items.isEmpty
-                            ? l10n.cartEmptyStore
-                            : store.type == StoreType.meat
-                            ? meatCartSummary(l10n, data)
-                            : store.type == StoreType.shashlik
-                            ? shashlikCartSummary(l10n, data)
-                            : l10n.cartItemsCount(data.totalQuantity),
-                        style: Theme.of(context).textTheme.bodySmall,
-                      )
-                    else if (cart.hasError)
-                      TextButton(
-                        onPressed: () => ref
-                            .read(cartControllerProvider(store.type).notifier)
-                            .refresh(),
-                        child: Text(l10n.commonRetry),
-                      )
-                    else
-                      const OrnamentLoading(compact: true),
-                    if (data != null && data.items.isNotEmpty) ...[
-                      const SizedBox(height: 6),
-                      Wrap(
-                        spacing: 4,
-                        runSpacing: 4,
-                        children: [
-                          for (final line in data.items.take(3))
-                            ClipRRect(
-                              borderRadius: BorderRadius.circular(8),
-                              child: SizedBox.square(
-                                dimension: 36,
-                                child: ProductImageView(
-                                  imageUrl: line.product.imageUrl,
-                                  memCacheWidth: 108,
-                                  iconSize: 18,
-                                ),
-                              ),
-                            ),
-                        ],
-                      ),
-                      const SizedBox(height: 4),
-                      Text(
-                        Uzs.formatWithFraction(data.subtotal),
-                        style: const TextStyle(
-                          color: HomePalette.deepGreen,
-                          fontSize: 17,
-                          fontWeight: FontWeight.w800,
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          store.label,
+                          style: Theme.of(context).textTheme.titleSmall
+                              ?.copyWith(fontWeight: FontWeight.w800),
                         ),
-                      ),
-                    ],
-                  ],
-                ),
+                        const SizedBox(height: 5),
+                        if (data != null)
+                          Text(
+                            data.items.isEmpty
+                                ? l10n.cartEmptyStore
+                                : store.type == StoreType.meat
+                                ? meatCartSummary(l10n, data)
+                                : store.type == StoreType.shashlik
+                                ? shashlikCartSummary(l10n, data)
+                                : l10n.cartItemsCount(data.totalQuantity),
+                            style: Theme.of(context).textTheme.bodySmall,
+                          )
+                        else if (cart.hasError)
+                          TextButton(
+                            onPressed: () => ref
+                                .read(
+                                  cartControllerProvider(store.type).notifier,
+                                )
+                                .refresh(),
+                            child: Text(l10n.commonRetry),
+                          )
+                        else
+                          const OrnamentLoading(compact: true),
+                        if (data != null && data.items.isNotEmpty) ...[
+                          const SizedBox(height: 6),
+                          Wrap(
+                            spacing: 4,
+                            runSpacing: 4,
+                            children: [
+                              for (final line in data.items.take(3))
+                                ClipRRect(
+                                  borderRadius: BorderRadius.circular(8),
+                                  child: SizedBox.square(
+                                    dimension: 36,
+                                    child: ProductImageView(
+                                      imageUrl: line.product.imageUrl,
+                                      memCacheWidth: 108,
+                                      iconSize: 18,
+                                    ),
+                                  ),
+                                ),
+                            ],
+                          ),
+                          const SizedBox(height: 4),
+                          Text(
+                            Uzs.formatWithFraction(data.subtotal),
+                            style: const TextStyle(
+                              color: HomePalette.deepGreen,
+                              fontSize: 17,
+                              fontWeight: FontWeight.w800,
+                            ),
+                          ),
+                        ],
+                      ],
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  const Icon(Icons.chevron_right_rounded),
+                ],
               ),
-              const SizedBox(width: 8),
-              const Icon(Icons.chevron_right_rounded),
+              // Matn ustunida emas, karta bo'ylab: katta harfda ruscha yozuv
+              // tor ustunda so'z o'rtasidan bo'linardi.
+              if (data != null && data.items.isNotEmpty) ...[
+                const SizedBox(height: 12),
+                FilledButton(
+                  key: ValueKey('main-cart-order-${store.type.wire}'),
+                  onPressed: open,
+                  child: Text(l10n.cartCheckout, textAlign: TextAlign.center),
+                ),
+              ],
             ],
           ),
         ),
@@ -446,7 +471,10 @@ class _PreparedCartState extends ConsumerState<_PreparedCart>
   /// "Rasmiylashtirish": login → manzil/narx tayyorlash → checkout.
   Future<void> _continue() async {
     if (_working) return;
-    if (!await requireAuthentication(context, ref) || !mounted) return;
+    if (!await requireAuthentication(context, ref, reason: 'order') ||
+        !mounted) {
+      return;
+    }
     setState(() => _working = true);
     try {
       // Savat ochilganda (yoki manzil tanlanganda) hozirgina tekshirilgan
@@ -731,7 +759,11 @@ class _CartItemRow extends ConsumerWidget {
           : favoriteBusy
           ? null
           : () async {
-              if (!await requireAuthentication(context, ref)) {
+              if (!await requireAuthentication(
+                context,
+                ref,
+                reason: 'favorites',
+              )) {
                 return;
               }
               if (!context.mounted) return;

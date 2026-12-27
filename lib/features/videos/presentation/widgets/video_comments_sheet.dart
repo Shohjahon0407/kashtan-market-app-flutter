@@ -111,7 +111,7 @@ class _VideoCommentsSheetState extends ConsumerState<VideoCommentsSheet> {
     var allowed = false;
     try {
       allowed =
-          await requireAuthentication(context, ref) &&
+          await requireAuthentication(context, ref, reason: 'video') &&
           mounted &&
           await ensureUgcPolicyAccepted(context, ref) &&
           mounted;

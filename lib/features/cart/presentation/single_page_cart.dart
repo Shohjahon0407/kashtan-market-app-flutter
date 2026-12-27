@@ -7,6 +7,7 @@ import '../../../core/localization/failure_l10n.dart';
 import '../../../core/network/api_failure.dart';
 import '../../../core/routing/auth_gate.dart';
 import '../../../core/routing/back_navigation.dart';
+import '../../../core/routing/route_visibility.dart';
 import '../../../core/routing/store_navigation.dart';
 import '../../../core/store_scope/store_type.dart';
 import '../../../core/ui/formatters/uzs.dart';
@@ -20,16 +21,21 @@ import '../../../generated/l10n/app_localizations.dart';
 import '../../auth/domain/auth_controller.dart';
 import '../../auth/domain/uzbek_phone.dart';
 import '../../checkout/data/checkout_models.dart';
+import '../../checkout/domain/addresses_controller.dart';
 import '../../checkout/domain/checkout_controller.dart';
+import '../../checkout/domain/checkout_rules.dart';
 import '../../checkout/domain/order_draft_controller.dart';
 import '../../checkout/presentation/address_display.dart';
+import '../../checkout/presentation/checkout_blocked_reporter.dart';
 import '../../checkout/presentation/checkout_flow.dart';
+import '../../checkout/presentation/delivery_estimate_message.dart';
 import '../../checkout/presentation/widgets/delivery_minimum_progress.dart';
 import '../../checkout/presentation/widgets/free_delivery.dart';
 import '../../checkout/presentation/widgets/payment_method_selector.dart';
 import '../../home/presentation/widgets/store_hours_line.dart';
 import '../../payments/data/payment_models.dart';
 import '../../payments/domain/payment_availability.dart';
+import '../../recommendations/domain/interaction_tracker.dart';
 import '../../store/presentation/widgets/store_state_views.dart';
 import '../data/cart_models.dart';
 import '../domain/cart_controller.dart';
@@ -64,7 +70,10 @@ class SinglePageCart extends ConsumerStatefulWidget {
 }
 
 class _SinglePageCartState extends ConsumerState<SinglePageCart>
-    with WidgetsBindingObserver, CheckoutFlow<SinglePageCart> {
+    with
+        WidgetsBindingObserver,
+        CheckoutFlow<SinglePageCart>,
+        CheckoutBlockedReporter<SinglePageCart> {
   final _itemsKey = GlobalKey();
   final _summaryKey = GlobalKey();
 
@@ -186,6 +195,60 @@ class _SinglePageCartState extends ConsumerState<SinglePageCart>
 
   void _openMenu() =>
       goToStoreTab(context, checkoutStoreType, StoreTab.catalog);
+
+  void _tap(String button) => ref
+      .read(interactionTrackerProvider)
+      .recordTap(button, storeType: checkoutStoreType);
+
+  /// Mehmon «Buyurtma berish uchun kiring»ni bosdi. Kirgach manzil tanlash
+  /// o'zi ochiladi (saqlangan manzil narxi bilan tayyor bo'lsa — kerak emas).
+  /// Buyurtmaning o'zi hech qachon avtomatik yuborilmaydi.
+  bool _addressOpened = false;
+  Future<void> _loginToOrder() async {
+    _tap('cart_login');
+    if (!await requireAuthentication(context, ref, reason: 'order') ||
+        !mounted) {
+      return;
+    }
+    final draftProvider = orderDraftProvider(checkoutStoreType);
+    _addressOpened = false;
+    await ref.read(draftProvider.notifier).prepare(useSavedAddress: true);
+    // Tayyorlash paytida boshqa sahifa yoki tabga o'tgan, yoki manzil
+    // sahifasini o'zi ochib yopgan odamni to'xtatmaymiz.
+    if (!mounted ||
+        _addressOpened ||
+        !isRouteStackCurrent(context) ||
+        !TickerMode.valuesOf(context).enabled) {
+      return;
+    }
+    final draft = ref.read(draftProvider);
+    final cart = ref.read(cartControllerProvider(checkoutStoreType)).value;
+    if (cart == null ||
+        cart.cart.items.isEmpty ||
+        draft.failure != null ||
+        draft.fulfillment != FulfillmentType.delivery ||
+        // Saqlangan manzil bor, narxi hali so'ralmoqda (savat o'zgardi).
+        (draft.addressId != null && draft.quoteInvalidated) ||
+        draft.quoteFor(
+              cart.cart,
+              ref.read(addressesControllerProvider).value ?? const [],
+            ) !=
+            null) {
+      return;
+    }
+    await chooseAddress();
+  }
+
+  void _chooseAddress() {
+    _tap('cart_address');
+    _addressOpened = true;
+    unawaited(chooseAddress());
+  }
+
+  void _chooseBranch(CheckoutView view) {
+    _tap('cart_branch');
+    unawaited(choosePickupBranch(view.eligible, view.branches.hasError));
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -561,11 +624,7 @@ class _SinglePageCartState extends ConsumerState<SinglePageCart>
           else if (address.isNotEmpty)
             address,
         ],
-        onTap: busy
-            ? null
-            : () => unawaited(
-                choosePickupBranch(view.eligible, view.branches.hasError),
-              ),
+        onTap: busy ? null : () => _chooseBranch(view),
       );
     }
     final selected = view.selected;
@@ -578,7 +637,7 @@ class _SinglePageCartState extends ConsumerState<SinglePageCart>
       status = l10n.checkoutQuoteCalculating;
     } else if (quote != null) {
       status =
-          '${l10n.cartDeliveryFee}: ${Uzs.formatWithFraction(quote.deliveryPrice)}';
+          '${l10n.cartDeliveryFee}: ${deliveryPriceLabel(l10n, quote.deliveryPrice)}';
     } else if (!view.pending) {
       status = quoteError(draft.estimate, l10n);
       error = true;
@@ -600,7 +659,7 @@ class _SinglePageCartState extends ConsumerState<SinglePageCart>
       ].where((line) => line.isNotEmpty).toList(),
       status: status,
       statusIsError: error,
-      onTap: busy ? null : () => unawaited(chooseAddress()),
+      onTap: busy ? null : _chooseAddress,
     );
   }
 
@@ -637,31 +696,51 @@ class _SinglePageCartState extends ConsumerState<SinglePageCart>
     VoidCallback? onPressed;
     if (!authenticated) {
       label = l10n.restaurantLoginToOrder;
-      onPressed = () async {
-        await requireAuthentication(context, ref);
-      };
+      onPressed = () => unawaited(_loginToOrder());
     } else if (busy) {
       onPressed = null;
     } else if (hasPendingKey) {
       onPressed = () => unawaited(submitCheckout(view.branch?.id));
     } else if (view.failure != null) {
       label = l10n.commonRetry;
-      onPressed = view.pending ? null : () => unawaited(_refresh());
+      onPressed = view.pending
+          ? null
+          : () {
+              _tap('cart_retry');
+              unawaited(_refresh());
+            };
     } else if (view.pending) {
       onPressed = null;
     } else if (!pickup && (view.selected == null || view.quote == null)) {
       label = l10n.checkoutChooseAddressAction;
-      onPressed = () => unawaited(chooseAddress());
+      onPressed = _chooseAddress;
     } else if (pickup && view.branch == null) {
       label = l10n.checkoutSelectBranch;
-      onPressed = () =>
-          unawaited(choosePickupBranch(view.eligible, view.branches.hasError));
+      onPressed = () => _chooseBranch(view);
     } else if (view.ready) {
       final total = view.total;
       if (total != null) totalText = Uzs.formatWithFraction(total);
       if (!paymeSelected || paymeAvailable) {
         onPressed = () => unawaited(submitCheckout(view.branch?.id));
       }
+    }
+    if (authenticated &&
+        !busy &&
+        !hasPendingKey &&
+        !view.pending &&
+        view.failure == null) {
+      reportCheckoutBlocked(
+        checkoutStoreType,
+        view.ready && paymeSelected && !paymeAvailable
+            ? 'payme_unavailable'
+            : CheckoutRules.blockedReason(
+                cart: cart,
+                fulfillment: view.draft.fulfillment,
+                estimate: view.draft.quoteInvalidated
+                    ? null
+                    : view.draft.estimate,
+              ),
+      );
     }
 
     return DecoratedBox(
@@ -852,7 +931,7 @@ class _Summary extends StatelessWidget {
     } else if (view.draft.estimating) {
       fee = '…';
     } else {
-      fee = quote == null ? '—' : Uzs.formatWithFraction(quote.minimumFee);
+      fee = quote == null ? '—' : deliveryPriceLabel(l10n, quote.minimumFee);
     }
     final total = noAddress && !pickup
         ? cart.subtotal

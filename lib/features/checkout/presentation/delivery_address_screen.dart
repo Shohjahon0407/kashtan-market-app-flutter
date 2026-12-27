@@ -10,12 +10,12 @@ import '../../../core/network/api_failure.dart';
 import '../../../core/routing/back_navigation.dart';
 import '../../../core/routing/routes.dart';
 import '../../../core/store_scope/store_type.dart';
-import '../../../core/ui/formatters/uzs.dart';
 import '../../../core/ui/lifecycle/background_resume.dart';
 import '../../../core/ui/widgets/marketplace_background.dart';
 import '../../../core/ui/widgets/ornament_loading.dart';
 import '../../../generated/l10n/app_localizations.dart';
 import '../../cart/domain/cart_controller.dart';
+import '../../recommendations/domain/interaction_tracker.dart';
 import '../../store/presentation/widgets/store_state_views.dart';
 import '../data/checkout_models.dart';
 import '../domain/addresses_controller.dart';
@@ -56,6 +56,7 @@ class _DeliveryAddressScreenState extends ConsumerState<DeliveryAddressScreen>
   Timer? _gpsExpiry;
   bool _waitingForLocationSettings = false;
   bool _initialized = false,
+      _mapOffered = false,
       _estimating = false,
       _editing = false,
       _locating = false;
@@ -80,6 +81,7 @@ class _DeliveryAddressScreenState extends ConsumerState<DeliveryAddressScreen>
 
   @override
   void dispose() {
+    widget.arguments?.onClosed?.call();
     WidgetsBinding.instance.removeObserver(this);
     _gpsExpiry?.cancel();
     _ownGps.dispose();
@@ -259,6 +261,15 @@ class _DeliveryAddressScreenState extends ConsumerState<DeliveryAddressScreen>
     }
   }
 
+  void _tap(String button) => ref
+      .read(interactionTrackerProvider)
+      .recordTap(button, storeType: widget.storeType);
+
+  void _addAddress() {
+    _tap('address_add');
+    unawaited(_editAddress());
+  }
+
   Future<void> _editAddress([UserAddress? address]) async {
     if (_editing) return;
     _editing = true;
@@ -328,6 +339,21 @@ class _DeliveryAddressScreenState extends ConsumerState<DeliveryAddressScreen>
         list,
         widget.arguments?.initialAddressId,
       )?.id;
+    }
+    // Saqlangan manzil yo'q: bo'sh ro'yxat o'rniga xarita darhol ochiladi.
+    // Bir marta — xaritadan qaytgan odam shu sahifada qoladi.
+    if (!_mapOffered &&
+        addresses.hasValue &&
+        !addresses.isLoading &&
+        !addresses.hasError) {
+      _mapOffered = true;
+      if (list.isEmpty) {
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (mounted && ModalRoute.of(context)?.isCurrent == true) {
+            unawaited(_editAddress());
+          }
+        });
+      }
     }
     final selected = list.where((a) => a.id == _selectedId).firstOrNull;
     final key = _keyFor(selected);
@@ -498,7 +524,7 @@ class _DeliveryAddressScreenState extends ConsumerState<DeliveryAddressScreen>
                                     key: const ValueKey(
                                       'checkout-add-new-location',
                                     ),
-                                    onPressed: () => _editAddress(),
+                                    onPressed: _addAddress,
                                     icon: const Icon(
                                       Icons.add_location_alt_outlined,
                                     ),
@@ -525,7 +551,7 @@ class _DeliveryAddressScreenState extends ConsumerState<DeliveryAddressScreen>
                           const SizedBox(height: 4),
                           OutlinedButton.icon(
                             key: const ValueKey('checkout-add-new-location'),
-                            onPressed: () => _editAddress(),
+                            onPressed: _addAddress,
                             icon: const Icon(Icons.add_location_alt_outlined),
                             label: Text(l10n.deliveryAddressAdd),
                           ),
@@ -880,7 +906,7 @@ class _DeliveryAddressScreenState extends ConsumerState<DeliveryAddressScreen>
                       ] else if (estimate?.available == true &&
                           estimate?.deliveryPrice != null) ...[
                         Text(
-                          '${l10n.cartDeliveryFee}: ${Uzs.formatWithFraction(estimate!.deliveryPrice)}',
+                          '${l10n.cartDeliveryFee}: ${deliveryPriceLabel(l10n, estimate!.deliveryPrice)}',
                           style: const TextStyle(fontWeight: FontWeight.w800),
                         ),
                         if (distanceLabel(l10n, estimate.distanceKm)
@@ -913,6 +939,7 @@ class _DeliveryAddressScreenState extends ConsumerState<DeliveryAddressScreen>
                               _keyFor(selected) != _estimatedKey) {
                             return;
                           }
+                          _tap('address_use');
                           Navigator.of(context).pop(
                             DeliveryAddressSelection(
                               address: selected,

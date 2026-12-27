@@ -13,6 +13,7 @@ import '../../../core/store_scope/store_type.dart';
 import '../../../core/ui/maps/neutral_map_widgets.dart';
 import '../../../core/ui/widgets/ornament_loading.dart';
 import '../../../generated/l10n/app_localizations.dart';
+import '../../recommendations/domain/interaction_tracker.dart';
 import '../../store/presentation/widgets/store_state_views.dart';
 import '../data/checkout_models.dart';
 import '../domain/address_place_name.dart';
@@ -812,8 +813,14 @@ class _AddressFormScreenState extends ConsumerState<AddressFormScreen> {
     if (move) _mapController.move(point, _mapController.camera.zoom);
   }
 
+  /// Faqat tugma nomi: manzil matni va nuqta analitikaga yuborilmaydi.
+  void _tap(String button) => ref
+      .read(interactionTrackerProvider)
+      .recordTap(button, storeType: widget.storeType);
+
   Future<void> _useCurrentLocation({bool automatic = false}) async {
     if (_locating) return;
+    if (!automatic) _tap('address_locate');
     final revision = ++_locationRevision;
     setState(() {
       _locating = true;
@@ -856,6 +863,7 @@ class _AddressFormScreenState extends ConsumerState<AddressFormScreen> {
   Future<void> _save() async {
     _commitDrag();
     if (_saving || !_canConfirm) return;
+    _tap('address_save');
     FocusScope.of(context).unfocus();
     final l10n = AppLocalizations.of(context);
     _messenger.hideCurrentMaterialBanner();

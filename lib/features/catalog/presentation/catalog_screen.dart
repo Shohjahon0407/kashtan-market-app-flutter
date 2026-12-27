@@ -1292,6 +1292,7 @@ class _CatalogScreenState extends ConsumerState<CatalogScreen> {
                         kind: 'missing_product',
                         storeType: widget.storeType.wire,
                       ),
+                      reason: 'request',
                     ),
                     icon: const Icon(Icons.add_shopping_cart),
                     label: Text(l10n.supportRequestProductAction),

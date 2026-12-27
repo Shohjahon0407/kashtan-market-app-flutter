@@ -220,11 +220,25 @@ void main() {
       expect(find.text('Ofiyat restorani'), findsOneWidget);
 
       expect(find.byType(CartQuantityStepper), findsNothing);
-      await tester.tap(
-        find.byKey(const ValueKey('open-store-cart-restaurant')),
-      );
-      await tester.pumpAndSettle();
-      expect(find.text('cart-restaurant'), findsOneWidget);
+      // Ko'rinib turgan «Buyurtma berish» — faqat mahsulotli do'konda.
+      expect(find.text('Buyurtma berish'), findsOneWidget);
+      final tracker = ProviderScope.containerOf(
+        tester.element(find.byType(MainCartScreen)),
+      ).read(interactionTrackerProvider);
+      for (final key in [
+        'main-cart-order-restaurant',
+        'open-store-cart-restaurant',
+      ]) {
+        await tester.tap(find.byKey(ValueKey(key)));
+        await tester.pumpAndSettle();
+        expect(find.text('cart-restaurant'), findsOneWidget);
+        router.pop();
+        await tester.pumpAndSettle();
+      }
+      expect([
+        for (final event in tracker.pending)
+          if (event['name'] == 'tap') event['props'],
+      ], List.filled(2, {'button': 'cart_store', 'store_type': 'restaurant'}));
     },
   );
 

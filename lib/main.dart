@@ -86,11 +86,14 @@ Future<void> main() async {
         ref.onDispose(service.dispose);
         return service;
       }),
-      // «Telegram orqali kirish» (OpenID Connect) hozircha faqat Android’da;
-      // iOS’da bot kodi oqimi qoladi (keyingi bosqich).
+      // «Telegram orqali kirish» (OpenID Connect) — bir bosishda, kodsiz.
       if (!kIsWeb && defaultTargetPlatform == TargetPlatform.android)
         telegramLoginBridgeProvider.overrideWithValue(
           const AndroidTelegramLoginBridge(),
+        ),
+      if (!kIsWeb && defaultTargetPlatform == TargetPlatform.iOS)
+        telegramLoginBridgeProvider.overrideWithValue(
+          const IosTelegramLoginBridge(),
         ),
       // Ulashilgan mahsulot havolasi (App Link + Install Referrer) — Android.
       if (!kIsWeb && defaultTargetPlatform == TargetPlatform.android)

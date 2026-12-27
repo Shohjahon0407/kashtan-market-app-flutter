@@ -26,6 +26,7 @@ import '../domain/checkout_controller.dart';
 import '../domain/checkout_rules.dart';
 import '../domain/order_draft_controller.dart';
 import 'address_display.dart';
+import 'checkout_blocked_reporter.dart';
 import 'checkout_flow.dart';
 import 'widgets/checkout_receipt_paper.dart';
 import 'widgets/delivery_minimum_progress.dart';
@@ -47,7 +48,10 @@ class CheckoutScreen extends ConsumerStatefulWidget {
 }
 
 class _CheckoutScreenState extends ConsumerState<CheckoutScreen>
-    with WidgetsBindingObserver, CheckoutFlow<CheckoutScreen> {
+    with
+        WidgetsBindingObserver,
+        CheckoutFlow<CheckoutScreen>,
+        CheckoutBlockedReporter<CheckoutScreen> {
   @override
   StoreType get checkoutStoreType => widget.storeType;
 
@@ -95,6 +99,27 @@ class _CheckoutScreenState extends ConsumerState<CheckoutScreen>
     final canResolve =
         ref.read(checkoutIdempotencyStoreProvider).pending(widget.storeType) !=
         null;
+    if (cart != null &&
+        cart.items.isNotEmpty &&
+        !pending &&
+        !submitting &&
+        failure == null &&
+        !orderHandoffActive) {
+      final reason = CheckoutRules.blockedReason(
+        cart: cart,
+        fulfillment: draft.fulfillment,
+        estimate: draft.quoteInvalidated ? null : draft.estimate,
+      );
+      reportCheckoutBlocked(
+        widget.storeType,
+        ready && !paymentReady
+            ? 'payme_unavailable'
+            // Eng kam summada savatga qaytariladi — sababni savat yozadi.
+            : reason == 'minimum_delivery_order_not_met'
+            ? null
+            : reason,
+      );
+    }
 
     if (widget.storeType == StoreType.shashlik ||
         widget.storeType == StoreType.meat) {

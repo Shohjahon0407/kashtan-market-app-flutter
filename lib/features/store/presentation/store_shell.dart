@@ -53,11 +53,9 @@ class StoreShell extends ConsumerWidget {
     // Faqat soni kuzatiladi: savatdagi har yozuv/loading holati shell va
     // NavigationBar'ni qayta qurmasin.
     final cartQuantity = ref.watch(
-      cartControllerProvider(storeType).select(
-        (cart) =>
-            cart.value?.cart.items.length ??
-            0,
-      ),
+      cartControllerProvider(
+        storeType,
+      ).select((cart) => cart.value?.cart.items.length ?? 0),
     );
     // Restoranda sevimlilar yo'q: branch saqlangan (indekslar barqaror),
     // lekin pastki menyuda ko'rsatilmaydi.
@@ -80,7 +78,8 @@ class StoreShell extends ConsumerWidget {
             final tab = tabs[index];
             final protected =
                 tab == StoreTab.favorites || tab == StoreTab.orders;
-            if (protected && !await requireAuthentication(context, ref)) {
+            if (protected &&
+                !await requireAuthentication(context, ref, reason: tab.name)) {
               return;
             }
             if (!context.mounted) return;

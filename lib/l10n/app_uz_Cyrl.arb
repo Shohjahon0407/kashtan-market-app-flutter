@@ -259,6 +259,7 @@
   "authPhoneSubtitle": "Кириш учун рақамингизни киритинг",
   "authRequiredTitle": "Хуш келибсиз!",
   "authRequiredSubtitle": "Кириш усулини танланг",
+  "authWhyNeeded": "Рақамингиз буюртмани етказиш ва сиз билан боғланиш учун керак.",
   "authByPhone": "Телефон рақами орқали кириш",
   "authOr": "ёки",
   "authBotNumber": "Ботдан код олиш учун рақамингизни киритинг",
@@ -727,6 +728,7 @@
   "productAddShort": "Саватга",
   "productGoToCart": "Саватга ўтиш",
   "productAdded": "Маҳсулот саватга қўшилди",
+  "productAddedOpenCart": "Саватга ўтиш",
   "productImageCount": "{count} та расм",
   "@productImageCount": {
     "placeholders": {
@@ -822,6 +824,14 @@
   "ordersHistory": "Тарих",
   "ordersTodayEmpty": "Фаол буюртмалар йўқ",
   "ordersHistoryEmpty": "Буюртмалар тарихи бўш",
+  "ordersCartWaiting": "Саватда {count} та маҳсулот — буюртма ҳали берилмаган",
+  "@ordersCartWaiting": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
   "ordersMoreProducts": "+{count} та маҳсулот",
   "ordersLoadMore": "Яна кўрсатиш",
   "ordersRecommendedTitle": "Сизга ёқиши мумкин",

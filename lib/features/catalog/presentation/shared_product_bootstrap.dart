@@ -10,6 +10,7 @@ import '../../../core/routing/app_router.dart';
 import '../../../core/routing/routes.dart';
 import '../../../generated/l10n/app_localizations.dart';
 import '../../auth/domain/auth_controller.dart';
+import '../../recommendations/domain/interaction_tracker.dart';
 import '../domain/catalog_controller.dart';
 import '../domain/product_share.dart';
 
@@ -37,14 +38,16 @@ class _SharedProductBootstrapState
     extends ConsumerState<SharedProductBootstrap> {
   StreamSubscription<String>? _links;
   ProviderSubscription<bool>? _readySubscription;
-  final _pending = <String>[];
+
+  /// Mahsulot id'si → havola qayerdan keldi (`app_link` yoki `install`).
+  final _pending = <String, String>{};
   var _ready = false;
 
   @override
   void initState() {
     super.initState();
     final bridge = ref.read(productLinkBridgeProvider);
-    _links = bridge.productIds.listen(_enqueue);
+    _links = bridge.productIds.listen((id) => _enqueue(id, 'app_link'));
     // Sessiya tekshirilayotganda router splash'da turadi va har qanday
     // manzilni splash'ga qaytaradi — havola shu tugaguncha kutadi.
     _readySubscription = ref.listenManual<bool>(
@@ -69,46 +72,50 @@ class _SharedProductBootstrapState
     final referrer = await bridge.takeInstallReferrer();
     if (!mounted) return;
     final id = ProductShareLink.idFromInstallReferrer(referrer);
-    if (id != null) _enqueue(id);
+    if (id != null) _enqueue(id, 'install');
   }
 
-  void _enqueue(String raw) {
+  void _enqueue(String raw, String via) {
     final id = ProductShareLink.normalizeId(raw);
-    if (id == null || _pending.contains(id)) return;
-    _pending.add(id);
+    if (id == null || _pending.containsKey(id)) return;
+    _pending[id] = via;
     _flush();
   }
 
   void _flush() {
     if (!mounted || !_ready || _pending.isEmpty) return;
-    final ids = List.of(_pending);
+    final links = Map.of(_pending);
     _pending.clear();
-    for (final id in ids) {
-      unawaited(_open(id));
+    for (final MapEntry(key: id, value: via) in links.entries) {
+      unawaited(_open(id, via));
     }
   }
 
-  Future<void> _open(String id) async {
-    final String storeWire;
+  Future<void> _open(String id, String via) async {
+    String? storeWire;
+    String Function(AppLocalizations l10n) problem = (l10n) =>
+        l10n.productShareNotFound;
     try {
       final detail = await ref.read(catalogApiProvider).fetchDetail(id);
-      final wire = detail.product.storeType?.wire;
-      if (wire == null) {
-        _notify((l10n) => l10n.productShareNotFound);
-        return;
-      }
-      storeWire = wire;
+      storeWire = detail.product.storeType?.wire;
     } on NotFoundFailure {
-      _notify((l10n) => l10n.productShareNotFound);
-      return;
+      // Mahsulot o'chirilgan — standart xabar.
     } on ApiFailure catch (failure) {
-      _notify(failure.localize);
-      return;
+      problem = failure.localize;
     } on Object {
-      _notify((l10n) => l10n.errorUnknown);
-      return;
+      problem = (l10n) => l10n.errorUnknown;
     }
     if (!mounted) return;
+    // Mahsulot topilmasa ham yoziladi: odam havoladan kirgani muhim. Aynan
+    // javobdan KEYIN: fondagi ilovaga havola `resumed`dan oldin keladi va
+    // yozuv yangi tashrif o'rniga oldingisiga tushib qolardi.
+    ref
+        .read(interactionTrackerProvider)
+        .recordAction('link_open', props: {'product_id': id, 'via': via});
+    if (storeWire == null) {
+      _notify(problem);
+      return;
+    }
     final router = ref.read(appRouterProvider);
     // Sessiya hozirgina tekshirildi: splash'dan bosh sahifaga redirect
     // tugashini kutamiz, aks holda mahsulot splash ustiga ochilib qolardi.

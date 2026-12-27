@@ -30,12 +30,16 @@ import 'package:beshkashtan_customer/features/checkout/presentation/delivery_add
 import 'package:beshkashtan_customer/features/favorites/domain/favorites_controller.dart';
 import 'package:beshkashtan_customer/features/home/data/home_models.dart';
 import 'package:beshkashtan_customer/features/home/domain/home_controller.dart';
+import 'package:beshkashtan_customer/features/payments/data/payment_models.dart';
+import 'package:beshkashtan_customer/features/recommendations/domain/interaction_tracker.dart';
 import 'package:beshkashtan_customer/generated/l10n/app_localizations.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+
+import '../../helpers/fake_recommendations_api.dart';
 
 const _address = UserAddress(
   id: 'home',
@@ -105,7 +109,11 @@ class _SignInPrompt extends AuthPromptCoordinator {
   _SignInPrompt(super.ref, this.signIn);
   final VoidCallback signIn;
   @override
-  Future<bool> require(BuildContext context, WidgetRef ref) async {
+  Future<bool> require(
+    BuildContext context,
+    WidgetRef ref, {
+    String? reason,
+  }) async {
     signIn();
     return true;
   }
@@ -319,6 +327,7 @@ Future<_Harness> _mount(
   bool guest = false,
   bool savedAddress = false,
   bool realCheckout = false,
+  Future<void>? permission,
   void Function(_CartApi cart)? configure,
 }) async {
   SharedPreferences.setMockInitialValues({});
@@ -350,6 +359,7 @@ Future<_Harness> _mount(
       ),
       favoritesControllerProvider.overrideWith(_Favorites.new),
       reportButtonEnabledProvider.overrideWith((ref, _) => false),
+      recommendationsApiProvider.overrideWithValue(FakeRecommendationsApi()),
       cartRecommendationsProvider.overrideWith(
         (ref, _) async => recommendations
             ? [_product(type, id: 'recommendation', price: '7000', image: true)]
@@ -357,6 +367,7 @@ Future<_Harness> _mount(
       ),
       addressLocationStatusProvider.overrideWithValue(() async {
         cart.log.add('gps');
+        await permission;
         throw const DeviceLocationException(DeviceLocationFailure.denied);
       }),
     ],
@@ -407,6 +418,13 @@ Future<_Harness> _mount(
                     arguments: state.extra as DeliveryAddressArguments?,
                     selectionRoute: Routes.cartDeliveryAddressSelect(type.wire),
                   ),
+                  routes: [
+                    GoRoute(
+                      path: 'new',
+                      builder: (_, _) =>
+                          const Scaffold(body: Text('Address map')),
+                    ),
+                  ],
                 ),
               ],
             ),
@@ -450,6 +468,12 @@ Future<_Harness> _mount(
 Finder get _primary => find.byKey(const ValueKey('cart-primary-action'));
 FilledButton _button(WidgetTester tester) =>
     tester.widget<FilledButton>(_primary);
+
+/// «Faollik»ka yozilgan [name] harakatlarining props'lari.
+List<Object?> _recorded(_Harness h, String name) => [
+  for (final event in h.container.read(interactionTrackerProvider).pending)
+    if (event['name'] == name) event['props'],
+];
 Future<void> _show(WidgetTester tester, Finder finder) async {
   await tester.ensureVisible(finder);
   await tester.pumpAndSettle();
@@ -1324,5 +1348,143 @@ void main() {
       find.byKey(const ValueKey('remove-unavailable-line')),
       findsOneWidget,
     );
+  });
+
+  testWidgets('Xozmak: yopiq tugma sababi bir marta, bosishlar yoziladi', (
+    tester,
+  ) async {
+    final h = await _mount(tester, confirmed: true, router: true);
+    const blocked = {
+      'reason': 'minimum_delivery_order_not_met',
+      'store_type': 'household',
+    };
+    expect(_button(tester).onPressed, isNull);
+    expect(_recorded(h, 'checkout_blocked'), [blocked]);
+    // Savat qayta o'qilsa ham takror yozilmaydi.
+    final cart = h.container.read(
+      cartControllerProvider(StoreType.household).notifier,
+    );
+    await cart.refresh();
+    await tester.pumpAndSettle();
+    expect(_recorded(h, 'checkout_blocked'), [blocked]);
+
+    h.cart.quantity = 2;
+    await cart.refresh();
+    await tester.pumpAndSettle();
+    expect(_button(tester).onPressed, isNotNull);
+    await tester.tap(_primary);
+    await tester.pumpAndSettle();
+    expect(find.text('Compact checkout'), findsOneWidget);
+    expect(_recorded(h, 'checkout_blocked'), [blocked]);
+    expect(_recorded(h, 'tap'), [
+      {'button': 'cart_checkout', 'store_type': 'household'},
+    ]);
+  });
+
+  testWidgets('Xozmak: qoldig‘i yo‘q mahsulot sababi manzilsiz ham yoziladi', (
+    tester,
+  ) async {
+    final h = await _mount(
+      tester,
+      configure: (cart) => cart
+        ..stockLeft = 0
+        ..unavailableReason = 'stock_unavailable',
+    );
+    expect(_recorded(h, 'checkout_blocked'), [
+      {'reason': 'stock_unavailable', 'store_type': 'household'},
+    ]);
+  });
+
+  testWidgets('Xozmak: manzilsiz mehmon kirgach to‘g‘ri xaritaga tushadi', (
+    tester,
+  ) async {
+    final h = await _mount(tester, guest: true, router: true);
+    expect(_recorded(h, 'checkout_blocked'), isEmpty);
+    final guestEvents = h.container.read(interactionTrackerProvider);
+    await tester.tap(_primary);
+    await tester.pumpAndSettle();
+    expect(h.cart.log, contains('login'));
+    expect(find.text('Address map'), findsOneWidget);
+    expect(guestEvents.pending.single['props'], {
+      'button': 'cart_address',
+      'store_type': 'household',
+    });
+    // Orqaga: manzillar sahifasi, xarita qayta ochilmaydi.
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    expect(find.byType(DeliveryAddressScreen), findsOneWidget);
+    expect(find.text('Address map'), findsNothing);
+  });
+
+  for (final type in [StoreType.household, StoreType.shashlik]) {
+    testWidgets('${type.wire}: manzil sahifasidan pastki menyu orqali chiqqan '
+        'odam manzilni yana tanlay oladi', (tester) async {
+      await _mount(tester, type: type, router: true);
+      final router = GoRouter.of(tester.element(find.byType(CartScreen)));
+      for (var i = 0; i < 2; i++) {
+        await tester.tap(_primary);
+        await tester.pumpAndSettle();
+        expect(find.text('Address map'), findsOneWidget);
+        // Pastki menyu: `pop` emas, `go`.
+        router.go(Routes.storeCart(type.wire));
+        await tester.pumpAndSettle();
+        expect(find.text('Address map'), findsNothing);
+        expect(find.byType(DeliveryAddressScreen), findsNothing);
+        expect(_button(tester).onPressed, isNotNull);
+      }
+    });
+  }
+
+  testWidgets('ruxsat tekshirilguncha chiqib ketgan odam qaytarilmaydi', (
+    tester,
+  ) async {
+    final permission = Completer<void>();
+    await _mount(tester, router: true, permission: permission.future);
+    final router = GoRouter.of(tester.element(find.byType(CartScreen)));
+    await tester.tap(_primary);
+    await tester.pump(const Duration(milliseconds: 100));
+    unawaited(router.push('/other'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 600));
+    permission.complete();
+    await tester.pumpAndSettle();
+    expect(find.text('Other destination'), findsOneWidget);
+    expect(
+      find.byType(DeliveryAddressScreen, skipOffstage: false),
+      findsNothing,
+    );
+  });
+
+  testWidgets('Xozmak: checkoutda Payme ishlamasa sababi yoziladi', (
+    tester,
+  ) async {
+    final h = await _mount(
+      tester,
+      confirmed: true,
+      router: true,
+      realCheckout: true,
+      unitPrice: 30000,
+    );
+    h.container
+        .read(orderDraftProvider(StoreType.household).notifier)
+        .setPaymentMethod(PaymentMethod.payme);
+    await tester.pumpAndSettle();
+    await tester.tap(_primary);
+    await tester.pumpAndSettle();
+    expect(find.byType(CheckoutScreen), findsOneWidget);
+    expect(_recorded(h, 'checkout_blocked'), [
+      {'reason': 'payme_unavailable', 'store_type': 'household'},
+    ]);
+  });
+
+  testWidgets('Xozmak: mehmonga yopiq tugma sababi yozilmaydi', (tester) async {
+    final h = await _mount(
+      tester,
+      guest: true,
+      configure: (cart) => cart
+        ..stockLeft = 0
+        ..unavailableReason = 'stock_unavailable',
+    );
+    expect(_recorded(h, 'checkout_blocked'), isEmpty);
   });
 }

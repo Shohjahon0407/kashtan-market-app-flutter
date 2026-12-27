@@ -135,7 +135,11 @@ class _HomeShellState extends ConsumerState<HomeShell> {
                 onDestinationSelected: (target) async {
                   if ((target == HomeTab.orders.index ||
                           target == HomeTab.profile.index) &&
-                      !await requireAuthentication(context, ref)) {
+                      !await requireAuthentication(
+                        context,
+                        ref,
+                        reason: HomeTab.values[target].name,
+                      )) {
                     return;
                   }
                   if (!context.mounted) return;

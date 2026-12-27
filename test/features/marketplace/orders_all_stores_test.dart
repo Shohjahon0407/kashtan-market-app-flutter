@@ -1,6 +1,7 @@
 import 'package:beshkashtan_customer/core/localization/locale_controller.dart';
 import 'package:beshkashtan_customer/core/network/network_providers.dart';
 import 'package:beshkashtan_customer/core/network/paginated.dart';
+import 'package:beshkashtan_customer/core/routing/routes.dart';
 import 'package:beshkashtan_customer/core/storage/prefs_store.dart';
 import 'package:beshkashtan_customer/core/storage/secure_token_store.dart';
 import 'package:beshkashtan_customer/core/store_scope/store_type.dart';
@@ -23,6 +24,7 @@ import 'package:beshkashtan_customer/generated/l10n/app_localizations.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:go_router/go_router.dart';
 import 'package:mocktail/mocktail.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -244,6 +246,155 @@ void main() {
     expect(find.text('Sizga yoqishi mumkin'), findsNothing);
     expect(reco.forYouRequests, isEmpty);
   });
+
+  group('buyurtma yo‘q, savatda mahsulot bor', () {
+    Future<void> pump(
+      WidgetTester tester, {
+      required int cartLines,
+      StoreType? store,
+    }) async {
+      SharedPreferences.setMockInitialValues({});
+      final prefs = await PrefsStore.load();
+      final homeApi = _MockHomeApi();
+      final cartApi = _MockCartApi();
+      when(() => homeApi.fetch()).thenAnswer((_) async => _home);
+      when(
+        () => cartApi.overview(),
+      ).thenAnswer((_) async => {'grocery': cartLines});
+      when(() => cartApi.fetch(any())).thenAnswer((invocation) async {
+        final wire = invocation.positionalArguments.first as String;
+        return wire == 'grocery' && cartLines > 0
+            ? _cart(cartLines)
+            : CartData.empty(wire);
+      });
+      final router = GoRouter(
+        initialLocation: '/orders-under-test',
+        routes: [
+          GoRoute(
+            path: '/orders-under-test',
+            builder: (_, _) => OrdersScreen(storeType: store),
+          ),
+          GoRoute(
+            path: Routes.cart,
+            builder: (_, _) => const Scaffold(body: Text('UMUMIY SAVAT')),
+          ),
+          GoRoute(
+            path: '/store/:wire/cart',
+            builder: (_, state) =>
+                Scaffold(body: Text('SAVAT ${state.pathParameters['wire']}')),
+          ),
+        ],
+      );
+      addTearDown(router.dispose);
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            prefsStoreProvider.overrideWithValue(prefs),
+            ordersApiProvider.overrideWithValue(_EmptyOrdersApi()),
+            homeApiProvider.overrideWithValue(homeApi),
+            cartApiProvider.overrideWithValue(cartApi),
+            recommendationsApiProvider.overrideWithValue(
+              FakeRecommendationsApi(),
+            ),
+          ],
+          child: MaterialApp.router(
+            routerConfig: router,
+            locale: const Locale('uz'),
+            localizationsDelegates: AppLocalizations.localizationsDelegates,
+            supportedLocales: AppLocalizations.supportedLocales,
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+    }
+
+    final cartButton = find.byKey(const ValueKey('orders-open-cart'));
+
+    testWidgets('umumiy sahifa: necha mahsulot kutayotgani va savat tugmasi', (
+      tester,
+    ) async {
+      await pump(tester, cartLines: 3);
+      expect(
+        find.text('Savatda 3 ta mahsulot — buyurtma hali berilmagan'),
+        findsOneWidget,
+      );
+      final tracker = ProviderScope.containerOf(
+        tester.element(find.byType(OrdersScreen)),
+      ).read(interactionTrackerProvider);
+      await tester.tap(cartButton);
+      await tester.pumpAndSettle();
+      expect(find.text('UMUMIY SAVAT'), findsOneWidget);
+      final tap = tracker.pending.singleWhere((e) => e['name'] == 'tap');
+      expect(tap['props'], {'button': 'orders_cart'});
+    });
+
+    testWidgets('«Tarix» tabida ham aytiladi', (tester) async {
+      await pump(tester, cartLines: 1);
+      await tester.tap(find.text('Tarix'));
+      await tester.pumpAndSettle();
+      expect(cartButton, findsOneWidget);
+    });
+
+    testWidgets('bitta do‘kon sahifasi o‘z savatini ochadi', (tester) async {
+      await pump(tester, cartLines: 2, store: StoreType.grocery);
+      expect(
+        find.text('Savatda 2 ta mahsulot — buyurtma hali berilmagan'),
+        findsOneWidget,
+      );
+      await tester.tap(cartButton);
+      await tester.pumpAndSettle();
+      expect(find.text('SAVAT grocery'), findsOneWidget);
+    });
+
+    testWidgets('boshqa do‘kon savati bu do‘kon sahifasida aytilmaydi', (
+      tester,
+    ) async {
+      await pump(tester, cartLines: 2, store: StoreType.meat);
+      expect(cartButton, findsNothing);
+      expect(find.textContaining('buyurtma hali berilmagan'), findsNothing);
+    });
+
+    testWidgets('savat bo‘sh bo‘lsa sahifa avvalgidek', (tester) async {
+      await pump(tester, cartLines: 0);
+      expect(cartButton, findsNothing);
+      expect(find.textContaining('buyurtma hali berilmagan'), findsNothing);
+    });
+  });
+}
+
+CartData _cart(int lines) => CartData(
+  id: 'grocery-cart',
+  storeTypeWire: 'grocery',
+  items: [
+    for (var i = 0; i < lines; i++)
+      CartItem(
+        id: 'line-$i',
+        product: ProductSummary.fromJson({
+          'id': 'p$i',
+          'name': 'Olma $i',
+          'price': '10000.00',
+          'is_purchasable': true,
+          'store_type': 'grocery',
+          'variants': <Object>[],
+        }),
+        quantity: 1,
+        selectedAddons: const [],
+        note: '',
+        subtotal: '10000.00',
+      ),
+  ],
+  totalItems: lines,
+  totalQuantity: lines,
+  subtotal: '${10000 * lines}.00',
+);
+
+class _EmptyOrdersApi extends Fake implements OrdersApi {
+  @override
+  Future<OffsetPage<OrderData>> fetch({
+    String? storeType,
+    String? period,
+    String? nextUrl,
+  }) async => const OffsetPage(items: [], nextUrl: null, count: 0);
 }
 
 class _RecordingOrdersApi extends Fake implements OrdersApi {

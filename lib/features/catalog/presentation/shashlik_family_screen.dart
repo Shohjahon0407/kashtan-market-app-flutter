@@ -234,7 +234,11 @@ class _FamilyPageState extends ConsumerState<_FamilyPage> {
                 onPressed: favoriteBusy || _busy
                     ? null
                     : () async {
-                        if (!await requireAuthentication(context, ref) ||
+                        if (!await requireAuthentication(
+                              context,
+                              ref,
+                              reason: 'favorites',
+                            ) ||
                             !context.mounted) {
                           return;
                         }

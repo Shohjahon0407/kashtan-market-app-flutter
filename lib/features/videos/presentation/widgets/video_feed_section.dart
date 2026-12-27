@@ -375,7 +375,10 @@ class _VideoFeedSectionState extends ConsumerState<VideoFeedSection>
   void _pauseAll({String? exceptId}) => _pool.pauseAll(exceptId: exceptId);
 
   Future<void> _toggleLike(String id) async {
-    if (!await requireAuthentication(context, ref) || !mounted) return;
+    if (!await requireAuthentication(context, ref, reason: 'video') ||
+        !mounted) {
+      return;
+    }
     try {
       await ref.read(videoFeedControllerProvider.notifier).toggleLike(id);
     } on Object catch (error) {
@@ -391,7 +394,10 @@ class _VideoFeedSectionState extends ConsumerState<VideoFeedSection>
   }
 
   Future<void> _likeOnly(String id) async {
-    if (!await requireAuthentication(context, ref) || !mounted) return;
+    if (!await requireAuthentication(context, ref, reason: 'video') ||
+        !mounted) {
+      return;
+    }
     try {
       await ref.read(videoFeedControllerProvider.notifier).like(id);
     } on Object catch (error) {

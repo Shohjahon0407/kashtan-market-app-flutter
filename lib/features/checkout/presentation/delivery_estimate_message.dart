@@ -1,9 +1,16 @@
+import '../../../core/ui/formatters/uzs.dart';
 import '../../../generated/l10n/app_localizations.dart';
 import '../data/checkout_models.dart';
 import 'widgets/checkout_delivery_map.dart';
 
 const outsideDeliveryRadiusReason = 'outside_delivery_radius';
 const deliveryTariffUnavailableReason = 'delivery_tariff_unavailable';
+
+/// Yetkazish narxi; nol bo'lsa «Bepul» («0 so'm» xatoga o'xshardi).
+String deliveryPriceLabel(AppLocalizations l10n, String? price) =>
+    double.tryParse(price ?? '') == 0
+    ? l10n.checkoutDeliveryFree
+    : Uzs.formatWithFraction(price);
 
 /// Customer text for a rejected delivery estimate. The delivery boundary is
 /// the serving branch radius, so `outside_delivery_radius` names it in km;

@@ -52,7 +52,8 @@ Future<bool> reportUgcContent(
   required String targetType,
   required String targetId,
 }) async {
-  if (!await requireAuthentication(context, ref) || !context.mounted) {
+  if (!await requireAuthentication(context, ref, reason: 'report') ||
+      !context.mounted) {
     return false;
   }
   final draft = await showModalBottomSheet<_ReportDraft>(
@@ -89,7 +90,8 @@ Future<bool> blockUgcUser(
   required String userId,
   required String displayName,
 }) async {
-  if (!await requireAuthentication(context, ref) || !context.mounted) {
+  if (!await requireAuthentication(context, ref, reason: 'report') ||
+      !context.mounted) {
     return false;
   }
   final l10n = AppLocalizations.of(context);

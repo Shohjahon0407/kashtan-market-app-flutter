@@ -113,6 +113,7 @@ class _Addresses extends AddressesController {
   _Addresses(this.log);
   final List<String> log;
   ApiFailure? readFailure;
+  Completer<void>? gate;
 
   @override
   ApiFailure? get refreshFailure => readFailure;
@@ -123,6 +124,7 @@ class _Addresses extends AddressesController {
   @override
   Future<void> refresh() async {
     log.add('address-refresh');
+    if (gate case final pending?) await pending.future;
     state = AsyncData(state.requireValue);
   }
 
@@ -829,4 +831,116 @@ void main() {
       expect(f.draft.isPrepared(), isFalse, reason: 'usul o‘zgardi');
     },
   );
+
+  test(
+    'kirgandan keyin kelgan bo‘sh akkaunt savati tayyorlashni uzmaydi',
+    () async {
+      final f = await _fixture();
+      final merging = Completer<void>();
+      when(() => f.merge.mergeIfNeeded()).thenAnswer((_) => merging.future);
+      f.draft.setNote('Piyozsiz');
+      final preparing = f.draft.prepare(useSavedAddress: true);
+      await _tick();
+      // Akkaunt savati bo'sh keldi: mehmonniki hali qo'shilmagan.
+      f.cart.publish(CartState(cart: CartData.empty('household')));
+      await _tick();
+      expect(_state(f).preparing, isTrue);
+      expect(_state(f).note, 'Piyozsiz');
+
+      f.cart.next = CartState(cart: _cart());
+      merging.complete();
+      expect(await preparing, isTrue);
+      expect(_state(f).addressId, 'home');
+      expect(_state(f).note, 'Piyozsiz');
+      expect(_state(f).preparing, isFalse);
+    },
+  );
+
+  test(
+    'tayyorlash oxirida savat rostdan bo‘sh bo‘lsa qoralama tozalanadi',
+    () async {
+      final f = await _fixture();
+      final quote = Completer<DeliveryEstimate>();
+      when(
+        () => f.api.estimate(
+          storeType: any(named: 'storeType'),
+          latitude: any(named: 'latitude'),
+          longitude: any(named: 'longitude'),
+        ),
+      ).thenAnswer((_) => quote.future);
+      f.draft.setNote('Eski izoh');
+      final preparing = f.draft.prepare(useSavedAddress: true);
+      await _tick();
+      expect(_state(f).estimating, isTrue);
+      f.cart.publish(CartState(cart: CartData.empty('household')));
+      quote.complete(_quote);
+      expect(await preparing, isFalse);
+      expect(_state(f).selection, isNull);
+      expect(_state(f).note, isEmpty);
+      expect(_state(f).preparing, isFalse);
+    },
+  );
+
+  for (final failed in [false, true]) {
+    test('cart emptied while addresses load never leaks into the next cart '
+        '(address failure: $failed)', () async {
+      final f = await _fixture();
+      f.addresses.publish(const []);
+      f.addresses.gate = Completer<void>();
+      if (failed) f.addresses.readFailure = const NetworkFailure();
+      f.draft
+        ..setRecipient(name: 'Onam')
+        ..setPaymentMethod(PaymentMethod.payme);
+      final preparing = f.draft.prepare(
+        revalidateQuote: false,
+        useSavedAddress: true,
+      );
+      await _tick();
+      f.cart.publish(CartState(cart: CartData.empty('household')));
+      f.addresses.gate!.complete();
+      expect(await preparing, isFalse);
+      expect(_state(f).recipientName, isNull);
+      expect(_state(f).paymentMethod, PaymentMethod.cash);
+      expect(_state(f).failure, isNull);
+      expect(_state(f).preparing, isFalse);
+    });
+  }
+
+  test('empty account cart before a failed merge keeps the draft', () async {
+    final f = await _fixture();
+    f.cart.publish(CartState(cart: CartData.empty('household')));
+    await _tick();
+    f.draft.setRecipient(name: 'Onam');
+    when(() => f.merge.mergeIfNeeded()).thenThrow(const NetworkFailure());
+    expect(await f.draft.prepare(useSavedAddress: true), isFalse);
+    expect(_state(f).recipientName, 'Onam');
+    expect(_state(f).failure, isA<NetworkFailure>());
+  });
+
+  test('quote outdated by a failed delete is asked again', () async {
+    final f = await _fixture();
+    await f.draft.acceptAddress(_selection(f));
+    final quote = Completer<DeliveryEstimate>();
+    when(
+      () => f.api.estimate(
+        storeType: any(named: 'storeType'),
+        latitude: any(named: 'latitude'),
+        longitude: any(named: 'longitude'),
+      ),
+    ).thenAnswer((_) => quote.future);
+    final refreshing = f.draft.refreshQuote();
+    final before = _cart();
+    // Oxirgi mahsulot o'chirilmoqda, narx shu orada keldi.
+    f.cart.publish(
+      CartState(cart: CartData.empty('household'), busyKeys: {'item-0'}),
+    );
+    quote.complete(_quote);
+    await refreshing;
+    expect(_state(f).estimating, isFalse);
+    // O'chirilmadi — savat qaytdi, keyin yana barqaror bo'ldi.
+    f.cart.publish(CartState(cart: before));
+    await _tick();
+    expect(_state(f).estimating, isFalse);
+    expect(_state(f).quoteFor(before, [_home]), isNotNull);
+  });
 }

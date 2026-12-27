@@ -640,6 +640,10 @@ class AppLocalizationsRu extends AppLocalizations {
   String get authRequiredSubtitle => 'Выберите способ входа';
 
   @override
+  String get authWhyNeeded =>
+      'Номер нужен, чтобы доставить заказ и связаться с вами.';
+
+  @override
   String get authByPhone => 'Войти по номеру телефона';
 
   @override
@@ -1627,6 +1631,9 @@ class AppLocalizationsRu extends AppLocalizations {
   String get productAdded => 'Товар добавлен в корзину';
 
   @override
+  String get productAddedOpenCart => 'В корзину';
+
+  @override
   String productImageCount(int count) {
     return 'Изображений: $count';
   }
@@ -1873,6 +1880,19 @@ class AppLocalizationsRu extends AppLocalizations {
 
   @override
   String get ordersHistoryEmpty => 'История заказов пуста';
+
+  @override
+  String ordersCartWaiting(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'В корзине $count товара',
+      many: 'В корзине $count товаров',
+      few: 'В корзине $count товара',
+      one: 'В корзине $count товар',
+    );
+    return '$_temp0 — заказ ещё не оформлен';
+  }
 
   @override
   String ordersMoreProducts(int count) {

@@ -53,15 +53,21 @@ class _ShashlikCartFlow extends ConsumerStatefulWidget {
   ConsumerState<_ShashlikCartFlow> createState() => _ShashlikCartFlowState();
 }
 
-class _ShashlikCartFlowState extends ConsumerState<_ShashlikCartFlow> {
+class _ShashlikCartFlowState extends ConsumerState<_ShashlikCartFlow>
+    with CheckoutBlockedReporter<_ShashlikCartFlow> {
   final _locationKey = GlobalKey();
   String? _focused;
   bool _choosing = false;
   StoreType get _type => widget.storeType;
   bool get _household => _type == StoreType.household;
   Color get _accent => _household ? XozmakTheme.primary : AppColors.primary;
+  void _tap(String button) =>
+      ref.read(interactionTrackerProvider).recordTap(button, storeType: _type);
+
   Future<void> _chooseAddress({bool useRestored = false}) async {
-    if (_choosing || !await requireAuthentication(context, ref) || !mounted) {
+    if (_choosing ||
+        !await requireAuthentication(context, ref, reason: 'order') ||
+        !mounted) {
       return;
     }
     setState(() => _choosing = true);
@@ -238,9 +244,31 @@ class _ShashlikCartFlowState extends ConsumerState<_ShashlikCartFlow> {
           );
     final unavailable =
         !pickup && address != null && !busy && quote == null && failure == null;
-    void locate({bool restore = false}) => pickup
-        ? unawaited(_chooseBranch(eligible))
-        : unawaited(_chooseAddress(useRestored: restore && address == null));
+    void locate({bool restore = false}) {
+      _tap(pickup ? 'cart_branch' : 'cart_address');
+      unawaited(
+        pickup
+            ? _chooseBranch(eligible)
+            : _chooseAddress(useRestored: restore && address == null),
+      );
+    }
+
+    // Mehmonning tugmasi yopiq emas — kirishga olib boradi.
+    if (cart != null &&
+        cart.items.isNotEmpty &&
+        ref.read(authControllerProvider).isAuthenticated &&
+        !busy &&
+        failure == null &&
+        !unconfirmed) {
+      reportCheckoutBlocked(
+        _type,
+        CheckoutRules.blockedReason(
+          cart: cart,
+          fulfillment: draft.fulfillment,
+          estimate: draft.quoteInvalidated ? null : draft.estimate,
+        ),
+      );
+    }
     void changeMode(FulfillmentType mode) {
       ref.read(orderDraftProvider(_type).notifier).setFulfillment(mode);
       if (mode == FulfillmentType.delivery &&
@@ -272,6 +300,7 @@ class _ShashlikCartFlowState extends ConsumerState<_ShashlikCartFlow> {
           ? null
           : failure != null || unconfirmed || (pickup && branches.hasError)
           ? () {
+              _tap('cart_retry');
               if (pickup && ids.length == 1) {
                 ref.invalidate(storeBranchesProvider(ids.single));
               }
@@ -280,7 +309,10 @@ class _ShashlikCartFlowState extends ConsumerState<_ShashlikCartFlow> {
           : noLocation || unavailable
           ? () => locate(restore: true)
           : ready
-          ? () => unawaited(widget.onContinue())
+          ? () {
+              _tap('cart_checkout');
+              unawaited(widget.onContinue());
+            }
           : null,
       style: FilledButton.styleFrom(
         minimumSize: const Size.fromHeight(52),
@@ -336,7 +368,7 @@ class _ShashlikCartFlowState extends ConsumerState<_ShashlikCartFlow> {
                   _AmountRow(
                     key: const ValueKey('cart-footer-delivery'),
                     label: l10n.cartDeliveryFee,
-                    value: Uzs.format(quote!.minimumFee),
+                    value: deliveryPriceLabel(l10n, quote!.minimumFee),
                   ),
                   if (quote.discounted) DeliverySavings(quote),
                   const SizedBox(height: 4),

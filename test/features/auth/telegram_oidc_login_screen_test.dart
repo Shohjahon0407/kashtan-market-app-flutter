@@ -15,6 +15,7 @@ import 'package:beshkashtan_customer/features/auth/data/telegram_oauth_client.da
 import 'package:beshkashtan_customer/features/auth/domain/auth_controller.dart';
 import 'package:beshkashtan_customer/features/auth/presentation/screens/phone_screen.dart';
 import 'package:beshkashtan_customer/features/auth/presentation/widgets/phone_field.dart';
+import 'package:beshkashtan_customer/features/recommendations/domain/interaction_tracker.dart';
 import 'package:beshkashtan_customer/generated/l10n/app_localizations.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -22,6 +23,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 import 'package:mocktail/mocktail.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+
+import '../../helpers/fake_recommendations_api.dart';
 
 class _MockAuthApi extends Mock implements AuthApi {}
 
@@ -52,6 +55,12 @@ class _FakeBridge implements TelegramLoginBridge {
   Future<List<String>> signingCerts() async => const [
     'FB8F7AF2566110302266727B71731F65E1AA6E10E9621183784A73EAF609BC05',
   ];
+
+  @override
+  Future<TelegramWebLoginResult> webLogin({
+    required Uri authUrl,
+    required Uri redirectUri,
+  }) async => const TelegramWebLoginUnavailable();
 
   void emit(String url) => _controller.add(Uri.parse(url));
 
@@ -84,6 +93,7 @@ void main() {
   late _MockAuthApi api;
   late _FakeBridge bridge;
   late List<Uri> launched;
+  late InteractionTracker tracker;
 
   Future<void> pumpLogin(WidgetTester tester) async {
     SharedPreferences.setMockInitialValues({});
@@ -126,9 +136,11 @@ void main() {
           launched.add(uri);
           return true;
         }),
+        recommendationsApiProvider.overrideWithValue(FakeRecommendationsApi()),
       ],
     );
     addTearDown(container.dispose);
+    tracker = container.read(interactionTrackerProvider);
     final router = GoRouter(
       initialLocation: Routes.authPhone,
       routes: [
@@ -179,6 +191,7 @@ void main() {
     expect(find.byKey(const ValueKey('auth-telegram-continue')), findsNothing);
 
     await tapKey(tester, 'auth-telegram-login');
+    expect(tracker.pending.single['props'], {'button': 'login_telegram'});
 
     verify(
       () => api.startTelegramLogin(

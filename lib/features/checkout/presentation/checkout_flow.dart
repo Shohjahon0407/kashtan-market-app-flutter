@@ -20,6 +20,7 @@ import '../../orders/domain/orders_controller.dart'
     show createdOrderSeedProvider;
 import '../../payments/data/payment_models.dart';
 import '../../payments/domain/payment_availability.dart';
+import '../../recommendations/domain/interaction_tracker.dart';
 import '../data/checkout_models.dart';
 import '../domain/addresses_controller.dart';
 import '../domain/checkout_controller.dart';
@@ -302,6 +303,9 @@ mixin CheckoutFlow<T extends ConsumerStatefulWidget>
       if (!next.isLoading &&
           !next.hasError &&
           next.value?.cart.items.isEmpty == true &&
+          // Kirgandan keyin akkaunt savati mehmon savati qo'shilguncha bo'sh
+          // keladi — bu hali "savat bo'shadi" degani emas (pastga qarang).
+          !ref.read(orderDraftProvider(checkoutStoreType)).preparing &&
           !orderHandoffActive &&
           checkoutNoteController.text.isNotEmpty) {
         checkoutNoteController.clear();
@@ -315,6 +319,21 @@ mixin CheckoutFlow<T extends ConsumerStatefulWidget>
         ref.invalidate(checkoutControllerProvider(checkoutStoreType));
       }
     });
+    ref.listen(
+      orderDraftProvider(checkoutStoreType).select((draft) => draft.preparing),
+      (before, preparing) {
+        if (before != true || preparing || orderHandoffActive) return;
+        final draft = ref.read(orderDraftProvider(checkoutStoreType));
+        final cart = ref.read(cartControllerProvider(checkoutStoreType));
+        if (cart.isLoading || cart.hasError || draft.failure != null) return;
+        if (cart.value?.cart.items.isEmpty == true) {
+          checkoutNoteController.clear();
+        } else if (draft.note != checkoutNoteController.text) {
+          // Kirganda qoralama yangidan boshlanadi: mehmon yozgan izoh unda yo'q.
+          _saveNote();
+        }
+      },
+    );
     ref.listen(checkoutControllerProvider(checkoutStoreType), (previous, next) {
       final order = next.lastOrder;
       if (order == null || previous?.lastOrder?.id == order.id) return;
@@ -605,6 +624,15 @@ mixin CheckoutFlow<T extends ConsumerStatefulWidget>
 
   Future<void> submitCheckout(String? pickupBranchId) async {
     if (_preparing || _submittingPreflight) return;
+    final payme =
+        ref.read(orderDraftProvider(checkoutStoreType)).paymentMethod ==
+        PaymentMethod.payme;
+    ref
+        .read(interactionTrackerProvider)
+        .recordTap(
+          payme ? 'order_submit_payme' : 'order_submit',
+          storeType: checkoutStoreType,
+        );
     if (!OfflineGate.check(ref)) return;
     final keys = ref.read(checkoutIdempotencyStoreProvider);
     if (keys.isDamaged(checkoutStoreType)) {

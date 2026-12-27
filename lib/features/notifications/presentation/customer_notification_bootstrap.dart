@@ -99,6 +99,7 @@ class _CustomerNotificationBootstrapState
               props: {
                 'order_id': ?message.orderId,
                 'store_type': ?message.storeTypeWire,
+                'product_id': ?message.productId,
               },
             );
         _openMessage(message);
@@ -149,7 +150,7 @@ class _CustomerNotificationBootstrapState
                 ),
             ],
           ),
-          action: message.hasOrderTarget
+          action: message.hasOrderTarget || message.opensProduct
               ? SnackBarAction(
                   label: l10n.notificationOpen,
                   onPressed: () => _openMessage(message),
@@ -182,7 +183,12 @@ class _CustomerNotificationBootstrapState
   }
 
   Future<void> _openMessageAsync(CustomerPushMessage message) async {
-    if (!mounted || !message.hasOrderTarget) return;
+    if (!mounted) return;
+    if (message.opensProduct) {
+      await _openProduct(message);
+      return;
+    }
+    if (!message.hasOrderTarget) return;
     var storeType = StoreType.fromWire(message.storeTypeWire ?? '');
     if (storeType == null) {
       try {
@@ -199,6 +205,32 @@ class _CustomerNotificationBootstrapState
     final router = ref.read(appRouterProvider);
     if (router.routeInformationProvider.value.uri.path != target) {
       await router.push(target);
+    }
+  }
+
+  Future<void> _openProduct(CustomerPushMessage message) async {
+    final storeType = StoreType.fromWire(message.storeTypeWire!);
+    if (storeType == null) return;
+    final notificationId = message.notificationId;
+    if (notificationId != null) unawaited(_markRead(notificationId));
+    final target = Routes.productDetail(storeType.wire, message.productId!);
+    final router = ref.read(appRouterProvider);
+    if (router.routeInformationProvider.value.uri.path != target) {
+      await router.push(target);
+    }
+  }
+
+  /// Panel «ochildi» sonini shundan hisoblaydi; xato mijozga ko'rsatilmaydi.
+  Future<void> _markRead(String id) async {
+    try {
+      await ref
+          .read(notificationsApiProvider)
+          .markRead(id, lang: ref.read(apiLangProvider));
+      if (!mounted) return;
+      ref.invalidate(notificationsControllerProvider);
+      await ref.read(notificationUnreadCountProvider.notifier).refresh();
+    } on Object {
+      // O'qilmagan bo'lib qoladi — ro'yxatdan ochilganda belgilanadi.
     }
   }
 

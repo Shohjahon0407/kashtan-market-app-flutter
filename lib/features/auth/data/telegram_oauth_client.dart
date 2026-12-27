@@ -1,6 +1,8 @@
 import 'package:dio/dio.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../core/platform/telegram_login_bridge.dart';
+
 /// `oauth.telegram.org/crossapp` dan Telegram ilovasidagi tasdiq oynasi
 /// havolasini (`tg://resolve?domain=oauth&startapp=...`) oladi. Olinmasa
 /// `null` — chaqiruvchi veb manzilga (`auth_url`) o‘tadi.
@@ -13,13 +15,14 @@ typedef TelegramAppLinkResolver = Future<Uri?> Function(Uri crossappUrl);
 final telegramAppLinkResolverProvider = Provider<TelegramAppLinkResolver>((
   ref,
 ) {
+  final isIos = ref.watch(telegramLoginBridgeProvider).platform == 'ios';
   final dio = Dio(
     BaseOptions(
       connectTimeout: const Duration(seconds: 10),
       receiveTimeout: const Duration(seconds: 10),
       headers: {
         'Accept': 'application/json',
-        'User-Agent': 'BeshKashtan (Android)',
+        'User-Agent': 'BeshKashtan (${isIos ? 'iOS' : 'Android'})',
       },
     ),
   );

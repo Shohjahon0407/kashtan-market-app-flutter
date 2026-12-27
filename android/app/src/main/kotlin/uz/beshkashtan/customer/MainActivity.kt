@@ -70,7 +70,11 @@ class MainActivity : FlutterActivity() {
         super.onCreate(savedInstanceState)
         // Cold start: jarayon Telegram’da turganda o‘ldirilgan bo‘lishi mumkin.
         takeTelegramRedirect(intent)
-        takeSharedProduct(intent)
+        // Tizim o‘ldirgan ilova qayta tiklansa yoki oxirgi ilovalar ro‘yxatidan
+        // ochilsa ESKI havola yana keladi — u allaqachon ko‘rsatilgan.
+        val flags = intent?.flags ?: 0
+        val fromHistory = (flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY) != 0
+        if (savedInstanceState == null && !fromHistory) takeSharedProduct(intent)
     }
 
     override fun onNewIntent(intent: Intent) {

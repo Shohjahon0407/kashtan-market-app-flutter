@@ -34,12 +34,17 @@ class DeliveryAddressArguments {
     required this.onLocate,
     this.locationState,
     this.onOpenLocationSettings,
+    this.onClosed,
   });
   final String? initialAddressId;
   final ValueListenable<LatLng?> gps;
   final VoidCallback onLocate;
   final ValueListenable<DeliveryAddressLocationState>? locationState;
   final VoidCallback? onOpenLocationSettings;
+
+  /// Sahifa ekrandan butunlay olib tashlandi (tanlab, orqaga yoki pastki menyu
+  /// orqali).
+  final VoidCallback? onClosed;
 }
 
 /// One-shot GPS feedback only; never a checkout delivery-address selection.

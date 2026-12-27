@@ -201,6 +201,7 @@
   "authPhoneSubtitle": "Введите номер для входа",
   "authRequiredTitle": "Добро пожаловать!",
   "authRequiredSubtitle": "Выберите способ входа",
+  "authWhyNeeded": "Номер нужен, чтобы доставить заказ и связаться с вами.",
   "authByPhone": "Войти по номеру телефона",
   "authOr": "или",
   "authBotNumber": "Введите номер, чтобы получить код от бота",
@@ -549,6 +550,7 @@
   "productAddShort": "В корзину",
   "productGoToCart": "Перейти в корзину",
   "productAdded": "Товар добавлен в корзину",
+  "productAddedOpenCart": "В корзину",
   "productImageCount": "Изображений: {count}",
   "@productImageCount": {
     "placeholders": {
@@ -640,6 +642,7 @@
   "ordersHistory": "История",
   "ordersTodayEmpty": "Активных заказов нет",
   "ordersHistoryEmpty": "История заказов пуста",
+  "ordersCartWaiting": "{count, plural, one{В корзине {count} товар} few{В корзине {count} товара} many{В корзине {count} товаров} other{В корзине {count} товара}} — заказ ещё не оформлен",
   "ordersMoreProducts": "+{count, plural, one{{count} товар} few{{count} товара} many{{count} товаров} other{{count} товара}}",
   "ordersLoadMore": "Показать ещё",
   "ordersRecommendedTitle": "Вам может понравиться",

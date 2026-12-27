@@ -55,6 +55,33 @@ void main() {
     },
   );
 
+  test('reklama xabari mahsulotni ochadi, buyurtmani emas', () {
+    const data = {
+      'order_id': '',
+      'related_order_id': '',
+      'product_id': 'product-1',
+      'store_type': 'restaurant',
+    };
+    final push = CustomerPushMessage.fromData(data: data);
+    expect(push.opensProduct, isTrue);
+    expect(push.hasOrderTarget, isFalse);
+    // Buyurtma push'ida backend `product_id`ni bo'sh yuboradi.
+    final order = CustomerPushMessage.fromData(
+      data: {'order_id': 'o1', 'store_type': 'grocery', 'product_id': ''},
+    );
+    expect(order.opensProduct, isFalse);
+
+    final item = CustomerNotification.fromJson({
+      'id': 'n1',
+      'title': 'Osh pishdi',
+      'type': 'promo',
+      'event_key': 'campaign',
+      'data': {'product_id': 'product-1', 'store_type': 'restaurant'},
+    });
+    expect(item.opensProduct, isTrue);
+    expect(item.hasRelatedOrder, isFalse);
+  });
+
   test('importance=high muhim push sifatida aniqlanadi', () {
     bool important(Object? value) =>
         CustomerPushMessage.fromData(data: {'importance': value}).isImportant;

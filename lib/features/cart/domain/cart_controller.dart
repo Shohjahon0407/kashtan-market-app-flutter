@@ -120,6 +120,7 @@ final cartCountsProvider = FutureProvider.autoDispose<Map<String, int>?>((
   ref,
 ) async {
   ref.watch(accountScopeProvider);
+  listenForConnectionRecovery(ref, ref.invalidateSelf);
   try {
     return await ref.watch(cartApiProvider).overview();
   } on NotFoundFailure {
@@ -889,5 +890,7 @@ class GuestCartCoordinator {
     for (final storeType in StoreType.values) {
       ref.invalidate(cartControllerProvider(storeType));
     }
+    // Savat soni birlashtirishdan oldin so'ralgan bo'lsa bo'sh kelgan.
+    ref.invalidate(cartCountsProvider);
   }
 }

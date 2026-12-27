@@ -5,6 +5,7 @@ import '../../../../core/routing/auth_gate.dart';
 import '../../../../core/ui/formatters/uzs.dart';
 import '../../../../generated/l10n/app_localizations.dart';
 import '../../../home/presentation/home_palette.dart';
+import '../../../recommendations/domain/interaction_tracker.dart';
 import '../../data/checkout_models.dart';
 import '../../domain/free_delivery.dart';
 
@@ -31,8 +32,9 @@ class FreeDeliveryCard extends ConsumerWidget {
         clipBehavior: Clip.antiAlias,
         child: InkWell(
           onTap: () {
+            ref.read(interactionTrackerProvider).recordTap('free_delivery');
             if (value.guest) {
-              requireAuthentication(context, ref);
+              requireAuthentication(context, ref, reason: 'free_delivery');
               return;
             }
             showModalBottomSheet<void>(

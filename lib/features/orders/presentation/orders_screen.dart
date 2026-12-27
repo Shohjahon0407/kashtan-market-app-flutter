@@ -7,6 +7,7 @@ import '../../../core/localization/failure_l10n.dart';
 import '../../../core/network/api_failure.dart';
 import '../../../core/routing/back_navigation.dart';
 import '../../../core/routing/routes.dart';
+import '../../../core/routing/store_navigation.dart';
 import '../../../core/store_scope/store_type.dart';
 import '../../../core/ui/formatters/uzs.dart';
 import '../../../core/ui/theme/app_dimens.dart';
@@ -14,10 +15,13 @@ import '../../../core/ui/widgets/marketplace_background.dart';
 import '../../../core/ui/widgets/ornament_loading.dart';
 import '../../../core/utils/async_value_x.dart';
 import '../../../generated/l10n/app_localizations.dart';
+import '../../cart/domain/cart_controller.dart';
+import '../../cart/domain/main_cart_overview_provider.dart';
 import '../../catalog/presentation/widgets/product_image.dart';
 import '../../home/data/home_models.dart';
 import '../../home/domain/home_controller.dart';
 import '../../home/presentation/home_palette.dart';
+import '../../recommendations/domain/interaction_tracker.dart';
 import '../../store/presentation/widgets/store_state_views.dart';
 import '../data/order_models.dart';
 import '../domain/orders_controller.dart';
@@ -167,14 +171,7 @@ class _OrdersPeriodViewState extends ConsumerState<_OrdersPeriodView>
           ref.read(ordersControllerProvider(_query).notifier).refresh(),
       child: switch (orders) {
         AsyncData(:final value) when value.items.isEmpty && !value.stale =>
-          StoreEmptyView(
-            icon: widget.period == OrdersPeriod.today
-                ? Icons.receipt_long_outlined
-                : Icons.history_rounded,
-            title: widget.period == OrdersPeriod.today
-                ? l10n.ordersTodayEmpty
-                : l10n.ordersHistoryEmpty,
-          ),
+          _NoOrders(storeType: widget.storeType, period: widget.period),
         AsyncData(:final value) => ListView.separated(
           key: PageStorageKey(
             'orders-${widget.storeType?.wire ?? 'all'}-${widget.period.wire}',
@@ -236,6 +233,51 @@ class _OrdersPeriodViewState extends ConsumerState<_OrdersPeriodView>
         ),
         _ => const OrnamentLoading(),
       },
+    );
+  }
+}
+
+/// Buyurtma yo'q. Savatda mahsulot turgan bo'lsa shuni aytadi: savatga
+/// solishni buyurtma deb o'ylab, shu sahifada kutib o'tirganlar bor edi.
+class _NoOrders extends ConsumerWidget {
+  const _NoOrders({required this.storeType, required this.period});
+
+  final StoreType? storeType;
+  final OrdersPeriod period;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final l10n = AppLocalizations.of(context);
+    final store = storeType;
+    final lines = store == null
+        ? ref.watch(homeCartLineCountProvider)
+        : ref.watch(
+            cartControllerProvider(
+              store,
+            ).select((cart) => cart.value?.cart.items.length ?? 0),
+          );
+    final today = period == OrdersPeriod.today;
+    return StoreEmptyView(
+      icon: today ? Icons.receipt_long_outlined : Icons.history_rounded,
+      title: today ? l10n.ordersTodayEmpty : l10n.ordersHistoryEmpty,
+      subtitle: lines == 0 ? null : l10n.ordersCartWaiting(lines),
+      action: lines == 0
+          ? null
+          : FilledButton.icon(
+              key: const ValueKey('orders-open-cart'),
+              onPressed: () {
+                ref
+                    .read(interactionTrackerProvider)
+                    .recordTap('orders_cart', storeType: store);
+                if (store == null) {
+                  AppBackCoordinator.of(GoRouter.of(context)).go(Routes.cart);
+                } else {
+                  goToStoreTab(context, store, StoreTab.cart);
+                }
+              },
+              icon: const Icon(Icons.shopping_bag_outlined),
+              label: Text(l10n.productGoToCart),
+            ),
     );
   }
 }
